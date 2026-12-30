@@ -107,6 +107,19 @@ jobs:
             200) echo "scitex-specsheet $version is already on PyPI." >&2; exit 1 ;;
             *) echo "Could not verify the PyPI release (HTTP $status)." >&2; exit 1 ;;
           esac
+      - name: Recheck the tag and main before PyPI upload
+        run: |
+          repository="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          tag_ref="refs/tags/$GITHUB_REF_NAME"
+          refs=$(git ls-remote --exit-code "$repository" refs/heads/main "$tag_ref" "${tag_ref}^{}")
+          main_commit=$(awk '$2 == "refs/heads/main" { print $1 }' <<< "$refs")
+          tag_object=$(awk -v ref="$tag_ref" '$2 == ref { print $1 }' <<< "$refs")
+          tag_commit=$(awk -v ref="${tag_ref}^{}" '$2 == ref { print $1 }' <<< "$refs")
+          tag_commit=${tag_commit:-$tag_object}
+          if [[ "$tag_commit" != "$GITHUB_SHA" || "$main_commit" != "$GITHUB_SHA" ]]; then
+            echo "Release tag $GITHUB_REF_NAME and origin/main must still point to $GITHUB_SHA before PyPI upload." >&2
+            exit 1
+          fi
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
   release:
@@ -122,6 +135,18 @@ jobs:
         with:
           name: dist
           path: dist/
+      - name: Recheck the tag before GitHub release
+        run: |
+          repository="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          tag_ref="refs/tags/$GITHUB_REF_NAME"
+          refs=$(git ls-remote --exit-code "$repository" "$tag_ref" "${tag_ref}^{}")
+          tag_object=$(awk -v ref="$tag_ref" '$2 == ref { print $1 }' <<< "$refs")
+          tag_commit=$(awk -v ref="${tag_ref}^{}" '$2 == ref { print $1 }' <<< "$refs")
+          tag_commit=${tag_commit:-$tag_object}
+          if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
+            echo "Release tag $GITHUB_REF_NAME must still point to $GITHUB_SHA before GitHub release." >&2
+            exit 1
+          fi
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

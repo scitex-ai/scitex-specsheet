@@ -110,6 +110,13 @@ python -m pip install .
 scitex-specsheet --version
 ```
 
+With an active environment and uv, you can install all runtime features
+directly from GitHub:
+
+```bash
+uv pip install 'scitex-specsheet[all] @ git+https://github.com/scitex-ai/scitex-specsheet.git'
+```
+
 If you already have a Python environment for the project, activate it and run
 the last two commands there. If system Python cannot create a virtual
 environment, install your distribution's venv support (for example,
@@ -128,6 +135,8 @@ flowchart LR
   R --> V
   V --> P[pass or findings, bound to the file hash]
 ```
+
+<sub><b>Figure 1.</b> How the sheet and its original are compared.</sub>
 
 `source.py` reads the original (text layer, table columns, page numbers,
 pictures). `verify.py` compares it with the sheet and records the result under
@@ -150,6 +159,8 @@ drawn as outlines, and ink covered by other shapes require visual review.
 | Command line | `scitex-specsheet <noun> <verb>` |
 | Skills | [SpecSheet guides](src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md) |
 | Web | `scitex-specsheet gui serve` for reading sheets and checking uploads. The upload check can also be mounted from `scitex_specsheet._django`. |
+
+<sub><b>Table 1.</b> SpecSheet entry points.</sub>
 
 A repository keeps its case, source links, generated page, and notes in
 `.scitex/specsheet/`. Successful builds add a link to the library under
@@ -180,12 +191,16 @@ machine types their own.
 | `SCITEX_SPECSHEET_DIR` | SpecSheet home for the library index, verification records and access key (default `~/.scitex/specsheet`) |
 | `SCITEX_SPECSHEET_TITLES` | Regular expression for the title of the quoted column |
 
+<sub><b>Table 2.</b> Settings for the storage location and verification column.</sub>
+
 ## SciTeX Ecosystem
 
 ```mermaid
 flowchart LR
   SDK[SciTeX SDK] -->|App shell and shared controls| SpecSheet[SciTeX SpecSheet]
 ```
+
+<sub><b>Figure 2.</b> The SDK provides the web app shell and shared controls.</sub>
 
 ## Part of SciTeX
 

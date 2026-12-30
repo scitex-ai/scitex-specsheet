@@ -83,14 +83,12 @@ def test_the_sample_job_reports_a_missing_cli_before_creating_output(tmp_path):
     ) == (127, True, False)
 
 
-@needs_media_tools
-def test_the_sample_job_preserves_a_populated_output_folder(tmp_path, source_cli):
-    # Arrange
+@pytest.fixture
+def sample_with_occupied_output(tmp_path, source_cli):
     out = tmp_path / "my project"
     out.mkdir()
     marker = out / ".keep"
     marker.write_text("Keep this file.", encoding="utf-8")
-    # Act
     result = subprocess.run(
         ["bash", str(ROOT / "examples/02_build_sample_job.sh"), str(out)],
         check=False,
@@ -99,11 +97,27 @@ def test_the_sample_job_preserves_a_populated_output_folder(tmp_path, source_cli
         text=True,
         timeout=10,
     )
+    return result, marker
+
+
+@needs_media_tools
+def test_the_sample_job_refuses_a_populated_output_folder(sample_with_occupied_output):
+    # Arrange
+    result, _ = sample_with_occupied_output
+    # Act
+    outcome = result.returncode, result.stderr
     # Assert
-    assert result.returncode == 1
-    assert "Choose a fresh folder or omit OUTPUT_FOLDER" in result.stderr
-    assert list(out.iterdir()) == [marker]
-    assert marker.read_text(encoding="utf-8") == "Keep this file."
+    assert (outcome[0], "Choose a fresh folder or omit OUTPUT_FOLDER" in outcome[1]) == (1, True)
+
+
+@needs_media_tools
+def test_the_sample_job_preserves_a_populated_output_folder(sample_with_occupied_output):
+    # Arrange
+    _, marker = sample_with_occupied_output
+    # Act
+    remaining = list(marker.parent.iterdir()), marker.read_text(encoding="utf-8")
+    # Assert
+    assert remaining == ([marker], "Keep this file.")
 
 
 @needs_media_tools
@@ -158,9 +172,8 @@ def test_the_sample_build_succeeds_when_the_library_cannot_list_it(tmp_path, sou
     ) == (0, True, True)
 
 
-@needs_media_tools
-def test_bundled_sample_passes_paper_and_screen_readability(tmp_path, source_cli):
-    # Arrange
+@pytest.fixture
+def chromium_available():
     playwright = pytest.importorskip("playwright.sync_api")
     with playwright.sync_playwright() as runtime:
         executable = (
@@ -170,6 +183,11 @@ def test_bundled_sample_passes_paper_and_screen_readability(tmp_path, source_cli
         )
     if not Path(executable).is_file():
         pytest.skip("Chromium is required to measure printed output")
+
+
+@needs_media_tools
+def test_bundled_sample_passes_paper_and_screen_readability(tmp_path, source_cli, chromium_available):
+    # Arrange
     output = tmp_path / "sample"
     subprocess.run(
         ["bash", str(ROOT / "examples/02_build_sample_job.sh"), str(output)],

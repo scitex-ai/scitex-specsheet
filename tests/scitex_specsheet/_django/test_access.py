@@ -75,13 +75,12 @@ def test_a_wrong_key_is_refused():
     assert response.status_code == 403
 
 
-def test_an_empty_key_file_is_refused(tmp_path, monkeypatch):
+def test_an_empty_key_file_is_refused(tmp_path, scoped_environment):
     # Arrange
     file = tmp_path / "access.key"
     file.write_text("\n", encoding="utf-8")
-    monkeypatch.setenv("SCITEX_SPECSHEET_KEY_FILE", str(file))
     # Act
     start = pytest.raises(ValueError)
     # Assert
-    with start:
+    with scoped_environment(SCITEX_SPECSHEET_KEY_FILE=file), start:
         key.load()

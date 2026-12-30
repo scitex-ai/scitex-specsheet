@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from functools import partial
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -17,12 +18,10 @@ from scitex_specsheet._cli import main
 from scitex_specsheet.verify import digest, store
 
 LINES_JA = ["1. 図書の貸出を記録できること。", "2. 返却の期限を画面に表示すること。"]
-LINES_EN = ["1. The kiosk shall print a receipt.", "2. The kiosk shall sleep after five minutes."]
-
-
-@pytest.fixture(autouse=True)
-def passes(tmp_path, monkeypatch):
-    monkeypatch.setenv("SCITEX_SPECSHEET_DIR", str(tmp_path / "state"))
+LINES_EN = [
+    "1. The kiosk shall print a receipt.",
+    "2. The kiosk shall sleep after five minutes.",
+]
 
 
 def make(folder: Path, title, original, quoted):
@@ -143,23 +142,81 @@ def test_source_without_metadata_states_its_local_version(tmp_path):
     assert run.stdout.strip() == "0.0.0+local"
 
 
-@pytest.mark.parametrize("copied_sheet", [False, True], ids=["added-notes", "copied-sheet"])
-def test_status_rechecks_changed_settlement_notes(tmp_path, copied_sheet):
-    # Arrange
+@pytest.fixture(params=[False, True], ids=["no-notes", "existing-notes"])
+def sheet_before_settlement_changes(tmp_path, request):
     sheet, spec = make(tmp_path, "Specification", LINES_EN, LINES_EN)
-    if copied_sheet:
-        original_notes = sheet.with_suffix(".html.settled.json")
-        original_notes.write_text("[]", encoding="utf-8")
-    assert verify_sheet(sheet, [spec])["result"] == "PASS"
-    if copied_sheet:
-        copy = tmp_path / "copy.html"
-        copy.write_bytes(sheet.read_bytes())
-        sheet = copy
-        assert why_not(sheet) is None
-        sheet.with_suffix(".html.settled.json").write_text("[]", encoding="utf-8")
-        original_notes.write_text("[\n]", encoding="utf-8")
-        assert why_not(sheet) is None
-    sheet.with_suffix(".html.settled.json").write_text("{}", encoding="utf-8")
+    if request.param:
+        settlement_notes(sheet).write_text("[]", encoding="utf-8")
+    return sheet, spec
+
+
+def settlement_notes(sheet):
+    return sheet.with_suffix(".html.settled.json")
+
+
+def test_a_pass_can_be_saved_with_or_without_settlement_notes(
+    sheet_before_settlement_changes,
+):
+    # Arrange
+    sheet, spec = sheet_before_settlement_changes
+    # Act
+    record = verify_sheet(sheet, [spec])
+    # Assert
+    assert record["result"] == "PASS"
+
+
+def copy_sheet_with_existing_notes(tmp_path):
+    original, spec = make(tmp_path, "Specification", LINES_EN, LINES_EN)
+    settlement_notes(original).write_text("[]", encoding="utf-8")
+    verify_sheet(original, [spec])
+    copy = tmp_path / "copy.html"
+    copy.write_bytes(original.read_bytes())
+    return original, copy
+
+
+def test_copied_sheet_keeps_its_pass_without_a_local_notes_file(
+    tmp_path,
+):
+    # Arrange
+    _, copy = copy_sheet_with_existing_notes(tmp_path)
+    # Act
+    reason = why_not(copy)
+    # Assert
+    assert reason is None
+
+
+def keep_copied_notes_and_reformat_original(original, copy):
+    settlement_notes(copy).write_text("[]", encoding="utf-8")
+    settlement_notes(original).write_text("[\n]", encoding="utf-8")
+
+
+def test_copied_sheet_keeps_its_pass_when_original_notes_are_reformatted(
+    tmp_path,
+):
+    # Arrange
+    original, copy = copy_sheet_with_existing_notes(tmp_path)
+    keep_copied_notes_and_reformat_original(original, copy)
+    # Act
+    reason = why_not(copy)
+    # Assert
+    assert reason is None
+
+
+@pytest.fixture(params=["added-notes", "copied-sheet"])
+def sheet_with_changed_settlement_notes(request, tmp_path):
+    if request.param == "copied-sheet":
+        original, sheet = copy_sheet_with_existing_notes(tmp_path)
+        keep_copied_notes_and_reformat_original(original, sheet)
+    else:
+        sheet, spec = make(tmp_path, "Specification", LINES_EN, LINES_EN)
+        verify_sheet(sheet, [spec])
+    settlement_notes(sheet).write_text("{}", encoding="utf-8")
+    return sheet
+
+
+def test_status_rejects_changed_settlement_notes(sheet_with_changed_settlement_notes):
+    # Arrange
+    sheet = sheet_with_changed_settlement_notes
     # Act
     result = CliRunner().invoke(main, ["sheet", "status", str(sheet)])
     # Assert
@@ -167,6 +224,16 @@ def test_status_rechecks_changed_settlement_notes(tmp_path, copied_sheet):
         1,
         "the notes of the second reader have changed",
     )
+
+
+def test_status_explains_how_to_recheck_changed_settlement_notes(
+    sheet_with_changed_settlement_notes,
+):
+    # Arrange
+    sheet = sheet_with_changed_settlement_notes
+    # Act
+    result = CliRunner().invoke(main, ["sheet", "status", str(sheet)])
+    # Assert
     assert "scitex-specsheet sheet verify" in result.output
 
 
@@ -208,60 +275,75 @@ def test_an_anchor_keeps_unread_pages_in_later_originals(tmp_path):
     )
 
 
-def test_a_quote_cannot_be_stitched_across_originals(tmp_path):
-    # Arrange
-    opening = "The kiosk shall print a receipt."
-    following = "The kiosk shall sleep after five minutes."
+def make_quote_table(tmp_path, cells):
     first = tmp_path / "first.md"
-    first.write_text(opening, encoding="utf-8")
     later = tmp_path / "later.md"
-    later.write_text(following, encoding="utf-8")
+    first.write_text(LINES_EN[0], encoding="utf-8")
+    later.write_text(LINES_EN[1], encoding="utf-8")
     sheet = tmp_path / "quotes.html"
+    rows = "".join(f"<tr><td>{cell}</td></tr>" for cell in cells)
     sheet.write_text(
-        "<table><tr><th>Specification</th></tr>"
-        f"<tr><td>{opening} {following}</td></tr></table>",
+        f"<table><tr><th>Specification</th></tr>{rows}</table>",
         encoding="utf-8",
     )
+    return sheet, [first, later]
+
+
+@pytest.mark.parametrize(
+    "cells, expected",
+    [([" ".join(LINES_EN)], "FAIL"), (LINES_EN, "PASS")],
+    ids=["one-stitched-cell", "separate-cells"],
+)
+def test_quote_cells_must_each_come_from_one_original(tmp_path, cells, expected):
+    # Arrange
+    sheet, originals = make_quote_table(tmp_path, cells)
     # Act
-    result = verify_quotes(sheet, [first, later])
+    result = verify_quotes(sheet, originals)
     # Assert
-    assert result["result"] == "FAIL"
+    assert result["result"] == expected
+
+
+def test_a_stitched_quote_names_why_it_changed(tmp_path):
+    # Arrange
+    sheet, originals = make_quote_table(tmp_path, [" ".join(LINES_EN)])
+    # Act
+    result = verify_quotes(sheet, originals)
+    # Assert
     assert [(finding["kind"], finding["why"]) for finding in result["findings"]] == [
         ("changed", "the quote spans more than one original")
     ]
 
-    # A complete quote from each original remains valid in separate cells.
-    sheet.write_text(
-        "<table><tr><th>Specification</th></tr>"
-        f"<tr><td>{opening}</td></tr><tr><td>{following}</td></tr></table>",
-        encoding="utf-8",
-    )
-    assert verify_quotes(sheet, [first, later])["result"] == "PASS"
 
-
-@pytest.mark.parametrize(
-    "suffix, mode, validator, original_count, compatible",
-    [
-        (".pdf", "sheet", "383f846d9b324865", 1, False),
-        (".pdf", "quotes", "383f846d9b324865", 2, False),
-        (".pdf", "quotes", "d84bedd449c037e1", 1, False),
-        (".html", "sheet", "fa406f20890d7c8d", 2, True),
-        (".html", "sheet", "383f846d9b324865", 2, True),
-        (".html", "quotes", "383f846d9b324865", 1, True),
-        (".html", "sheet", "d84bedd449c037e1", 1, True),
-        (".html", "quotes", "d84bedd449c037e1", 2, True),
-        (".html", "sheet", "8877c56c64c44fcf", 1, False),
-    ],
-)
-def test_legacy_passes_follow_the_affected_reader(
-    tmp_path, suffix, mode, validator, original_count, compatible
-):
-    # Arrange
-    sheet = tmp_path / f"sheet{suffix}"
-    if suffix == ".pdf":
+def write_legacy_sheet(sheet):
+    if sheet.suffix == ".pdf":
         write_pdf(sheet, LINES_EN[0])
     else:
         sheet.write_text(f"<p>{LINES_EN[0]}</p>", encoding="utf-8")
+
+
+OLDER_VALIDATOR_REASON = "validated with an older validator: run it again"
+
+
+@pytest.mark.parametrize(
+    "suffix, mode, validator, original_count, expected_reason",
+    [
+        (".pdf", "sheet", "383f846d9b324865", 1, OLDER_VALIDATOR_REASON),
+        (".pdf", "quotes", "383f846d9b324865", 2, OLDER_VALIDATOR_REASON),
+        (".pdf", "quotes", "d84bedd449c037e1", 1, OLDER_VALIDATOR_REASON),
+        (".html", "sheet", "fa406f20890d7c8d", 2, None),
+        (".html", "sheet", "383f846d9b324865", 2, None),
+        (".html", "quotes", "383f846d9b324865", 1, None),
+        (".html", "sheet", "d84bedd449c037e1", 1, None),
+        (".html", "quotes", "d84bedd449c037e1", 2, None),
+        (".html", "sheet", "8877c56c64c44fcf", 1, OLDER_VALIDATOR_REASON),
+    ],
+)
+def test_legacy_passes_follow_the_affected_reader(
+    tmp_path, suffix, mode, validator, original_count, expected_reason
+):
+    # Arrange
+    sheet = tmp_path / f"sheet{suffix}"
+    write_legacy_sheet(sheet)
     originals = []
     for index in range(original_count):
         original = tmp_path / f"original-{index}.md"
@@ -280,42 +362,56 @@ def test_legacy_passes_follow_the_affected_reader(
     # Act
     reason = why_not(sheet)
     # Assert
-    if compatible:
-        assert reason is None
-    else:
-        assert reason == "validated with an older validator: run it again"
+    assert reason == expected_reason
 
 
-def verify_html_measurement(tmp_path, quotes_only, original, markup):
+def html_measurement_inputs(tmp_path, quotes_only, original, markup):
     if quotes_only:
         spec = tmp_path / "spec.md"
         spec.write_text(original, encoding="utf-8")
         sheet = tmp_path / "sheet.html"
         sheet.write_text(
-            "<table><tr><th>Specification</th></tr>"
-            f"<tr><td>{markup}</td></tr></table>",
+            f"<table><tr><th>Specification</th></tr><tr><td>{markup}</td></tr></table>",
             encoding="utf-8",
         )
-        return verify_quotes(sheet, [spec])
+        return verify_quotes, sheet, [spec]
     sheet, spec = make(tmp_path, "Specification", [original], [markup])
-    return verify_sheet(sheet, [spec])
+    return verify_sheet, sheet, [spec]
 
 
-@pytest.mark.parametrize("quotes_only", [False, True], ids=["complete", "quotes-only"])
-@pytest.mark.parametrize(
-    "original, markup",
-    [
+@pytest.fixture(params=[False, True], ids=["complete", "quotes-only"])
+def html_quotes_only(request):
+    return request.param
+
+
+@pytest.fixture(
+    params=[
         ("The width is 100 mm.", "The width is 10<span hidden>0</span> mm."),
         ("The travel is 10 mm.", "The travel is 10 m<span hidden>m</span>."),
         ("The voltage is 102 V.", "The voltage is 10<sup>2</sup> V."),
     ],
     ids=["hidden-digit", "hidden-unit", "superscript"],
 )
-def test_html_must_match_the_visible_measurement(tmp_path, quotes_only, original, markup):
+def mismatched_html_measurement(tmp_path, html_quotes_only, request):
+    original, markup = request.param
+    return html_measurement_inputs(tmp_path, html_quotes_only, original, markup)
+
+
+def test_html_must_match_the_visible_measurement(mismatched_html_measurement):
+    # Arrange
+    verify, sheet, originals = mismatched_html_measurement
     # Act
-    record = verify_html_measurement(tmp_path, quotes_only, original, markup)
+    record = verify(sheet, originals)
     # Assert
     assert record["result"] == "FAIL"
+
+
+def test_html_reports_the_mismatched_visible_measurement(mismatched_html_measurement):
+    # Arrange
+    verify, sheet, originals = mismatched_html_measurement
+    # Act
+    record = verify(sheet, originals)
+    # Assert
     assert record["findings"]
 
 
@@ -336,9 +432,15 @@ def test_html_must_match_the_visible_measurement(tmp_path, quotes_only, original
     ],
     ids=["area", "negative-exponent", "subscript", "visible-text"],
 )
-def test_html_preserves_matching_visible_measurements(tmp_path, quotes_only, original, markup):
+def test_html_preserves_matching_visible_measurements(
+    tmp_path, quotes_only, original, markup
+):
+    # Arrange
+    verify, sheet, originals = html_measurement_inputs(
+        tmp_path, quotes_only, original, markup
+    )
     # Act
-    record = verify_html_measurement(tmp_path, quotes_only, original, markup)
+    record = verify(sheet, originals)
     # Assert
     assert (record["result"], record["findings"]) == ("PASS", [])
 
@@ -367,8 +469,9 @@ def test_a_hidden_template_does_not_end_the_visible_quote(tmp_path):
         "<template><tr><td>Unshown annotation</td></tr></template>"
         " The width is 120 mm."
     )
+    verify, sheet, originals = html_measurement_inputs(tmp_path, True, original, markup)
     # Act
-    record = verify_html_measurement(tmp_path, True, original, markup)
+    record = verify(sheet, originals)
     # Assert
     assert record["result"] == "FAIL"
 
@@ -401,37 +504,97 @@ def make_pdf_sheet(
         document.save(path)
 
 
-@pytest.mark.parametrize("extra", ["100 mm", "10 cm", "1.2", "P2"])
-def test_a_small_conflicting_pdf_measurement_is_not_discarded(tmp_path, extra):
-    # Arrange
+@pytest.fixture(params=["100 mm", "10 cm", "1.2", "P2"])
+def small_conflicting_pdf_measurement(tmp_path, request):
+    extra = request.param
     original = tmp_path / "original.md"
     original.write_text("Panel width: 10 mm.", encoding="utf-8")
     sheet = tmp_path / "sheet.pdf"
     make_pdf_sheet(sheet, ("Panel width: 10 mm.", 11), (extra, 7))
+    return sheet, original, extra
+
+
+def test_a_small_conflicting_pdf_measurement_fails_verification(
+    small_conflicting_pdf_measurement,
+):
+    # Arrange
+    sheet, original, _ = small_conflicting_pdf_measurement
     # Act
     result = verify_sheet(sheet, [original])
     # Assert
     assert result["result"] == "FAIL"
-    assert any(extra.replace(" ", "") in finding.get("text", "") for finding in result["findings"])
 
 
-@pytest.mark.parametrize("label", ["Specification 1.2", "p. 2 1.2"])
-def test_a_correct_small_pdf_measurement_is_compared_as_text(tmp_path, label):
+def test_a_small_conflicting_pdf_measurement_is_reported(
+    small_conflicting_pdf_measurement,
+):
     # Arrange
+    sheet, original, extra = small_conflicting_pdf_measurement
+    # Act
+    result = verify_sheet(sheet, [original])
+    # Assert
+    assert any(
+        extra.replace(" ", "") in finding.get("text", "")
+        for finding in result["findings"]
+    )
+
+
+@pytest.fixture(params=["Specification 1.2", "p. 2 1.2"])
+def pdf_measurement_with_label(tmp_path, request):
+    label = request.param
     original = tmp_path / "original.md"
     original.write_text("Panel width: 10 mm.", encoding="utf-8")
     sheet = tmp_path / "sheet.pdf"
-    make_pdf_sheet(sheet, ("p. 2", 7), (label, 7), ("Panel width: 10 mm.", 7), label_lines=(1,))
+    make_pdf_sheet(
+        sheet, ("p. 2", 7), (label, 7), ("Panel width: 10 mm.", 7), label_lines=(1,)
+    )
+    return sheet, original, label
+
+
+def test_a_correct_small_pdf_measurement_is_compared_as_text(
+    pdf_measurement_with_label,
+):
+    # Arrange
+    sheet, original, _ = pdf_measurement_with_label
     # Act
     result = verify_sheet(sheet, [original])
     # Assert
     assert (result["result"], result["findings"]) == ("PASS", [])
+
+
+def test_a_pdf_measurement_keeps_its_separate_page_and_clause_labels(
+    pdf_measurement_with_label,
+):
+    # Arrange
+    sheet, original, label = pdf_measurement_with_label
+    # Act
+    result = verify_sheet(sheet, [original])
+    # Assert
     assert result["labels"] == sorted([label, "p. 2"])
 
 
-@pytest.mark.parametrize("verify", [verify_sheet, verify_quotes], ids=["complete", "quotes-only"])
+def require_clipping_opacity_metadata(sheet, mode):
+    if mode != 7:
+        return
+    with pymupdf.open(sheet) as document:
+        raw = document[0].get_text("rawdict")
+    spans = [
+        span
+        for block in raw["blocks"]
+        for row in block.get("lines", [])
+        for span in row["spans"]
+    ]
+    if not any(span.get("alpha") == 0 for span in spans):
+        pytest.skip("This PyMuPDF version does not expose clipping-only opacity")
+
+
 @pytest.mark.parametrize(
-    "mode, opacity", [(3, 1), (0, 0), (7, 1)], ids=["unpainted", "transparent", "clipping-only"]
+    "verify", [verify_sheet, verify_quotes], ids=["complete", "quotes-only"]
+)
+@pytest.mark.parametrize(
+    "mode, opacity",
+    [(3, 1), (0, 0), (7, 1)],
+    ids=["unpainted", "transparent", "clipping-only"],
 )
 def test_invisible_pdf_measurement_cannot_get_a_pass(tmp_path, verify, mode, opacity):
     # Arrange
@@ -440,20 +603,12 @@ def test_invisible_pdf_measurement_cannot_get_a_pass(tmp_path, verify, mode, opa
     original.write_text(line, encoding="utf-8")
     sheet = tmp_path / "sheet.pdf"
     make_pdf_sheet(sheet, (line, 11), render_mode=mode, opacity=opacity)
-    if mode == 7:
-        with pymupdf.open(sheet) as document:
-            raw = document[0].get_text("rawdict")
-        spans = [
-            span
-            for block in raw["blocks"]
-            for row in block.get("lines", [])
-            for span in row["spans"]
-        ]
-        if not any(span.get("alpha") == 0 for span in spans):
-            pytest.skip("This PyMuPDF version does not expose clipping-only opacity")
-    # Act / Assert
+    require_clipping_opacity_metadata(sheet, mode)
+    # Act
+    verify_measurement = partial(verify, sheet, [original])
+    # Assert
     with pytest.raises(ValueError, match=r"sheet\.pdf page 1: invisible text"):
-        verify(sheet, [original])
+        verify_measurement()
 
 
 @pytest.mark.parametrize("verify", [verify_sheet, verify_quotes], ids=["complete", "quotes-only"])
@@ -484,14 +639,20 @@ def test_visible_pdf_strokes_are_kept_with_a_transparent_fill(tmp_path, verify):
     assert (result["result"], result["findings"]) == ("PASS", [])
 
 
-@pytest.mark.parametrize("verify", [verify_sheet, verify_quotes], ids=["complete", "quotes-only"])
-def test_an_invisible_pdf_heading_cannot_identify_the_specification_column(tmp_path, verify):
+@pytest.mark.parametrize(
+    "verify", [verify_sheet, verify_quotes], ids=["complete", "quotes-only"]
+)
+def test_an_invisible_pdf_heading_cannot_identify_the_specification_column(
+    tmp_path, verify
+):
     # Arrange
     line = "Panel width: 100 mm."
     original = tmp_path / "original.md"
     original.write_text(line, encoding="utf-8")
     sheet = tmp_path / "sheet.pdf"
     make_pdf_sheet(sheet, (line, 11), header_mode=3)
-    # Act / Assert
+    # Act
+    verify_heading = partial(verify, sheet, [original])
+    # Assert
     with pytest.raises(ValueError, match=r"sheet\.pdf page 1: invisible text"):
-        verify(sheet, [original])
+        verify_heading()

@@ -108,7 +108,8 @@ def test_a_non_english_alias_is_refused(repository):
     config = repository / ".scitex/specsheet/config.yaml"
     config.write_text("links:\n  仕様.md: docs/spec.md\n", encoding="utf-8")
     refused = pytest.raises(ValueError, match="cannot be a link name")
-    # Act and assert
+    # Act
+    # Assert
     with refused:
         project.prepare(repository)
 
@@ -129,7 +130,8 @@ def test_invalid_project_configuration_names_the_file_and_problem(
     config = repository / ".scitex/specsheet/config.yaml"
     config.write_text(contents, encoding="utf-8")
     refused = pytest.raises(ValueError, match=rf"config\.yaml: {diagnostic}")
-    # Act and assert
+    # Act
+    # Assert
     with refused:
         project.prepare(repository)
 
@@ -159,15 +161,14 @@ def test_adding_a_built_page_links_it_into_the_library(tmp_path):
     assert (entry.is_symlink(), entry.resolve()) == (True, page)
 
 
-def test_default_build_stays_in_the_repository_with_dotfiles(repository, tmp_path, monkeypatch):
+def test_default_build_stays_in_the_repository_with_dotfiles(repository, tmp_path, scoped_environment):
     # Arrange
-    monkeypatch.delenv("SCITEX_SPECSHEET_DIR")
-    monkeypatch.setenv("HOME", str(tmp_path))
     dotfiles = tmp_path / ".dotfiles/src/.scitex"
     dotfiles.mkdir(parents=True)
     (tmp_path / ".scitex").symlink_to(dotfiles, target_is_directory=True)
     # Act
-    page = project.prepare(repository)
+    with scoped_environment(SCITEX_SPECSHEET_DIR=None, HOME=tmp_path):
+        page = project.prepare(repository)
     # Assert
     assert (page, (dotfiles / "specsheet/library").exists()) == (
         repository / ".scitex/specsheet/page", False

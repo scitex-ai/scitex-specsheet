@@ -25,9 +25,11 @@ def source_cli(tmp_path):
 
 
 def test_the_example_finds_the_difference(source_cli):
+    # Arrange
+    example = ROOT / "examples/01_verify_sheet.sh"
     # Act
     result = subprocess.run(
-        ["bash", str(ROOT / "examples/01_verify_sheet.sh")],
+        ["bash", str(example)],
         env=source_cli,
         check=False,
         capture_output=True,
@@ -67,7 +69,6 @@ def test_the_readme_example_records_and_checks_a_pass(source_cli):
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     section = readme.split("### Verify a sheet and check its saved pass", 1)[1]
     shell_block = re.search(r"```bash\n(.*?)```", section, re.DOTALL)
-    assert shell_block is not None
     # Act
     result = subprocess.run(
         ["bash", "-eu"],

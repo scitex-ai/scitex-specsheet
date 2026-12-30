@@ -13,7 +13,7 @@ license-files = ["LICENSE"]
 dependencies = ["click>=8", "django>=4.2", "pymupdf>=1.24,<2", "pyyaml>=6", "scitex-sdk>=0.5"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "playwright>=1.48"]
+dev = ["pytest>=8", "playwright>=1.48", "scitex-dev>=0.75"]
 play = ["playwright>=1.48"]
 all = ["scitex-specsheet[play]"]
 

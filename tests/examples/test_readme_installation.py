@@ -27,7 +27,6 @@ def test_readme_installation_starts_the_console_command(tmp_path):
     shutil.copytree(ROOT / "src", checkout / "src", ignore=shutil.ignore_patterns("__pycache__"))
     instructions = (checkout / "README.md").read_text(encoding="utf-8").split("## Installation", 1)[1]
     block = re.search(r"```bash\n(.*?)```", instructions, re.DOTALL)
-    assert block is not None
     env = {
         **os.environ,
         "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
@@ -45,6 +44,8 @@ def test_readme_installation_starts_the_console_command(tmp_path):
         capture_output=True, text=True, check=False, timeout=90,
     )
     # Assert
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert (checkout / ".venv/bin/scitex-specsheet").is_file()
-    assert "scitex-specsheet, version" in result.stdout
+    assert (
+        result.returncode,
+        (checkout / ".venv/bin/scitex-specsheet").is_file(),
+        "scitex-specsheet, version" in result.stdout,
+    ) == (0, True, True), result.stdout + result.stderr

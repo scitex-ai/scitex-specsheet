@@ -2,7 +2,7 @@
 
 import pymupdf
 import pytest
-from test_agreed import agreement, browser_page, draft, write_case
+from test_render_agreed import agreement, browser_page, draft, write_case
 from test_build import job
 
 from scitex_specsheet.pages import build

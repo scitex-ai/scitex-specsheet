@@ -180,7 +180,7 @@ def sheet_status(ours, as_json):
         sys.exit(bool(reason))
     click.echo(reason or "PASS")
     if reason:
-        click.echo("Run scitex-specsheet sheet verify SHEET ORIGINAL... to check again.", err=True)
+        click.echo("Run scitex-specsheet sheet validate SHEET ORIGINAL... to check again.", err=True)
         sys.exit(1)
     if record.get("mode") == "quotes":
         click.echo("This pass covers only the quoted text.", err=True)

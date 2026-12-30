@@ -494,7 +494,7 @@ def test_status_explains_a_damaged_record(tmp_path, record):
         result.exit_code,
         f"{record_path}: invalid saved verification record" in result.output,
         "Move it out of the passes folder" in result.output,
-        "scitex-specsheet sheet verify" in result.output,
+        "scitex-specsheet sheet validate" in result.output,
     ) == (1, True, True, True), result.output
 
 

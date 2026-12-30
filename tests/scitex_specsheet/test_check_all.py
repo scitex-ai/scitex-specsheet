@@ -110,7 +110,7 @@ def test_check_all_reports_missing_empty_and_stale_state(specsheet_home):
     assert [
         result.exit_code == 1 and text in result.output
         for result, text in [
-            (never, "never run"),
+            (never, "The sheet check has never run. Run sheet validate-all."),
             (missing, "sheets.yaml"),
             (empty, "no sheets"),
             (stale, "older than 26 hours"),

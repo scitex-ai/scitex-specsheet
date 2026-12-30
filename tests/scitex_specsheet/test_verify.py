@@ -234,7 +234,7 @@ def test_status_explains_how_to_recheck_changed_settlement_notes(
     # Act
     result = CliRunner().invoke(main, ["sheet", "status", str(sheet)])
     # Assert
-    assert "scitex-specsheet sheet verify" in result.output
+    assert "scitex-specsheet sheet validate" in result.output
 
 
 def write_pdf(path, *pages):

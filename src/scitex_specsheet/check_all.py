@@ -198,11 +198,11 @@ def last():
             raise ValueError("invalid report")
     except FileNotFoundError as error:
         raise ValueError(
-            "The sheet check has never run. Run sheet check-all."
+            "The sheet check has never run. Run sheet validate-all."
         ) from error
     except CHECK_ERRORS as error:
         raise ValueError(
-            "The last sheet check report cannot be read. Run sheet check-all."
+            "The last sheet check report cannot be read. Run sheet validate-all."
         ) from error
     if datetime.now(timezone.utc) - stamp > timedelta(hours=26):
         entries.insert(0, _entry("FAIL", "last run", "older than 26 hours"))

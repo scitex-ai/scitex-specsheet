@@ -1,5 +1,5 @@
 {% extends "scitex_sdk/app/app_shell.html" %}
-{% load scitex_static scitex_panes i18n scitex_i18n %}
+{% load scitex_static scitex_panes i18n scitex_i18n scitex_project_picker %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% app_static 'scitex_sdk/ui/css/app/form-controls.css' %}">
 <link rel="stylesheet" href="{% app_static 'scitex_sdk/ui/css/app/app-header.css' %}">
@@ -10,7 +10,9 @@
 
 {% block scitex_app_content %}
 <div class="specsheet-app">
-  <div data-stx-app-header data-app-title="SciTeX Specsheet" data-app-version="{{ version }}"></div>
+  <div data-stx-app-header data-app-title="SciTeX Specsheet" data-app-version="{{ version }}">
+    {% scitex_project_picker scope="project" current=current_project %}
+  </div>
   {% if standalone %}<div class="specsheet-bar">{% scitex_language_switcher request %}</div>{% endif %}
 {% scitex_panes "specsheet" columns="minmax(0,1fr) minmax(0,2fr)" active="files" %}
   {% translate "1. Files" as files_label %}{% translate "2. Results" as results_label %}

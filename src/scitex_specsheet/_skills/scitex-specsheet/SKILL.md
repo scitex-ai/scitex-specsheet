@@ -3,7 +3,7 @@ name: scitex-specsheet
 description: |
   [WHAT] Check that a sheet quotes a specification completely and word for word; read sheets on screen beside their video and keep memos in files.
   [WHEN] Use when the user asks to "check this sheet against the specification", "did we leave a clause out", "pair requirements with proposal and implementation", "open the reading sheets", or to lay out such a job.
-  [HOW] `scitex-specsheet sheet verify SHEET ORIGINAL...`; `scitex-specsheet gui serve FOLDER`.
+  [HOW] `scitex-specsheet sheet validate SHEET ORIGINAL...`; `scitex-specsheet gui serve FOLDER`.
 tags: [scitex-specsheet]
 ---
 
@@ -26,7 +26,7 @@ proposal, then the implementation, with links to video chapters.
 ## What this package does
 
     scitex-specsheet spec inspect spec.pdf              # readable text; pages with pictures
-    scitex-specsheet sheet verify sheet.html spec.pdf   # exit 0 = PASS, 1 = findings or not examined
+    scitex-specsheet sheet validate sheet.html spec.pdf   # exit 0 = PASS, 1 = findings or not examined
     scitex-specsheet sheet status sheet.html            # is the pass still valid?
     scitex-specsheet page build path/to/sheet           # prints the path to index.html
     scitex-specsheet sheet add path/to/page --name sample-sheet
@@ -40,7 +40,7 @@ Build, lint, export or add stills to a managed reading sheet. Follow the
 ## Rules
 
 1. Never retype, shorten or correct the specification. Rows may only split it.
-2. `verify` ignores whitespace and reports missing, added, changed and moved text.
+2. `sheet validate` ignores whitespace and reports missing, added, changed and moved text.
    `--quotes-only` checks quotes and says nothing about completeness.
 3. The sheet needs a recognised column title, such as `Specification`
    (`SCITEX_SPECSHEET_TITLES` changes the pattern), and a printed version, such as

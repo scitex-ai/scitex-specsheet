@@ -43,7 +43,7 @@ cat > "$work/sheet.html" <<'HTML'
 <div class="columns"><div>Specification</div></div>
 <article><div>1. The kiosk shall print a receipt.</div></article>
 HTML
-SCITEX_SPECSHEET_TITLES= SCITEX_SPECSHEET_DIR="$work/state" scitex-specsheet sheet verify "$work/sheet.html" "$work/spec.md"
+SCITEX_SPECSHEET_TITLES= SCITEX_SPECSHEET_DIR="$work/state" scitex-specsheet sheet validate "$work/sheet.html" "$work/spec.md"
 SCITEX_SPECSHEET_TITLES= SCITEX_SPECSHEET_DIR="$work/state" scitex-specsheet sheet status "$work/sheet.html"
 ```
 
@@ -51,7 +51,7 @@ Both commands print `PASS`. If you used `--quotes-only` or `--from`,
 `sheet status` also reports the scope of the pass. Full HTML (`.html`) verification uses the
 `class="columns"` heading and the first `div` of each `article`, as shown
 above. For an ordinary HTML table with a `Specification` header, use
-`sheet verify --quotes-only` to check individual quotes. For a PDF original,
+`sheet validate --quotes-only` to check individual quotes. For a PDF original,
 install Poppler and pass the PDF in place of the Markdown (`.md`) file.
 
 Run `bash examples/01_verify_sheet.sh` from the checkout to see a single
@@ -81,11 +81,11 @@ The sample script runs `page lint` on the generated reading sheet. Use
 `page build FOLDER`. Proof can show test counts and dates from JUnit XML.
 Use `page play FOLDER` to exercise clip and chapter links offline. See the
 [playback setup](src/scitex_specsheet/_skills/scitex-specsheet/07_video.md#playback-check)
-for the browser dependencies. Use `sheet new FOLDER ORIGINAL.pdf` to create a
+for the browser dependencies. Use `sheet create FOLDER ORIGINAL.pdf` to create a
 verified first draft with unanswered rows from a readable original PDF.
 Use `page read FOLDER` for readability hints, or `--strict` to fail on them. Set `check_items.ending` in the project
 configuration to have `page lint` pair proposal sentences with their check items.
-Use `sheet check-all` for the local sheet inventory and `--last` to read
+Use `sheet validate-all` for the local sheet inventory and `--last` to read
 the recorded result. Use `version keep` to retain local page versions
 and `version restore` to recreate one in a fresh folder. Use `page look`
 to check actual printed letter sizes and the paper and screen layout.
@@ -117,7 +117,7 @@ environment, install your distribution's venv support (for example,
 
 PDF inspection and PDF source checks use Poppler (`pdftotext`, `pdfimages`).
 Reading-sheet commands that validate a video need `ffprobe`. The video example,
-`page stills`, and `page play` also use `ffmpeg`.
+`page extract-stills`, and `page play` also use `ffmpeg`.
 
 ## Architecture
 

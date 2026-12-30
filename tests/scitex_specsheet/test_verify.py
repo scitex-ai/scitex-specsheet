@@ -1,6 +1,10 @@
 """Invented specifications only."""
 
 import json
+import os
+import subprocess
+import sys
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import pymupdf
@@ -106,11 +110,37 @@ def test_the_command_line_exits_zero_on_a_pass(tmp_path):
 
 def test_the_package_states_its_version():
     # Arrange
-    module = scitex_specsheet
+    try:
+        expected = version("scitex-specsheet")
+    except PackageNotFoundError:
+        expected = "0.0.0+local"
     # Act
-    found = module.__version__
+    found = scitex_specsheet.__version__
     # Assert
-    assert found == "0.1.0"
+    assert found == expected
+
+
+def test_source_without_metadata_states_its_local_version(tmp_path):
+    # Arrange
+    source_root = Path(scitex_specsheet.__file__).resolve().parents[1]
+    environment = {**os.environ, "PYTHONPATH": str(source_root)}
+    command = [
+        sys.executable,
+        "-S",
+        "-c",
+        "import scitex_specsheet; print(scitex_specsheet.__version__)",
+    ]
+    # Act
+    run = subprocess.run(
+        command,
+        cwd=tmp_path,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    # Assert
+    assert run.stdout.strip() == "0.0.0+local"
 
 
 @pytest.mark.parametrize("copied_sheet", [False, True], ids=["added-notes", "copied-sheet"])

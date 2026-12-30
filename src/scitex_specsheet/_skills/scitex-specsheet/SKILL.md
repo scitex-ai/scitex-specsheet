@@ -16,6 +16,7 @@ proposal, then the implementation, with links to video chapters.
 |---|---|
 | [01_installation.md](01_installation.md) | Install |
 | [02_quick-start.md](02_quick-start.md) | First run |
+| [03_python-api.md](03_python-api.md) | Python verification and saved passes |
 | [04_cli-reference.md](04_cli-reference.md) | Commands and options |
 | [20_env-vars.md](20_env-vars.md) | Environment variables |
 | [05_project-layout.md](05_project-layout.md) | Where files go; generated or hand-edited |

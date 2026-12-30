@@ -45,6 +45,8 @@ import sys
 from pathlib import Path
 from typing import NoReturn
 
+import click
+
 from .. import source
 
 SPACE = re.compile(r"\s+")
@@ -330,12 +332,21 @@ if __name__ == "__main__":
     folder = Path(sys.argv[1])
     try:
         case = json.loads((folder / "src/case.json").read_text(encoding="utf-8"))
-        print(f"verbatim OK: {check_verbatim(case, folder / 'src')} rows")
+        click.echo(f"verbatim OK: {check_verbatim(case, folder / 'src')} rows")
         for page in pictures_not_read(case, folder / "src"):
-            print(f"warning: {page} has a picture; its words are not in spec_pictures", file=sys.stderr)
+            click.echo(
+                f"warning: {page} has a picture; its words are not in spec_pictures",
+                err=True,
+            )
         for name, (quoted, length, gaps) in not_quoted(case, folder / "src").items():
-            print(f"quoted: {name}: {quoted} of {length} characters ({100 * quoted / max(length, 1):.1f} %)")
+            click.echo(
+                f"quoted: {name}: {quoted} of {length} characters "
+                f"({100 * quoted / max(length, 1):.1f} %)"
+            )
             for gap in gaps:
-                print(f"warning: {name}: in no row: {gap[:60]} ({len(gap)} characters)", file=sys.stderr)
+                click.echo(
+                    f"warning: {name}: in no row: {gap[:60]} ({len(gap)} characters)",
+                    err=True,
+                )
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         sys.exit(f"verbatim: {error}")

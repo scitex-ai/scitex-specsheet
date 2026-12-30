@@ -1,0 +1,6 @@
+# Name in this folder: path from the repository root. `page build` makes the links.
+links:
+  spec.pdf: docs/spec.pdf
+  proposal.md: docs/proposal.md
+  capability.md: docs/capability.md
+  demo.mp4: demo/demo.mp4

@@ -1,0 +1,249 @@
+import json
+import re
+import shutil
+import subprocess
+import zipfile
+
+import pytest
+from click.testing import CliRunner
+
+from scitex_specsheet._cli import main
+from scitex_specsheet.pages import build
+from scitex_specsheet.pages.bare import bare
+from scitex_specsheet.pages.render import TEMPLATE
+
+pytestmark = pytest.mark.skipif(
+    not shutil.which("ffmpeg"), reason="ffmpeg is needed to make the sample video"
+)
+
+SPEC = """# Queue kiosk
+
+1.1 The kiosk shall show the queue number.
+
+1.2 The kiosk shall print a receipt.
+"""
+
+
+def row(ref, spec, start):
+    return {
+        "group": "Kiosk",
+        "ref": ref,
+        "source": "Specification",
+        "spec": spec,
+        "proposal_source": "",
+        "proposal": "",
+        "status": "shown",
+        "implementation": "- Shown on the main screen.",
+        "clips": [
+            {"id": "c" + ref.replace(".", "-"), "start": start, "title": "Scene " + ref}
+        ],
+    }
+
+
+@pytest.fixture
+def job(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=gray:s=320x180:d=4",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:v",
+            "libx264",
+            str(src / "demo.mp4"),
+        ],
+        check=True,
+        timeout=60,
+    )
+    (src / "spec.md").write_text(SPEC, encoding="utf-8")
+    case = {
+        "client": "Example Library",
+        "vendor": "Sample Maker",
+        "project": "Queue kiosk",
+        "title": "Reading sheet",
+        "date": "Reading meeting",
+        "video": "demo.mp4",
+        "spec_text": "spec.md",
+        "rows": [
+            row("1.1", "The kiosk shall show the queue number.", 0),
+            row("1.2", "The kiosk shall print a receipt.", 2),
+        ],
+    }
+    (src / "case.json").write_text(json.dumps(case), encoding="utf-8")
+    return tmp_path
+
+
+def test_build_writes_a_page_with_both_parties_named(job):
+    # Arrange
+    folder = job
+    # Act
+    rows = build.run(folder, True)
+    page = (folder / "index.html").read_text(encoding="utf-8")
+    # Assert
+    assert (
+        rows,
+        "Sample Maker" in page,
+        "Example Library" in page,
+        'id="notebook"' in page,
+    ) == (2, True, True, True)
+
+
+def test_missing_original_allows_draft_but_blocks_public_checks(job):
+    # Arrange
+    path = job / "src/case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["spec_text"] = "pending.md"
+    path.write_text(json.dumps(case), encoding="utf-8")
+    runner = CliRunner()
+    archive = job / "hand-over.zip"
+
+    # Act
+    rows = build.run(job, True)
+    internal = runner.invoke(main, ["page", "lint", "--internal", str(job)])
+    public = runner.invoke(main, ["page", "lint", str(job)])
+    export = runner.invoke(main, ["page", "export", str(job), "--zip", str(archive)])
+
+    # Assert
+    page = (job / "index.html").read_text(encoding="utf-8")
+    assert rows == 2
+    assert "The specification column does not match the original." in page
+    assert internal.exit_code == 0, internal.output
+    for result in (public, export):
+        assert result.exit_code == 1
+        assert "pending.md: put a real source file in src/ or correct spec_text" in result.output
+    assert not archive.exists()
+
+
+def test_export_packs_the_page_with_its_video(job, tmp_path):
+    # Arrange
+    build.run(job, True)
+    archive = tmp_path / "hand-over.zip"
+    # Act
+    build.export(job, archive)
+    # Assert
+    assert {"index.html", "src/demo.mp4"} <= set(zipfile.ZipFile(archive).namelist())
+
+
+def built(folder, **extra):
+    """The text of every file of a page built with both optional columns."""
+    path = folder / "src/case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case.update(version="version v1.0 2030-01-01 09:00", **extra)
+    for each in case["rows"]:
+        each["checks"] = (
+            ["Number seen"] if extra.get("lang") != "ja" else ["番号を見た"]
+        )
+    path.write_text(json.dumps(case), encoding="utf-8")
+    build.run(folder, True)
+    return {
+        name: (folder / name).read_text(encoding="utf-8")
+        for name in (
+            "index.html",
+            "src/viewer.js",
+            "src/memo.js",
+            "src/marks.js",
+            "src/viewer.css",
+        )
+    }
+
+
+def test_a_page_is_english_unless_the_case_says_japanese(job):
+    # Arrange
+    folder = job
+    # Act
+    page = built(folder)["index.html"]
+    # Assert
+    assert ('<html lang="en">' in page, ">Implementation<" in page, "実装" in page) == (
+        True,
+        True,
+        False,
+    )
+
+
+def test_a_japanese_case_gets_the_files_as_they_are(job):
+    # Arrange
+    name = "viewer.js"
+    # Act
+    files = built(job, lang="ja")
+    # Assert
+    assert files["src/" + name] == (TEMPLATE / name).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("lang", ["en", "ja"])
+def test_download_names_are_english_in_both_languages(job, lang):
+    # Arrange
+    expected = {
+        'base+"-notes-"+records.size+".txt"',
+        'base+"-notes-shared.json"',
+        'filenameStem(document.title)+"-checks-"+t+".md"',
+    }
+    # Act
+    memo = built(job, lang=lang)["src/memo.js"]
+    # Assert
+    assert {expression for expression in expected if expression in memo} == expected
+
+
+def test_an_english_page_keeps_the_japanese_words_of_the_records(job):
+    # Arrange
+    stored = (
+        f'data-item="{build.LAST_CHECK}"><span>Confirmed: meets the requirement</span>'
+    )
+    # Act
+    page = built(job)["index.html"]
+    # Assert
+    assert stored in page
+
+
+# Japanese that stays in an English page: words held in records, the confirmation
+# file the other side imports, and marks read from text that people type.
+KEPT = re.compile(
+    "|".join(
+        [
+            "仕様を満たすと確認した",
+            "一緒に確認した",
+            "確認事項のお知らせ",
+            "動画へのメモおわり",
+            "動画へのメモ",
+            "実装おわり",
+            "実装",
+            "取消",
+            "追加",
+            "変更",
+            "削除",
+            "並べ替え",
+            "届いた文",
+            "状態：",
+            "した",
+            "対応した",
+            "まだ実装していない",
+            "まだ対応していない",
+            r"\[ァ-ヶ\]",
+        ]
+    )
+)
+
+
+def test_an_english_page_shows_no_other_japanese(job):
+    # Arrange
+    files = built(job)
+    # Act
+    code = [
+        bare(name, text.encode()).decode() if name.endswith((".js", ".css")) else text
+        for name, text in files.items()
+    ]
+    left = sorted(
+        {
+            word
+            for text in code
+            for word in re.findall(r"[ぁ-んァ-ヶ一-龠]+", KEPT.sub("", text))
+        }
+    )
+    # Assert
+    assert left == []

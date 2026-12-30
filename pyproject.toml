@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "scitex-specsheet"
+version = "0.1.0"
+description = "Verify that a sheet quotes a specification completely and word for word."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+dependencies = ["click>=8", "django>=4.2", "pymupdf>=1.24,<2", "pyyaml>=6", "scitex-sdk>=0.5"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+play = ["playwright>=1.48"]
+
+[project.urls]
+Homepage = "https://github.com/scitex-ai/scitex-specsheet"
+Repository = "https://github.com/scitex-ai/scitex-specsheet.git"
+Issues = "https://github.com/scitex-ai/scitex-specsheet/issues"
+
+[project.scripts]
+scitex-specsheet = "scitex_specsheet._cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/scitex_specsheet"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

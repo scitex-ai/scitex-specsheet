@@ -1,0 +1,80 @@
+{
+  "lang": "ja",
+  "client": "見本図書館",
+  "vendor": "見本製作所",
+  "project": "受付番号発行機",
+  "title": "仕様書と実装の読み合わせ（架空の例）",
+  "date": "読み合わせ",
+  "video": "demo.mp4",
+  "spec_text": "spec.pdf",
+  "proposal_text": "proposal.md",
+  "rows": [
+    {
+      "group": "表示",
+      "ref": "1.1",
+      "source": "仕様書",
+      "spec": "1.1 発行機は、受付番号を画面に表示すること。",
+      "proposal_source": "応札仕様書",
+      "proposal": "番号は、画面の中央に大きく表示します。",
+      "status": "shown",
+      "implementation": "- ボタンを押すと、番号が画面に出る。",
+      "clips": [
+        {
+          "id": "c1-1",
+          "start": 0,
+          "title": "番号の表示"
+        }
+      ],
+      "agreed": [
+        {
+          "kind": "adjusted",
+          "state": "decided",
+          "date": "2030-01-02",
+          "where": "確認メール",
+          "text": "受付番号を表示したあと、5秒間は表示を保つ。",
+          "implementation": "表示を保つ時間を5秒に設定する。",
+          "proof": "見本の操作画面で、受付番号の表示を確認した。"
+        }
+      ],
+      "capability": "番号は、赤色の大きな数字で出る表示器を使います。",
+      "capability_source": "技術資料",
+      "checks": [
+        "番号が画面に出ることを見た"
+      ]
+    },
+    {
+      "group": "印刷",
+      "ref": "1.2",
+      "source": "仕様書",
+      "spec": "1.2 発行機は、受付番号を書いた紙を印刷すること。",
+      "proposal_source": "応札仕様書",
+      "proposal": "紙には、受付番号を一つ印刷します。",
+      "status": "shown",
+      "implementation": "- 番号を書いた紙が出る。",
+      "clips": [
+        {
+          "id": "c1-2",
+          "start": 3,
+          "title": "紙の印刷"
+        }
+      ],
+      "agreed": [
+        {
+          "kind": "added",
+          "state": "proposed",
+          "text": "受付票に発行時刻を印刷する。",
+          "implementation": "受付票の下に時刻を印刷する案。"
+        }
+      ],
+      "capability": "印刷には、幅 58 mm の感熱紙を使います。",
+      "capability_source": "技術資料",
+      "checks": [
+        "紙が出ることを見た",
+        "紙の番号が画面の番号と同じだった"
+      ]
+    }
+  ],
+  "version": "version v1.0 2030-01-01 09:00",
+  "capability_text": "capability.md",
+  "capability_open": true
+}

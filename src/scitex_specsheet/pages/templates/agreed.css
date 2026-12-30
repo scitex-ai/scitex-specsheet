@@ -1,0 +1,88 @@
+.agreementToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  cursor: pointer;
+  flex: none;
+  white-space: nowrap;
+}
+.agreementGroup {
+  display: grid;
+  grid-template-columns: var(--cols);
+  min-width: var(--minimum);
+}
+.agreementGroup > *,
+.agreement {
+  grid-column: 2 / -1;
+}
+.agreementGroup > h2 {
+  font-size: 1rem;
+  margin: 1em 0 0.25em;
+  padding-inline: 13px;
+}
+.agreementBody {
+  padding: 0.6em 13px;
+  background: #eaf4ee;
+  border-inline-start: 3px solid #3b7650;
+  overflow-wrap: anywhere;
+}
+.agreement.proposed .agreementBody {
+  background: #f7f3e8;
+  border-inline-start: 3px dashed #8e6814;
+}
+.agreementMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5em;
+}
+.agreementBody > p {
+  white-space: pre-line;
+}
+.proof {
+  margin-top: 0.5em;
+  padding-top: 0.35em;
+  border-top: 1px solid #7f93a6;
+}
+.proof h4 {
+  margin: 0 0 0.25em;
+}
+.agreementPrintTitle,
+body:has(#agreedOnly:checked) .agreementGroup:not(:has(.decided)),
+body:has(#agreedOnly:checked) .agreement.proposed,
+body:has(#agreedOnly:checked) .table > :is(.head, article, footer, #empty),
+body:has(#agreedOnly:checked) :is(#steps, #quoted, #jump, #seek) {
+  display: none !important;
+}
+body:has(#agreedOnly:checked) .agreementGroup {
+  grid-template-columns: 0 1fr;
+}
+@media screen {
+  body:has(#agreedOnly:checked):not(:has(#memo[aria-pressed="true"])) #notebook {
+    display: none;
+  }
+  body:not(:has(#agreedOnly:checked)) article[hidden] + .agreementGroup {
+    display: none;
+  }
+}
+@media print {
+  .agreementToggle,
+  body:has(#agreedOnly:checked) #notebook {
+    display: none !important;
+  }
+  .agreementGroup {
+    grid-template-columns: var(--print-cols);
+    min-width: 0;
+  }
+  .agreementBody {
+    background: none;
+  }
+  .agreementMeta,
+  .proof h4 {
+    break-after: avoid;
+  }
+  body:has(#agreedOnly:checked) .agreementPrintTitle {
+    display: block !important;
+    font-size: 11pt;
+  }
+}

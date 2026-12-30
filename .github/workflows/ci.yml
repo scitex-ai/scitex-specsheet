@@ -1,0 +1,25 @@
+name: ci
+
+# Thin callers of the shared SciTeX workflows, pinned to one commit.
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pytest-matrix:
+    uses: scitex-ai/.github/.github/workflows/pytest-matrix.yml@db0c386905bed7f9348816a457f7523370c9e0e6
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  import-smoke:
+    uses: scitex-ai/.github/.github/workflows/import-smoke.yml@db0c386905bed7f9348816a457f7523370c9e0e6

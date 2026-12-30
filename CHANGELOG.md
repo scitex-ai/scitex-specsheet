@@ -1,0 +1,28 @@
+# Changelog
+
+## [0.1.0]
+
+First public version.
+
+### Check
+
+- Two-way check of a sheet against its specification, with pass records bound to the file's hash.
+- One-way check of quoted cells.
+- Font bullets, and kanji stored under the code of their radical, compare as the sign the reader sees.
+- `sheet check-all` checks every sheet in an inventory in one run.
+
+### Build and read
+
+- A repository keeps its sheet in `.scitex/specsheet/`, linked to its own documents.
+- `sheet new` starts a first draft from the original PDF.
+- `page build|lint|export|stills` builds, checks and packs a page.
+- `page read` gives readability hints, `page look` measures the printed sheet, and `page play` tries the video links in a browser.
+- Agreed and proposed requirements stand below their original rows, with an extract of the decided items.
+- Optional proof with text, pictures, clips and test counts from JUnit XML.
+- `version keep|list|diff|restore|sent` keeps every version of a page on your machine.
+
+### Screen
+
+- Command line and a local web screen, for this computer or one named machine, with an access key.
+- Pages and screen in English; Japanese with `"lang": "ja"`.
+- Agent skills.

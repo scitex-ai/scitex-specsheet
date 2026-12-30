@@ -1,0 +1,93 @@
+---
+description: |
+  [TOPIC] CLI reference
+  [DETAILS] Every command and option.
+tags: [scitex-specsheet-cli-reference]
+---
+
+# CLI reference
+
+| Command | Does |
+|---|---|
+| `spec inspect PDF` | Shows the readable text and the pages with pictures |
+| `sheet verify SHEET ORIGINAL...` | Compares a sheet with the originals. `--quotes-only` checks quotes only, and `--from TEXT` starts at a unique phrase |
+| `sheet new FOLDER ORIGINAL.pdf` | Creates and verifies a draft with unanswered rows from the original text |
+| `sheet check-all [--last]` | Checks the local inventory or reads the last saved report |
+| `sheet status SHEET` | Says whether the last pass still holds |
+| `page build FOLDER` | Builds a repository sheet under `.scitex/specsheet/page/` or a standalone sheet in place, then prints the path to `index.html` |
+| `page lint FOLDER [--internal]` | Checks the page and its quotes. `--internal` allows internal wording and skips verbatim quote checks |
+| `page export FOLDER --zip FILE [--include NAME]` | Packs the page and any selected SRT or VTT files from `src/` |
+| `page read FOLDER [--strict]` | Checks readability of the current case without building, and fails on hints in strict mode |
+| `page look FOLDER` | Measures the printed sheet and checks text clipping and overlap at both screen widths |
+| `page play FOLDER` | Uses offline Chromium to exercise video links and chapters at desktop and phone widths |
+| `page stills FOLDER` | Adds a still per clip for printing |
+| `sheet add FOLDER [--library DIR] [--name N]` | Lists a built sheet in the SpecSheet library or a directory under the SpecSheet home |
+| `gui serve [FOLDER]` | Opens the library, a reading sheet, or a collection. Use the access key on the first visit. |
+
+`scitex-specsheet --help` is authoritative.
+
+## Open an exported sheet
+
+Run `scitex-specsheet page export FOLDER --zip reading-sheet.zip` with your
+built sheet. Use a new archive filename with ASCII letters, digits, hyphens,
+underscores or dots in an existing directory. Start the filename with a letter,
+digit, hyphen or underscore.
+
+Extract the whole ZIP and open `index.html` in a browser. Keep the `src/`
+directory beside it so the styles, controls and video load offline.
+
+## Check an inventory
+
+Create `sheets.yaml` in the SpecSheet home. Relative paths start there.
+
+```yaml
+sheets:
+  - name: Counter display
+    ours: pages/display/index.html
+    originals: [originals/display.pdf]
+  - name: Receipt
+    stopped: Awaiting review
+scan: [pages]
+```
+
+`sheet check-all` runs a full check for each active entry. The scan also
+finds sheets without current full passes. Stopped entries appear in the
+report without affecting the exit status. `--last` reports missing or
+stale runs. The command does not set up a timer. To add a daily check
+yourself, use your scheduler with the absolute path to the command.
+For example, a cron entry can be written as:
+
+```cron
+0 9 * * * /absolute/path/to/scitex-specsheet sheet check-all
+```
+
+## Local versions
+
+Set `--store DIR` before the subcommand to use a different bare local
+store. The default is `versions` under the SpecSheet home. Use lowercase
+letters, digits and hyphens for the version series name.
+
+- `version keep NAME FOLDER --why REASON` keeps the specified folder.
+- `version list NAME` shows IDs, printed labels, local keep times, reasons, and local handover marks.
+- `version diff NAME OLD NEW` shows changed sentences by row.
+- `version restore NAME VERSION TARGET` verifies stored video hashes and
+  creates a fresh target directory.
+- `version sent NAME VERSION --to LABEL --at ISO-DATE` records an existing
+  handover locally.
+
+Videos are stored once per content hash outside Git objects. Version
+selectors accept an ID prefix or a unique part of the printed version.
+When two snapshots have the same printed label, copy the ID from the
+row you want in `version list NAME` and use it as `VERSION`.
+
+## Printed and screen readability
+
+Run `page look FOLDER` with the optional `play` extra and Chromium. The
+command prints offline with the sheet’s A4 print settings and measures
+letter sizes on the resulting PDF. It also checks clipping, overlapping
+text, narrow columns, and short rows broken across pages. Screen checks
+use 1440 px and 390 px. Pictures are outside the measurement.
+
+The printed minimum is 6 points by default. Set
+`look: {min_points: 6}` in `config.yaml` to change it. A finding gives
+the page or screen width and the row where it was detected.

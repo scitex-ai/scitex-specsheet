@@ -1,0 +1,147 @@
+"""Local page snapshots retain bytes, video hashes and recipient marks."""
+
+import re
+
+from click.testing import CliRunner
+
+from scitex_specsheet._cli import main
+
+
+def invoke(store, *args):
+    return CliRunner().invoke(main, ["version", "--store", str(store), *map(str, args)])
+
+
+def write_page(page, text):
+    (page / "index.html").write_text(
+        '<span class="version">version v1.0 2030-01-01 09:00</span>'
+        f'<article data-row="r"><div class="cellHead"><strong>1</strong></div>'
+        f'<div class="cellBody"><p>{text}</p></div></article>',
+        encoding="utf-8",
+    )
+
+
+def test_version_keeps_restores_and_marks_without_sending(tmp_path):
+    # Arrange
+    store = tmp_path / "store"
+    page = tmp_path / "page"
+    restore = tmp_path / "restore"
+    (page / "src").mkdir(parents=True)
+    (page / "src/demo.mp4").write_bytes(b"invented recording")
+    write_page(page, "The counter shows two.")
+    original = (page / "index.html").read_bytes()
+    # Act
+    first = invoke(store, "keep", "counter", page, "--why", "First sample")
+    ids = re.findall(r"\b[0-9a-f]{12,64}\b", first.output)
+    key = ids[0] if ids else "missing"
+    same = invoke(store, "keep", "counter", page, "--why", "No changes")
+    write_page(page, "The counter shows three.")
+    changed = invoke(store, "keep", "counter", page, "--why", "Correct wording")
+    ids = re.findall(r"\b[0-9a-f]{12,64}\b", changed.output)
+    diff = invoke(store, "diff", "counter", key, ids[0] if ids else "missing")
+    mark = invoke(
+        store, "sent", "counter", key, "--to", "Review desk", "--at", "2030-01-02"
+    )
+    listed = invoke(store, "list", "counter")
+    recovered = invoke(store, "restore", "counter", key, restore)
+    # Assert
+    assert (
+        [
+            action.exit_code
+            for action in (first, same, changed, diff, mark, listed, recovered)
+        ],
+        all(
+            text in diff.output
+            for text in (
+                "Row 1",
+                "- The counter shows two.",
+                "+ The counter shows three.",
+            )
+        ),
+        all(
+            text in listed.output
+            for text in ("Review desk", "2030-01-02", "First sample", "Correct wording")
+        ),
+        "No changes" in listed.output,
+        len(list((store / "media").glob("*"))),
+        (restore / "index.html").read_bytes() if restore.exists() else b"",
+        (restore / "src/demo.mp4").read_bytes() if restore.exists() else b"",
+    ) == ([0] * 7, True, True, False, 1, original, b"invented recording"), [
+        action.output
+        for action in (first, same, changed, diff, mark, listed, recovered)
+    ]
+
+
+def test_version_refuses_links_invalid_names_overwrites_and_damaged_media(tmp_path):
+    # Arrange
+    store = tmp_path / "store"
+    page = tmp_path / "page"
+    page.mkdir()
+    write_page(page, "番号を表示する。")
+    (page / "demo.mp4").write_bytes(b"invented video")
+    first = invoke(store, "keep", "screen", page, "--why", "保存")
+    ids = re.findall(r"\b[0-9a-f]{12,64}\b", first.output)
+    key = ids[0] if ids else "missing"
+    (page / "link").symlink_to(page / "index.html")
+    # Act
+    invalid_name = invoke(store, "keep", "Screen_1", page, "--why", "Invalid name")
+    link = invoke(store, "keep", "screen", page, "--why", "Linked source")
+    overwrite = invoke(store, "restore", "screen", key, page)
+    target = tmp_path / "new"
+    for video in (store / "media").glob("*"):
+        video.write_bytes(b"changed")
+    corrupt = invoke(store, "restore", "screen", key, target)
+    # Assert
+    assert (
+        first.exit_code,
+        [item.exit_code for item in (invalid_name, link, overwrite, corrupt)],
+        "hash" in corrupt.output,
+        target.exists(),
+    ) == (0, [1, 1, 1, 1], True, False), [
+        item.output for item in (first, invalid_name, link, overwrite, corrupt)
+    ]
+
+
+def test_version_list_shows_keep_time_even_when_printed_labels_match(tmp_path):
+    # Arrange
+    store = tmp_path / "store"
+    page = tmp_path / "page"
+    page.mkdir()
+    write_page(page, "Shows the queue.")
+    invoke(store, "keep", "counter", page, "--why", "First wording")
+    write_page(page, "Shows the number.")
+    invoke(store, "keep", "counter", page, "--why", "Second wording")
+    # Act
+    listed = invoke(store, "list", "counter")
+    # Assert
+    assert (
+        listed.exit_code,
+        listed.output.count("v1.0 2030-01-01 09:00"),
+        len(
+            re.findall(
+                r"kept \d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}",
+                listed.output,
+            )
+        ),
+    ) == (0, 2, 2), listed.output
+
+
+def test_restore_explains_how_to_choose_a_repeated_printed_label(tmp_path):
+    # Arrange
+    store = tmp_path / "store"
+    page = tmp_path / "page"
+    page.mkdir()
+    for text in ("The counter shows two.", "The counter shows three."):
+        write_page(page, text)
+        invoke(store, "keep", "counter", page, "--why", text)
+
+    target = tmp_path / "restore"
+    # Act
+    result = invoke(store, "restore", "counter", "v1.0", target)
+    # Assert
+    assert (
+        result.exit_code,
+        "found 2" in result.output,
+        "Use a version ID from 'scitex-specsheet version list counter'"
+        in result.output,
+        target.exists(),
+    ) == (1, True, True, False), result.output

@@ -1,0 +1,33 @@
+{% extends "scitex_sdk/app/app_shell.html" %}
+{% load scitex_static i18n scitex_i18n %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% app_static 'scitex_sdk/ui/css/app/form-controls.css' %}">
+<link rel="stylesheet" href="{% app_static 'scitex_sdk/ui/css/app/app-header.css' %}">
+<link rel="stylesheet" href="{% app_static 'scitex_specsheet/css/specsheet.css' %}">
+{% endblock %}
+
+{% block scitex_app_content %}
+<div class="specsheet-app">
+  <div data-stx-app-header data-app-title="SciTeX Specsheet" data-app-version="{{ version }}"></div>
+  <div class="specsheet-bar">
+    <form method="get">
+      <label class="stx-label" for="sheet">{% translate "Sheet" %}</label>
+      <select class="stx-select" id="sheet" name="sheet" onchange="this.form.submit()">
+        {% for s in sheets %}<option value="{{ s.folder }}" {% if s.folder == chosen %}selected{% endif %}>{{ s.title }}{% if s.folder != "." %} — {{ s.folder }}{% endif %}</option>{% endfor %}
+      </select>
+    </form>
+    {% if chosen %}<a href="{{ sheet_url }}" target="_blank">{% translate "Open full screen" %}</a>{% endif %}
+    <a href="check/">{% translate "Check" %}</a>
+    {% if standalone %}{% scitex_language_switcher request %}{% endif %}
+  </div>
+  {% if chosen %}
+  <iframe class="specsheet-frame" title="{% translate "Reading sheet" %}" src="{{ sheet_url }}" allow="fullscreen" allowfullscreen></iframe>
+  {% else %}
+  <p class="specsheet-hint specsheet-empty">{% blocktranslate %}No reading sheet under {{ root }}. Start the screen in a folder that has one.{% endblocktranslate %}</p>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script type="module" src="{% app_static 'scitex_sdk/ui/js/app/app-header.js' %}"></script>
+{% endblock %}

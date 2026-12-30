@@ -1,0 +1,51 @@
+{% extends "scitex_sdk/app/app_shell.html" %}
+{% load scitex_static scitex_panes i18n scitex_i18n %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% app_static 'scitex_sdk/ui/css/app/form-controls.css' %}">
+<link rel="stylesheet" href="{% app_static 'scitex_sdk/ui/css/app/app-header.css' %}">
+<link rel="stylesheet" href="{% app_static 'scitex_sdk/ui/css/app/data-table.css' %}">
+<link rel="stylesheet" href="{% app_static 'scitex_sdk/ui/css/app/badge.css' %}">
+<link rel="stylesheet" href="{% app_static 'scitex_specsheet/css/specsheet.css' %}">
+{% endblock %}
+
+{% block scitex_app_content %}
+<div class="specsheet-app">
+  <div data-stx-app-header data-app-title="SciTeX Specsheet" data-app-version="{{ version }}"></div>
+  {% if standalone %}<div class="specsheet-bar">{% scitex_language_switcher request %}</div>{% endif %}
+{% scitex_panes "specsheet" columns="minmax(0,1fr) minmax(0,2fr)" active="files" %}
+  {% translate "1. Files" as files_label %}{% translate "2. Results" as results_label %}
+  {% scitex_pane "files" label=files_label order=1 css_class="specsheet-pane" %}
+    <header class="specsheet-pane__header" data-stx-pane-header><h2 class="specsheet-pane__title">{{ files_label }}</h2></header>
+    <form class="specsheet-pane__body" method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      <label class="stx-field"><span class="stx-label">{% translate "Sheet (HTML or PDF)" %}</span>
+        <input class="stx-input" type="file" name="sheet" accept=".html,.pdf" required></label>
+      <label class="stx-field"><span class="stx-label">{% translate "Original specification (PDF or Markdown)" %}</span>
+        <input class="stx-input" type="file" name="originals" accept=".pdf,.md" multiple required></label>
+      <label class="stx-checkbox-label"><input class="stx-checkbox" type="checkbox" name="quotes_only"> {% translate "Check the quotes only, not completeness" %}</label>
+      <button class="stx-button stx-button--primary" type="submit">{% translate "Check" %}</button>
+    </form>
+  {% endscitex_pane %}
+  {% scitex_pane "results" label=results_label order=2 css_class="specsheet-pane" %}
+    <header class="specsheet-pane__header" data-stx-pane-header><h2 class="specsheet-pane__title">{{ results_label }}</h2></header>
+    <div class="specsheet-pane__body">
+      {% if error %}<p><span class="stx-app-badge stx-app-badge--error">{{ error }}</span></p>
+      {% elif record %}
+        <p><span class="stx-app-badge {% if passed %}stx-app-badge--success{% else %}stx-app-badge--error{% endif %}">{{ record.result }}</span>
+           {{ name }} ({% translate "findings" %}: {{ record.findings|length }})</p>
+        {% if record.findings %}
+        <table class="stx-app-data-table__table">
+          <thead><tr><th>{% translate "Kind" %}</th><th>{% translate "Where" %}</th><th>{% translate "Original" %}</th><th>{% translate "Sheet" %}</th></tr></thead>
+          <tbody>{% for f in record.findings %}<tr><td>{{ f.kind }}{% if f.why %}: {{ f.why }}{% endif %}</td><td>{{ f.original }} {{ f.ours }}</td><td>{{ f.original_text }}</td><td>{{ f.text }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% endif %}
+      {% else %}<p class="specsheet-hint">{% translate "Choose the sheet and its original, then press Check. Uploads are not kept." %}</p>{% endif %}
+    </div>
+  {% endscitex_pane %}
+{% endscitex_panes %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script type="module" src="{% app_static 'scitex_sdk/ui/js/app/app-header.js' %}"></script>
+{% endblock %}

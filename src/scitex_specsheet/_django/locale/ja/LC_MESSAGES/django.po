@@ -1,0 +1,57 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ja\n"
+
+msgid "Sheet"
+msgstr "読み合わせ資料"
+
+msgid "Reading sheet"
+msgstr "読み合わせ資料の表示"
+
+msgid "Open full screen"
+msgstr "全画面で開く"
+
+msgid "Check"
+msgstr "照合"
+
+#, python-format
+msgid "No reading sheet under %(root)s. Start the screen in a folder that has one."
+msgstr "%(root)s に読み合わせ資料がありません。資料のあるフォルダで画面を起動してください。"
+
+msgid "1. Files"
+msgstr "1. ファイル"
+
+msgid "2. Results"
+msgstr "2. 結果"
+
+msgid "Sheet (HTML or PDF)"
+msgstr "資料（HTML または PDF）"
+
+msgid "Original specification (PDF or Markdown)"
+msgstr "仕様書の原本（PDF または Markdown）"
+
+msgid "Check the quotes only, not completeness"
+msgstr "引用だけを照合し、抜けは調べない"
+
+msgid "findings"
+msgstr "指摘"
+
+msgid "Kind"
+msgstr "種類"
+
+msgid "Where"
+msgstr "場所"
+
+msgid "Original"
+msgstr "原本"
+
+msgid "Choose the sheet and its original, then press Check. Uploads are not kept."
+msgstr "資料と原本を選んで「照合」を押してください。アップロードしたファイルは保存しません。"
+
+msgid "choose the sheet and at least one original"
+msgstr "資料と、原本を 1 つ以上選んでください"
+
+#, python-format
+msgid "Not examined: %s"
+msgstr "照合できませんでした：%s"

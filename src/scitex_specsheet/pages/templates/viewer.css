@@ -1,0 +1,442 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#F5F9FB;color:#3F3F3F;font:clamp(14px,1.05vw,18px)/1.55 system-ui,"Noto Sans CJK JP",sans-serif;height:100dvh;display:flex;flex-direction:column;padding:0 1.3vw 1.3vw}
+header,main,.columns>div,.rail{display:flex;align-items:center}
+header{gap:8px;padding:10px 0;border-bottom:1px solid #D3DCE4;flex-wrap:wrap}
+h1{color:#142F49;font-size:clamp(16px,1.4vw,23px);margin:0}h1 span{color:#5D6B82;margin:0 7px}
+small,footer{font-size:13px;color:#5D6B82}
+button,select,input{font:inherit;color:inherit;background:white;border:1px solid #D3DCE4;border-radius:7px;padding:6px 11px;cursor:pointer}
+button:hover,select:hover{background:#F5F9FB;color:#142F49;border-color:#142F49}
+:focus-visible{outline:3px solid #B8956A;outline-offset:-3px}
+
+main{margin-top:10px;align-items:stretch;flex:1;min-height:0;gap:8px}
+.rail:empty{display:none}.rail{gap:3px;align-items:stretch}
+/* one table in one frame. The text columns and the video stand side by side in it;
+   the frame scrolls, and the video column stays in view. */
+.sheet{flex:1;display:flex;align-items:flex-start;overflow:auto;min-width:0;background:white;border-radius:10px;scrollbar-width:thin}
+.table{flex:56 1 0;min-width:var(--minimum)}
+.columns,article{display:grid;grid-template-columns:var(--cols);min-width:var(--minimum)}
+.columns{position:sticky;top:0;z-index:1;background:#142F49;color:white;font-weight:700}
+.columns>div{padding:6px 10px;justify-content:space-between;gap:6px}
+
+[data-fold]{font:24px/1 system-ui;width:30px;height:30px;padding:0;color:white;background:#ffffff12;border:0}
+article{border-bottom:2px solid #7F93A6;scroll-margin-top:42px}  /* a clear line per row */
+article>div{padding:13px;overflow-wrap:anywhere}
+article>div+div{border-left:1px solid #D3DCE4}
+/* the text of every column starts at one height, below the source and number. */
+article{grid-template-rows:auto 1fr}
+article>div{display:grid;grid-row:span 2;grid-template-rows:subgrid;align-content:start;min-width:0}
+.cellHead{grid-row:1;min-width:0}.cellBody{grid-row:2;min-width:0}
+/* The band is ours (number, page); below it the 仕様書 column holds the original only. */
+article .cellHead{background:#E9EEF3;margin:-13px -13px 9px;padding:5px 13px}.cellHead>small{margin:0}
+#quoted{margin:6px 2px 0;font-size:13px;line-height:1.5}#quoted.short{font-weight:700;color:#8A1C1C}
+.cellBody>:first-child,.own>:first-child{margin-top:4px}
+.cellBody>ul.checks>li:first-child{padding-top:0}.cellBody>ul.checks>li:first-child input{margin-top:3px}
+article.active{background:#EAF1F7;box-shadow:inset 6px 0 #142F49,inset 0 0 0 2px #142F49}
+body.minimal-notes #exportNotes,body.minimal-notes #shareNotes,body.minimal-notes .importNotes,body.minimal-notes #storageInfo,body.minimal-notes .noteActions{display:none!important}
+article small{display:block;font-size:12px;margin-bottom:6px}
+strong{color:#142F49}
+em{font:600 12px/1.8 system-ui;color:#142F49;background:#F5F9FB;border:1px solid #D3DCE4;border-radius:5px;padding:3px 8px}
+p{margin:4px 0 8px}
+article a{display:inline-flex;align-items:center;gap:7px;border:1px solid #D3DCE4;background:white;color:#142F49;margin:3px 5px 0 0;padding:6px 8px;border-radius:7px;text-decoration:none;font-size:13px;max-width:100%}
+time{white-space:nowrap;font-variant-numeric:tabular-nums}
+article a:hover,article a.current{background:#142F49;color:white;border-color:#142F49}
+footer,#empty{padding:18px}
+aside{flex:44 1 0;min-width:min(280px,44%);position:sticky;top:0;right:0;z-index:2;height:var(--tall,100%);border-left:1px solid #D3DCE4;overflow:hidden;color:white;background:#142F49}
+video{display:block;width:100%;aspect-ratio:16/9;max-height:calc(100dvh - 158px);background:#000}
+aside button{position:absolute;top:6px;background:#142F49d9;box-shadow:0 0 0 1px #ffffff35}
+#back{left:6px;margin-top:var(--head,42px);font-size:13px;padding:4px 8px}
+#error{padding:8px}
+@media(max-width:1050px){
+ .date{display:none}article>div{padding:8px}
+ .columns>div{padding:5px}
+}
+@media(max-width:760px){
+ header{padding:6px 0;gap:6px}header .date{display:none}header img{width:26px;height:26px}
+ h1{color:#142F49;font-size:13px}h1 span{margin:0 2px}
+ main{gap:4px}select{max-width:23vw}
+ .sheet{border-radius:5px}.columns>div{padding:4px}
+ video{max-height:calc(100dvh - 94px)}
+ aside button{top:2px}
+ #back{left:2px;font-size:11px;padding:2px}
+}
+nav{display:none}
+.columns>div{position:relative;justify-content:center}
+.columns button{position:absolute}
+.columns [data-side=left]{left:5px}
+.columns [data-side=right]{right:5px}
+button:disabled{opacity:.55;cursor:default}
+@media screen and (max-width:959px){
+ nav{display:flex;gap:4px;margin:0 0 5px}
+ nav button{flex:1;color:#142F49;padding:3px;font-size:13px}
+ video{max-height:calc(100dvh - 148px)}
+}
+dialog{border:0;border-radius:12px;color:#3F3F3F;padding:20px;max-width:95vw}
+dialog::backdrop{background:#142F4999}
+/* sharing and history belong to the 確認事項 column; the video column keeps to the video. */
+#checkShare,#checkPaste{width:min(620px,94vw);max-height:84dvh;overflow:auto}
+#checkShare p,#checkPaste p{margin:3px 0 8px;font-size:14px}
+#mailText,#pasteText{display:block;width:100%;margin:0 0 10px;padding:10px;font:14px/1.6 system-ui,"Noto Sans CJK JP",sans-serif;border:1px solid #D3DCE4;border-radius:6px;resize:vertical;background:#F5F9FB}
+#fileChecks:not(:disabled),#pasteAdd:not(:disabled){background:#142F49;color:white}
+#checkShare .small,#checkPaste .small{font-size:12px;color:#5D6B82;margin-top:12px}
+#confirmLog summary{cursor:pointer;color:#142F49}
+#checkInfo:empty{display:none}#checkInfo{color:#142F49;font-weight:600}
+/* what came from the other side is read, shown, and only then added. */
+.pick{display:inline-block;background:#142F49;color:white;border-radius:7px;padding:7px 14px;cursor:pointer}
+.pick:has(input:focus-visible){outline:2px solid #B8956A;outline-offset:2px}
+.pick input{position:absolute;opacity:0;width:1px;height:1px}
+#pasteText{background:white}
+#pasteInfo:empty,#pasteList:empty{display:none}#pasteInfo{color:#142F49;font-weight:600}
+#pasteList{margin:0 0 10px;padding:8px 8px 8px 26px;max-height:26dvh;overflow:auto;background:#F5F9FB;border-radius:6px;font-size:13px}
+#confirmLog ol{margin:6px 0 0;padding-left:22px;font-size:13px}
+dialog form{float:right}
+dl{clear:both;display:grid;grid-template-columns:auto 1fr;margin:0}
+dt,dd{margin:0;padding:5px;border-bottom:1px solid #D3DCE4;font-size:14px}
+dt{color:#142F49;font-weight:bold}
+#player{background:#142F49;color:#fff;padding:0 12px 6px;position:relative}
+#seek{height:23px;position:relative;touch-action:none;cursor:pointer;--position:0%}
+#segments{position:absolute;inset:9px 0;height:5px;display:flex;background:linear-gradient(to right,#B8956A var(--position),#5D6B82 var(--position))}
+#segments span{flex-basis:0;box-shadow:inset -1.5px 0 #142F49}
+#segments span:hover{background:#fff}
+#thumb{pointer-events:none;position:absolute;top:6px;left:var(--position);transform:translateX(-50%);background:#B8956A;width:11px;height:11px;border-radius:50%}
+#hint{position:absolute;bottom:100%;z-index:2;width:max-content;max-width:100%;background:#142F49ee;color:white;font-size:13px;border-radius:5px;padding:6px 9px;pointer-events:none}
+.transport{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-variant-numeric:tabular-nums;font-size:12px}
+.transport button,.transport select{position:static;border:0;box-shadow:none;color:white;background:#142F49;cursor:pointer;padding:4px;min-height:30px}
+.transport :is(button,select):hover{background:#5D6B82}
+.audioControl{display:flex;align-items:center;gap:4px}
+#volume{margin:0;padding:0;width:clamp(54px,20cqw,90px);height:30px;accent-color:#fff;border:0}
+@media(hover:hover) and (pointer:fine){
+ .audioControl #volume{width:46px;transition:width .14s ease-out}
+ .audioControl:is(:hover,:focus-within) #volume{width:clamp(54px,20cqw,90px)}
+}
+@media(prefers-reduced-motion:reduce){.audioControl #volume{transition:none}}
+#clock{flex:none}
+.transport #jump{flex:1 1 95px;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#full{font-size:20px;line-height:1}
+aside{container-type:inline-size}
+aside:fullscreen{height:100%;border:0;display:flex;flex-direction:column;justify-content:center;background:black}
+aside:fullscreen video{max-height:none;min-height:0;flex:1;object-fit:contain}
+aside:fullscreen .videoHead{display:none}
+aside:not(:fullscreen) video{max-height:calc(100dvh - 230px)}
+@container(max-width:510px){.transport #jump{order:1;flex-basis:100%}#player{padding:0 6px 5px}}
+@container(max-width:315px){
+ .transport :is(#toggle,#clock,#full){order:-1}
+ #rate{padding-inline:0}
+ #hint{font-size:11px;padding:3px}
+}
+#memo,#record{background:#142F49;color:white;white-space:nowrap}
+
+
+
+
+
+/* an icon in front of every column title. with no room for the title on one line, the icon alone. */
+.label{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.label.iconOnly>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.label.short .rest{display:none}
+.mark{flex:none;width:20px;height:20px}
+#sound svg{display:block}
+#sound:not(.muted) .silent,#sound.muted .waves{display:none}
+/* Folded columns stay in place as narrow strips. */
+.reopen{display:none}
+@media screen{
+.folded>:not(.reopen){display:none!important}
+article>div.folded{padding:0;background:#F5F9FB}
+.columns>div.folded{font-size:0;padding:0}
+.columns>div.folded>.reopen{display:block;position:absolute;inset:0 0 auto;height:var(--tall,100%)}
+}
+.table.collapsed{flex:0 0 calc(var(--count,3) * 40px)}
+.table.collapsed>footer,.table.collapsed>#empty{display:none}
+/* Notes sit under the video, pinned to the playback time. */
+aside{display:flex;flex-direction:column;overflow:auto}
+aside:not(:fullscreen) video{max-height:calc(62dvh - 160px)}
+/* the video is the last column, with a title like the others and a width that can be dragged. */
+.videoHead{position:sticky;top:0;z-index:3;flex:none;display:flex;align-items:center;justify-content:center;min-height:max(42px,var(--head,42px));background:#142F49;color:white;font-weight:700}
+.videoHead [data-fold]{top:50%;right:5px;transform:translateY(-50%);background:#ffffff12;box-shadow:none}
+.videoHead [data-fold]:hover,.columns [data-fold]:hover{background:#5D6B82;color:white}
+#split{flex:none;position:sticky;top:0;z-index:4;width:8px;height:var(--tall,100%);margin:0 -4px;cursor:col-resize;touch-action:none}
+@media(max-width:760px){#split{display:none}}
+#split:hover,#split:focus-visible{background:#B8956A;outline:0}
+.table.collapsed~#split{visibility:hidden}
+/* However wide the video is dragged, the table keeps the width it needs: else the video lies over its last column. */
+main.sized .table:not(.collapsed)~aside{flex:0 0 min(var(--video),calc(100% - var(--minimum)))}
+#notebook{background:white;color:#3F3F3F;padding:10px 12px;border-top:3px solid #B8956A;overflow-wrap:anywhere;flex:1}
+#notebook button{position:static;box-shadow:none;background:white;color:#142F49;border:1px solid #D3DCE4;font-size:13px;padding:4px 9px}
+#notebook #record{background:#142F49;color:white;border-color:#142F49}
+.noteHead{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between}
+.noteHead strong{font-size:14px}
+.party{display:flex;gap:10px;font-size:13px}
+.party label{display:flex;align-items:center;gap:4px;cursor:pointer}
+.party input{accent-color:#142F49;margin:0}
+#entry{display:block;width:100%;resize:vertical;margin:8px 0;padding:8px;font:15px/1.5 system-ui;border:1px solid #D3DCE4;border-radius:6px}
+.keepMemo{display:flex;justify-content:flex-end;margin:8px 0 0}
+@media print{.keepMemo{display:none}}
+.noteActions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.importNotes{font-size:13px;color:#142F49;border:1px solid #D3DCE4;border-radius:7px;padding:4px 9px;cursor:pointer}
+.importNotes input{display:none}
+#notebook small{display:block;margin-top:6px}
+#historyList section{border-top:1px solid #D3DCE4;margin-top:8px;padding:8px 0 0 8px;border-left:4px solid #142F49}
+#historyList section[data-party=client]{border-left-color:#B8956A}
+#historyList p{white-space:pre-wrap;margin:4px 0}
+#historyList button{margin-right:6px}
+article.again>div:first-child p,.same{color:#5D6B82;font-size:13px}
+article a{display:flex;width:max-content;margin:0 0 8px}
+aside:fullscreen #notebook{display:none}
+#mailNotes{background:#142F49!important;color:white!important;border-color:#142F49!important}
+/* Play buttons stacked one per line inside the implementation cell. */
+ul.links{list-style:none;margin:0 0 6px;padding:0}
+img.thumb{display:none}
+ul.links li{margin:0 0 4px}
+ul.links li>a{display:inline-flex}
+/* "あなたは" selector at the top. */
+header .party{display:flex;align-items:center;gap:10px;padding:6px 12px;border:1px solid #D3DCE4;border-radius:6px;background:#F5F9FB;font-size:14px;color:#142F49;white-space:nowrap}
+header .party>span{font-weight:600}
+header .party label{display:flex;align-items:center;gap:4px;cursor:pointer}
+body.noParty header .party{border-color:#B8956A;box-shadow:0 0 0 2px #B8956A55}
+/* play buttons share the full cell width; long titles wrap. */
+ul.links li>a{display:flex;width:100%;box-sizing:border-box;white-space:normal;text-align:left}
+ul.links li>a>time{flex:none}
+/* the writer switch as a clear two-button toggle. */
+header .party{gap:0;padding:0;border:1px solid #142F49;border-radius:6px;background:white;overflow:hidden}
+header .party>span{padding:8px 12px;background:#F5F9FB;border-right:1px solid #142F49}
+header .party label{padding:8px 14px;font-weight:600;color:#142F49}
+header .party label+label{border-left:1px solid #D3DCE4}
+header .party input{position:absolute;opacity:0;width:1px;height:1px}
+header .party label:has(input:checked){background:#142F49;color:white}
+header .party label:has(input:checked)::before{content:"✓ "}
+header .party label:hover{background:#F5F9FB}
+header .party label:has(input:checked):hover{background:#142F49}
+header .party label:has(input:focus-visible){outline:2px solid #B8956A;outline-offset:-2px}
+header .version{font-size:12px;color:#5D6B82}
+/* what is still needed before delivery, as a fourth column. Its long
+   heading wraps between the fold buttons instead of covering them. */
+.columns>div.todo:not(.folded){padding:4px 40px;line-height:1.25;text-align:center}
+.printOnly{display:none}
+.head{display:contents}
+/* 確認事項, ticked from top to bottom by both sides. */
+ul.checks{list-style:none;margin:0;padding:0}
+ul.checks li{margin:0;padding:7px 0;border-bottom:1px solid #E3E9EF}
+ul.checks li:last-child{border-bottom:0;font-weight:600;color:#142F49}
+ul.checks label{display:grid;grid-template-columns:20px 1fr;gap:8px;align-items:start;cursor:pointer}
+ul.checks input{width:18px;height:18px;margin:3px 0 0;accent-color:#142F49;cursor:pointer}
+ul.checks input:disabled,ul.checks label:has(input:disabled){cursor:not-allowed}
+ul.checks .by{display:block;margin:2px 0 0 28px;font-size:12px;font-weight:400;color:#5D6B82}
+ul.checks .by::before{content:attr(data-by)}
+ul.checks li.both{background:#F0F6F2}
+/* both sides add, reword and delete items. The signs are drawn here, so the table search never finds them. */
+ul.checks:empty{display:none}
+ul.checks li{position:relative}
+.itemTools{display:flex;gap:4px;justify-content:flex-end}
+.itemTools button,.addItem,.ownTools button{border:0;background:none;color:#5D6B82;padding:0 7px;min-height:26px;font-size:14px;line-height:1}
+.itemTools button:hover,.addItem:hover,.ownTools button:hover{background:#EAF1F7;color:#142F49}
+.editItem::before,.editText::before{content:"編集する"}.resetText::before{content:"元の文に戻す"}.keepText::before{content:"編集した文を使う"}.takeText::before{content:"新しい版の文を使う"}.doneText::before{content:"できた"}.dropText::before{content:"やめる"}
+.dropItem::before{content:"削除"}.addItem::before{content:"＋ 追加"}
+.itemTools button,.ownTools button{font-size:12px}
+/* a picture in 実装, as wide as the column; a click shows it large. */
+.pic{margin:6px 0 12px}
+.pic button{display:block;width:100%;padding:0;border:1px solid #D3DCE4;border-radius:6px;background:white;overflow:hidden;cursor:zoom-in}
+.pic img{display:block;width:100%;height:auto}
+.pic figcaption{font-size:12px;color:#5D6B82;margin-top:4px}
+#picture{max-width:96vw;max-height:96dvh;overflow:auto;padding:14px 18px 18px}
+#picture strong{display:block;margin:4px 48px 12px 0}
+#picture img{display:block;width:min(1400px,92vw);height:auto;max-height:80dvh;object-fit:contain}
+@media print{
+ .pic,.pic button{break-inside:avoid}
+ .pic button{width:auto;max-width:100%;border:0}
+ .pic img{width:auto;max-width:100%;height:auto;max-height:88mm;object-fit:contain}
+ .pic figcaption{color:#000}
+}
+/* 実装 is Markdown and can be edited in place, by us only. */
+.own textarea{font:14px/1.6 ui-monospace,"Noto Sans Mono CJK JP","MS Gothic",monospace;margin:4px 0;field-sizing:content;min-height:7em;max-height:max(9em,calc(var(--tall,70dvh) - 130px))}
+.ownTools{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-height:26px}
+.ownTools small::before{content:attr(data-by);color:#5D6B82}
+.ownTools .doneText,.clash .ownTools button{background:#142F49;color:white}
+.clash{border:1px solid #B8956A;border-left-width:4px;border-radius:6px;padding:6px 10px;margin:6px 0;background:#FBF7F0}
+.clash>strong{font-size:13px}
+.cellHead .editText{float:right;font-size:12px;line-height:1;padding:5px 9px;border:1px solid #D3DCE4;border-radius:6px;background:white;color:#142F49}
+.cellHead .editText:hover{background:#142F49;color:white}
+#whoHint{position:fixed;z-index:20;background:#142F49;color:white;font-size:14px;font-weight:600;padding:9px 14px;border-radius:8px;box-shadow:0 4px 14px #142F4966}
+#whoHint::before{content:"";position:absolute;left:40px;bottom:100%;border:7px solid transparent;border-bottom-color:#142F49}
+.todo textarea,.own textarea{display:block;width:100%;resize:vertical;padding:6px;font:inherit;font-weight:400;border:1px solid #142F49;border-radius:6px}
+@media(hover:hover) and (pointer:fine){
+ .itemTools{position:absolute;right:0;top:100%;z-index:1;background:white;border:1px solid #D3DCE4;border-radius:6px;opacity:0;pointer-events:none;margin-top:-6px}
+ li:hover>.itemTools,.itemTools:focus-within{opacity:1;pointer-events:auto}
+}
+#confirmLog button{margin-left:8px;padding:1px 7px}
+/* the printout is the full record as text, not a screenshot: every
+   row and column (folded or filtered out), play buttons as plain text,
+   confirmations and the notes. Navy is kept for the table header only. */
+@media print{
+ @page{size:A4 landscape;margin:10mm}
+ *{box-shadow:none!important;text-shadow:none!important}
+ body{display:block;height:auto;padding:0;background:white;color:#000;font:9pt/1.45 system-ui,"Noto Sans CJK JP",sans-serif}
+ header{padding:0 0 6px;border-bottom:1px solid #000}
+ h1,h1 span,strong,small,footer,.same,article.again>div:first-child p{color:#000!important}
+ header small{font-size:8pt}header .version{color:#000;font-size:7.5pt}
+ header .date{display:block!important;margin-left:auto}
+ header .party,header button,#finder,nav,.rail,#empty,.reopen,
+ video,#player,#back,.videoHead,#split,.itemTools,.addItem,.editText,#whoHint,.ownTools,.own textarea,.clash,.todo textarea,#error,.noteHead,#entry,.noteActions,#storageInfo,#checkShare,#checkPaste{display:none!important}
+ main,.sheet,aside{display:block;height:auto;position:static;border:0;overflow:visible;max-height:none;background:none;color:#000;border-radius:0;flex:none}
+ aside[hidden],#notebook{display:block!important}
+ /* A table header group is what a browser repeats: the column titles stand on every printed page. */
+ .table{display:table!important;table-layout:fixed;width:100%}
+ .head{display:table-header-group;break-inside:avoid}
+ .columns,article{grid-template-columns:var(--print-cols);min-width:0}
+ .columns{position:static;background:#142F49;color:white;-webkit-print-color-adjust:exact;print-color-adjust:exact;break-after:avoid}
+ .columns>div,.columns>div.todo:not(.folded){padding:4px 6px;font-size:9pt}
+ .columns [data-fold]{display:none}
+ /* On paper a title may take two lines: never only its icon, which has no tooltip there. */
+ .columns .label,.columns .label.iconOnly{white-space:normal}
+ .columns .label.short .rest{display:inline}
+ .columns .label.iconOnly>span{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
+ .mark{width:12pt;height:12pt}
+ article,article[hidden]{display:grid!important;break-inside:avoid;page-break-inside:avoid;border-bottom:1.5px solid #555}
+ /* The first row may split: kept whole, a long one would leave page 1 empty. */
+ .head+article{break-inside:auto;page-break-inside:auto}
+ article.active{background:none}
+ /* Heads and bodies stand in one plain grid here: a subgrid does not split cleanly over two pages. */
+ article>div{display:contents!important}
+ article .cellHead{margin:0;padding:2px 6px;background:#E3E8ED;-webkit-print-color-adjust:exact;print-color-adjust:exact}.cellBody{padding:2px 6px 5px}
+ article .cellHead,article .cellHead>*{font-size:7.5pt;line-height:1.35}article .cellHead>small{display:inline;margin:0 6px 0 0}
+ #quoted{margin:0 0 5px;font-size:9pt}#quoted.short{color:#000}
+ article>div:nth-child(1)>*{grid-column:1}article>div:nth-child(2)>*{grid-column:2}
+ article>div:nth-child(3)>*{grid-column:3}article>div:nth-child(4)>*{grid-column:4}article>div:nth-child(5)>*{grid-column:5}
+ article>div+div>*{border-left:1px solid #999}
+ article small{font-size:7.5pt;margin-bottom:2px}
+ p{margin:2px 0 4px}
+ em{font:inherit;background:none;border:0;padding:0;color:#000}
+ ul.checks li{padding:2px 0;break-inside:avoid}ul.checks label{grid-template-columns:14px 1fr;gap:5px}ul.checks input{width:11px;height:11px;margin:2px 0 0}
+ ul.checks .by{margin-left:19px;font-size:7.5pt;color:#000}ul.checks li.both{background:none}
+ ul.links{margin:0 0 3px}ul.links li{margin:0}
+ li:has(>img.thumb){break-inside:avoid;page-break-inside:avoid}
+ img.thumb{display:block;width:42mm;height:auto;margin:1px 0 3px;border:.3pt solid #999;break-inside:avoid}
+ article a,article a.current,ul.links li>a{display:block;width:auto;margin:0 0 1px;padding:0;border:0;background:none;color:#000;font-size:8.5pt}
+ article a time{margin-right:.5em}
+ footer{padding:6px 0;font-size:8pt}
+ footer:empty,#notebook:not(:has(#historyList>section>:is(p,textarea))),#historyList>section:not(:has(>:is(p,textarea))){display:none!important}
+ #notebook{break-before:page;padding:0;border:0;background:none;color:#000}
+ .printOnly{display:block;font-size:11pt;margin:0 0 4px;color:#000}
+ #historyList section,#historyList section[data-party=client]{break-inside:avoid;margin:0;padding:4px 0;border:0;border-bottom:1px solid #999}
+ #historyList section>button{display:none}
+ #historyList section>button:first-child{display:inline;padding:0;border:0;background:none;color:#000;font-weight:700;margin-right:1em}
+ #historyList small{display:inline;margin:0}
+ #historyList p{margin:2px 0 0}
+}
+article p{white-space:pre-line}
+/* 実装: headings, points and points below them */
+article h4{margin:14px 0 4px;font-size:1em;color:#142F49}
+/* 状態 and the headings of 実装 as badges; the day under the mouse. */
+.own .state,.own h4{display:table;padding:3px 11px;border-radius:12px;font-size:13px;line-height:1.4;font-weight:600}
+.own h4{background:#E8EEF4;margin:12px 0 5px}
+.own .state{border:1px solid;font-size:14px}
+.state.good{background:#E3F3E8;color:#14532D}.state.part{background:#FFF3D6;color:#6B4300}.state.none{background:#F1F2F4;color:#374151}
+.own [title]{cursor:help}.own li[title]:hover{background:#F3F7FA}
+ul.points,ul.points ul{margin:2px 0 10px;padding-left:1.2em}
+ul.points ul{margin:2px 0 4px;list-style:circle}
+ul.points li{margin:0 0 5px}
+ul.points ul li{margin:0 0 2px}
+ul.points li.taskPoint{list-style:none;position:relative}
+.taskSign{position:absolute;top:.28em;left:-1.2em;width:.82em;height:.82em;box-sizing:border-box;border:1px solid currentColor;color:#354B65}
+.taskSign.taskDone::after{content:"";position:absolute;top:8%;left:30%;width:28%;height:57%;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+@media print{.taskSign{color:#000;left:-1.1em}}
+article b{color:#142F49}
+@media print{.own li[title]::after{content:"（" attr(title) "）"}.own .state,.own h4{padding:0 6px;font-size:inherit;border:1px solid #999;background:none;color:#000}article h4{margin:4px 0 1px;break-after:avoid;color:#000}ul.points,ul.points ul{margin:0 0 2px;padding-left:1.1em}ul.points li,ul.points ul li{margin:0}article b{color:#000}}
+/* The fold buttons float over a column's title: keep their room free, or a long title runs under them . */
+@media screen{
+ .columns>div:not(.folded):has(>[data-side=left]){padding-left:38px}
+ .columns>div:not(.folded):has(>[data-side=right]){padding-right:38px}
+}
+/* one search box over everything (Ctrl+K) instead of a row above the table. */
+@media screen{
+ #filtered{white-space:nowrap}
+ #filtered{background:#EAF1F7;color:#142F49;border-color:#142F49;font-weight:600;max-width:32vw}
+ #filtered:not([hidden]){display:flex;gap:8px;align-items:center}
+ #filtered span{overflow:hidden;text-overflow:ellipsis}#filtered b{flex:none}
+ header:has(#filtered:not([hidden])) .date{display:none}
+ #finder[open]{display:flex;flex-direction:column;width:min(760px,94vw);max-height:76dvh;margin:9dvh auto auto;padding:0;overflow:hidden}
+ #query{flex:none;border:0;border-bottom:1px solid #D3DCE4;border-radius:0;padding:15px 18px;font-size:18px;cursor:text;outline:0}
+ #hits{list-style:none;margin:0;padding:6px;overflow:auto;flex:1}
+ #hits li{display:grid;grid-template-columns:84px 1fr auto;gap:10px;align-items:baseline;padding:8px 12px;border-radius:7px;cursor:pointer}
+ #hits li:hover{background:#F5F9FB}
+ #hits li[aria-selected=true]{background:#142F49;color:white}
+ #hits li[aria-selected=true] :is(b,small){color:white}
+ #hits li.nothing{display:block;cursor:default}
+ #hits b{color:#142F49;overflow-wrap:anywhere}
+ #hits span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #hits mark{background:#F1E3C8;color:#142F49;border-radius:3px;padding:0 1px}
+ .finderFoot{flex:none;display:flex;gap:10px;align-items:center;padding:8px 14px;border-top:1px solid #D3DCE4;min-height:50px}
+ .finderFoot small{margin-left:auto}
+ #only{font-size:13px;color:#142F49;border-color:#142F49}
+ article.found{animation:found 1.6s ease-out}
+}
+@keyframes found{0%,40%{background:#F1E3C8}}
+@media(max-width:760px){.finderFoot small{display:none}#hits li{grid-template-columns:62px 1fr}#hits small{display:none}}
+@media screen {
+ .sheetTitle{flex:1 1 18rem;min-width:0;overflow-wrap:anywhere}
+ header .under{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 14px}
+ header .date{flex:none;white-space:nowrap}
+ header .party{max-width:100%;flex-wrap:wrap;white-space:normal;overflow-wrap:anywhere}
+ header .party label{min-width:0;padding:8px}
+ header .party>span{padding:8px}
+ .sheetActions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;max-width:100%;margin-inline-start:auto}
+ .sheetButtons{display:flex;flex-wrap:wrap;gap:4px}
+ .sheetButtons button{display:grid;place-items:center;flex:none;width:36px;height:36px;padding:0}
+ .sheetButtons button[aria-disabled=true]{opacity:.55;cursor:default}
+ #memo[aria-pressed=true]{background:#37634a;border-color:#37634a;color:white}
+}
+@media screen and (max-width:760px) {
+ .sheetTitle,header .party{flex-basis:100%}
+ .sheetActions{margin-inline-start:0;gap:6px}
+ .sheetButtons button{width:44px;height:44px}
+}
+@media screen and (width > 1050px) {
+ header{flex:none;padding:8px 0}
+ header .sheetTitle{display:contents}
+ header h1{flex:none;min-width:0;line-height:1.2;overflow-wrap:anywhere}
+ header .sheetActions,header .sheetButtons{flex:none;flex-wrap:nowrap}
+ header .under{flex:1 0 0;min-width:min-content;flex-wrap:nowrap;gap:8px;white-space:nowrap}
+ header .under small{flex:1;min-width:4em;contain:inline-size;overflow:hidden;text-overflow:ellipsis}
+ header .version{flex:none}
+ header .party{flex:0 1 auto;min-width:0;flex-wrap:nowrap;white-space:nowrap}
+ header .party>span{flex:none;padding-block:3px}
+ header .party label{padding-block:3px}
+ header .party label::before{flex:none}
+ header .party label span{overflow:hidden;text-overflow:ellipsis}
+ header .party + .markName{flex:none;padding-block:3px}
+ header[data-header-fit]{flex-wrap:nowrap}
+ header[data-header-fit] :is(h1,.under,.party){flex:none;width:max-content;white-space:nowrap}
+ header[data-header-fit] .under small{flex:none;contain:none}
+ header[data-header-fit] #filtered{flex:none}
+ header[data-header-rows]{padding:2px 0;row-gap:1px}
+ header[data-header-rows]::before{content:"";flex:0 0 100%;order:1}
+ header[data-header-rows] :is(.under,.date,.party,.markName,#filtered){order:2}
+ header[data-header-rows]:not([data-header-fit]) h1{flex:1 1 0}
+ header[data-header-rows]:not([data-header-fit]) .party{max-width:var(--party-width)}
+ header[data-header-rows]:not([data-header-fit]) #filtered{max-width:var(--filter-width)}
+ header[data-hide-date]:not([data-header-fit]) .date{display:none}
+}
+/* the collapsed panel of the shared collapsible panel:
+   40 px, icon on top, title below, the whole strip opens it. Our titles are Japanese, so they
+   are written downwards, and the top carries the colour of the table head. */
+@media screen{
+ .stx-app-panel--collapsed{width:40px!important;min-width:40px;max-width:40px;cursor:pointer;overflow:hidden;border:0;border-radius:0;padding:0;font-size:14px;background:linear-gradient(#142F49 var(--head,42px),#EAF1F7 0)}
+ .sheet>.rail{position:sticky;top:0;right:0;z-index:2;height:var(--tall,100%)}
+ .rail .stx-app-panel--collapsed{border-left:1px solid #D3DCE4}
+ .stx-app-panel--collapsed .stx-app-panel__title{display:flex;flex-direction:column;align-items:center;height:100%}
+ .stx-app-panel--collapsed .stx-app-panel__title i{flex:none;height:var(--head,42px);display:flex;align-items:center;font:600 18px/1 system-ui;color:white}
+ .stx-app-panel--collapsed .stx-app-panel__title span{writing-mode:vertical-rl;font-size:14px;font-weight:600;letter-spacing:.12em;white-space:nowrap;line-height:1;color:#142F49;padding-top:14px}
+ .stx-app-panel--collapsed:hover{background:linear-gradient(#5D6B82 var(--head,42px),#D3E0EC 0)}
+ .columns>div.folded+div.folded>.reopen{box-shadow:inset 1px 0 #D3DCE4}
+ #allFolded{align-self:center;margin:0 auto;color:#5D6B82}
+ /* while a column glides, its strip fills it, and the video is cut rather than squeezed. */
+ .gliding .columns>div.folded>.reopen{width:100%!important;max-width:none}
+ .gliding .sheet{overflow-x:hidden}
+ .gliding aside{overflow:hidden;min-width:0}
+ .columns{min-height:42px}
+}
+/* "every_row": what the mark means, and one button for each section. */
+.cellBody>.togetherNote{margin:0 0 6px;font-size:12px;line-height:1.45;color:#5D6B82}.togetherNote::before{content:attr(data-words)}
+.sectionMark{border:1px solid #D3DCE4;border-radius:6px;background:white;color:#142F49;padding:3px 8px;font-size:12px;line-height:1.35;text-align:left}
+.sectionMark::before{content:attr(data-words)}
+.sectionMark:hover:not(:disabled){background:#EAF1F7}.sectionMark:disabled{color:#5D6B82;background:none;cursor:not-allowed}
+@media print{.sectionMark{display:none!important}.cellBody>.togetherNote{font-size:7.5pt;color:#000}}

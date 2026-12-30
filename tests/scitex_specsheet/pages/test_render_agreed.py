@@ -56,7 +56,7 @@ def write_case(draft):
 @pytest.fixture
 def browser_page():
     playwright = pytest.importorskip("playwright.sync_api")
-    executable = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE") or shutil.which(
+    executable = os.environ.get("SCITEX_SPECSHEET_CHROMIUM_EXECUTABLE") or shutil.which(
         "chromium"
     )
     with playwright.sync_playwright() as manager:

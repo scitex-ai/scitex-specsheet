@@ -16,6 +16,8 @@ The former command names `sheet verify`, `sheet check-all`, `sheet new`, and
 
 ### Build and read
 
+- Set `SCITEX_SPECSHEET_CHROMIUM_EXECUTABLE` instead of the previous Chromium override.
+
 - A repository keeps its sheet in `.scitex/specsheet/`, linked to its own documents.
 - `sheet create` starts a first draft from the original PDF.
 - `page build|lint|export|extract-stills` builds, checks and packs a page.

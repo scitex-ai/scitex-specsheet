@@ -190,8 +190,9 @@ machine types their own.
 |---|---|
 | `SCITEX_SPECSHEET_DIR` | SpecSheet home for the library index, verification records and access key (default `~/.scitex/specsheet`) |
 | `SCITEX_SPECSHEET_TITLES` | Regular expression for the title of the quoted column |
+| `SCITEX_SPECSHEET_CHROMIUM_EXECUTABLE` | Optional path to an existing Chromium executable for browser checks |
 
-<sub><b>Table 2.</b> Settings for the storage location and verification column.</sub>
+<sub><b>Table 2.</b> Settings for storage, verification and browser checks.</sub>
 
 ## SciTeX Ecosystem
 

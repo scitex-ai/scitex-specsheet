@@ -79,7 +79,7 @@ Install the `play` extra with `python -m pip install '.[play]'` from the
 checkout, or `python -m pip install 'scitex-specsheet[play]'` for the
 published package. Make `ffmpeg` and `ffprobe` available on `PATH`. Install
 Chromium with `playwright install chromium`, or set
-`PLAYWRIGHT_CHROMIUM_EXECUTABLE` to the path to an existing Chromium binary.
+`SCITEX_SPECSHEET_CHROMIUM_EXECUTABLE` to the path to an existing Chromium binary.
 
 After `page build FOLDER` succeeds, run `scitex-specsheet page play FOLDER`
 with the same folder. It opens the sheet offline in Chromium at 1440 px and

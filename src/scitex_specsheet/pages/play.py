@@ -220,13 +220,13 @@ def _playwright_api():
 def browser_session():
     playwright = _playwright_api()
     with playwright.sync_playwright() as runtime:
-        override = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE")
+        override = os.environ.get("SCITEX_SPECSHEET_CHROMIUM_EXECUTABLE")
         executable = override or runtime.chromium.executable_path
         if not Path(executable).is_file() and not override:
             executable = shutil.which("chromium") or shutil.which("chromium-browser")
         require(
             executable and Path(executable).is_file(),
-            "Chromium is unavailable. Run playwright install chromium or set PLAYWRIGHT_CHROMIUM_EXECUTABLE.",
+            "Chromium is unavailable. Run playwright install chromium or set SCITEX_SPECSHEET_CHROMIUM_EXECUTABLE.",
         )
         try:
             browser = runtime.chromium.launch(executable_path=executable)

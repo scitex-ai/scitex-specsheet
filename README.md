@@ -1,30 +1,32 @@
 # scitex-specsheet
 
-Verify that a sheet quotes a specification completely and word for word, or
-open a reading sheet beside its demonstration video.
+<p align="center"><a href="https://scitex.ai"><img src="docs/scitex-icon-navy-inverted.png" alt="SciTeX" width="80"></a></p>
 
-Early: the interfaces may still change.
+<p align="center"><b>Check that a sheet quotes its specification completely and word for word.</b></p>
 
-## Installation
+<p align="center"><a href="src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md">Documentation</a> · <a href="https://github.com/scitex-ai/scitex-specsheet">Install from GitHub</a></p>
 
-Use Python 3.10 or later. From the checkout root in a Bash shell on Linux,
-macOS, or WSL, create and activate a virtual environment before installing:
+<!-- scitex-badges:start -->
+<p align="center">
+  <a href="https://pypi.org/project/scitex-specsheet/"><img src="https://img.shields.io/pypi/v/scitex-specsheet?label=pypi" alt="pypi"></a>
+  <a href="#installation"><img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="python"></a>
+  <a href="src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md"><img src="https://img.shields.io/badge/docs-in%20repository-blue" alt="docs"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/scitex-ai/scitex-specsheet/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/scitex-ai/scitex-specsheet/ci.yml?branch=main&amp;label=tests" alt="tests"></a>
+  <a href="https://codecov.io/gh/scitex-ai/scitex-specsheet"><img src="https://img.shields.io/codecov/c/github/scitex-ai/scitex-specsheet/main?label=cov" alt="cov"></a>
+</p>
+<!-- scitex-badges:end -->
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install .
-scitex-specsheet --version
-```
+The source is available on GitHub. The package has not been published to PyPI.
 
-If you already have a Python environment for the project, activate it and run
-the last two commands there. If system Python cannot create a virtual
-environment, install your distribution's venv support (for example,
-`python3-venv` on Debian or Ubuntu) and retry.
+## Problem and Solution
 
-PDF inspection and PDF source checks use Poppler (`pdftotext`, `pdfimages`).
-Reading-sheet commands that validate a video need `ffprobe`. The video example,
-`page stills`, and `page play` also use `ffmpeg`.
+| Problem | Solution |
+| --- | --- |
+| A reading sheet can omit a clause or change its wording. | Compare it with the original and report discrepancies. |
+| Files can change after someone checks them. | Tie each saved pass to the files that were checked. |
+| It can be hard to match a demonstration to a clause. | Open the reading sheet beside its video and jump to the relevant chapter. |
 
 ## Quick Start
 
@@ -92,35 +94,30 @@ to check actual printed letter sizes and the paper and screen layout.
 [Project layout](src/scitex_specsheet/_skills/scitex-specsheet/05_project-layout.md) ·
 [Examples](examples/README.md)
 
-## Interfaces
+## Installation
 
-| Interface | Entry |
-|---|---|
-| Python | `scitex_specsheet.verify_sheet`, `verify_quotes`, `why_not` |
-| Command line | `scitex-specsheet <noun> <verb>` |
-| Web | `scitex-specsheet gui serve` for reading sheets and checking uploads. The upload check can also be mounted from `scitex_specsheet._django`. |
+Use Python 3.10 or later. Install directly from GitHub with
+`python -m pip install git+https://github.com/scitex-ai/scitex-specsheet.git`.
 
-A repository keeps its case, source links, generated page, and notes in
-`.scitex/specsheet/`. Successful builds add a link to the library under
-`~/.scitex/specsheet/`, alongside verification records and the access key.
-Use English names for files and link aliases.
-The screen listens on loopback by default.
-
-Built pages and the screen are in English; `"lang": "ja"` in `case.json` gives a
-Japanese page.
-
-To open it from another machine of yours, name one address to listen on and
-the machines that may connect. Only this app's pages are served.
+To run the bundled examples, clone the GitHub repository. From the checkout
+root in a Bash shell on Linux,
+macOS, or WSL, create and activate a virtual environment before installing:
 
 ```bash
-scitex-specsheet sheet add path/to/sheet --name sample-sheet
-scitex-specsheet gui serve --host 192.168.1.10 --client 192.168.1.20
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+scitex-specsheet --version
 ```
 
-The screen is English with a switch to Japanese (the SciTeX language cookie). A
-sheet keeps the language of its `case.json`. On the served screen the name box
-starts with your git `user.name`, or your account name; a reader on another
-machine types their own.
+If you already have a Python environment for the project, activate it and run
+the last two commands there. If system Python cannot create a virtual
+environment, install your distribution's venv support (for example,
+`python3-venv` on Debian or Ubuntu) and retry.
+
+PDF inspection and PDF source checks use Poppler (`pdftotext`, `pdfimages`).
+Reading-sheet commands that validate a video need `ffprobe`. The video example,
+`page stills`, and `page play` also use `ffmpeg`.
 
 ## Architecture
 
@@ -145,12 +142,50 @@ in the specification column.
 Recheck PDF passes saved before these changes. CSS-dependent visibility, text
 drawn as outlines, and ink covered by other shapes require visual review.
 
+## Four Interfaces
+
+| Interface | Entry |
+|---|---|
+| Python | `scitex_specsheet.verify_sheet`, `verify_quotes`, `why_not` |
+| Command line | `scitex-specsheet <noun> <verb>` |
+| Skills | [SpecSheet guides](src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md) |
+| Web | `scitex-specsheet gui serve` for reading sheets and checking uploads. The upload check can also be mounted from `scitex_specsheet._django`. |
+
+A repository keeps its case, source links, generated page, and notes in
+`.scitex/specsheet/`. Successful builds add a link to the library under
+`~/.scitex/specsheet/`, alongside verification records and the access key.
+Use English names for files and link aliases.
+The screen listens on loopback by default.
+
+Built pages and the screen are in English; `"lang": "ja"` in `case.json` gives a
+Japanese page.
+
+To open it from another machine of yours, name one address to listen on and
+the machines that may connect. Only this app's pages are served.
+
+```bash
+scitex-specsheet sheet add path/to/sheet --name sample-sheet
+scitex-specsheet gui serve --host 192.168.1.10 --client 192.168.1.20
+```
+
+The screen is English with a switch to Japanese (the SciTeX language cookie). A
+sheet keeps the language of its `case.json`. On the served screen the name box
+starts with your git `user.name`, or your account name; a reader on another
+machine types their own.
+
 ## Environment Variables
 
 | Name | Meaning |
 |---|---|
 | `SCITEX_SPECSHEET_DIR` | SpecSheet home for the library index, verification records and access key (default `~/.scitex/specsheet`) |
 | `SCITEX_SPECSHEET_TITLES` | Regular expression for the title of the quoted column |
+
+## SciTeX Ecosystem
+
+```mermaid
+flowchart LR
+  SDK[SciTeX SDK] -->|App shell and shared controls| SpecSheet[SciTeX SpecSheet]
+```
 
 ## Part of SciTeX
 
@@ -166,3 +201,5 @@ Licensed under AGPL-3.0-only. Contributions: see [CONTRIBUTING.md](CONTRIBUTING.
 >3. The freedom to **modify** any module and share improvements with the community.
 >
 >AGPL-3.0 — because we believe research infrastructure deserves the same freedoms as the software it runs on.
+
+<p align="center"><a href="https://scitex.ai"><img src="docs/scitex-icon-navy-inverted.png" alt="SciTeX" width="40"></a></p>

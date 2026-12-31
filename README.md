@@ -1,24 +1,22 @@
 # scitex-specsheet
 
-<p align="center"><a href="https://scitex.ai"><img src="docs/scitex-icon-navy-inverted.png" alt="SciTeX" width="80"></a></p>
+<p align="center"><a href="https://scitex.ai"><img src="https://raw.githubusercontent.com/scitex-ai/scitex-specsheet/main/docs/scitex-icon-navy-inverted.png" alt="SciTeX" width="80"></a></p>
 
 <p align="center"><b>Check that a sheet quotes its specification completely and word for word.</b></p>
 
-<p align="center"><a href="src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md">Documentation</a> · <a href="https://github.com/scitex-ai/scitex-specsheet">Install from GitHub</a></p>
+<p align="center"><a href="https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md">Documentation</a> · <a href="#installation">Installation</a></p>
 
 <!-- scitex-badges:start -->
 <p align="center">
   <a href="https://pypi.org/project/scitex-specsheet/"><img src="https://img.shields.io/pypi/v/scitex-specsheet?label=pypi" alt="pypi"></a>
   <a href="#installation"><img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="python"></a>
-  <a href="src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md"><img src="https://img.shields.io/badge/docs-in%20repository-blue" alt="docs"></a>
+  <a href="https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md"><img src="https://img.shields.io/badge/docs-in%20repository-blue" alt="docs"></a>
 </p>
 <p align="center">
   <a href="https://github.com/scitex-ai/scitex-specsheet/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/scitex-ai/scitex-specsheet/ci.yml?branch=main&amp;label=tests" alt="tests"></a>
   <a href="https://codecov.io/gh/scitex-ai/scitex-specsheet"><img src="https://img.shields.io/codecov/c/github/scitex-ai/scitex-specsheet/main?label=cov" alt="cov"></a>
 </p>
 <!-- scitex-badges:end -->
-
-The source is available on GitHub. The package has not been published to PyPI.
 
 ## Problem and Solution
 
@@ -80,7 +78,7 @@ The sample script runs `page lint` on the generated reading sheet. Use
 `page lint FOLDER` to check the generated page and its quotes after your own
 `page build FOLDER`. Proof can show test counts and dates from JUnit XML.
 Use `page play FOLDER` to exercise clip and chapter links offline. See the
-[playback setup](src/scitex_specsheet/_skills/scitex-specsheet/07_video.md#playback-check)
+[playback setup](https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/07_video.md#playback-check)
 for the browser dependencies. Use `sheet create FOLDER ORIGINAL.pdf` to create a
 verified first draft with unanswered rows from a readable original PDF.
 Use `page read FOLDER` for readability hints, or `--strict` to fail on them. Set `check_items.ending` in the project
@@ -90,14 +88,20 @@ the recorded result. Use `version keep` to retain local page versions
 and `version restore` to recreate one in a fresh folder. Use `page look`
 to check actual printed letter sizes and the paper and screen layout.
 
-[CLI reference](src/scitex_specsheet/_skills/scitex-specsheet/04_cli-reference.md) ·
-[Project layout](src/scitex_specsheet/_skills/scitex-specsheet/05_project-layout.md) ·
-[Examples](examples/README.md)
+[CLI reference](https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/04_cli-reference.md) ·
+[Project layout](https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/05_project-layout.md) ·
+[Examples](https://github.com/scitex-ai/scitex-specsheet/blob/main/examples/README.md)
 
 ## Installation
 
-Use Python 3.10 or later. Install directly from GitHub with
-`python -m pip install git+https://github.com/scitex-ai/scitex-specsheet.git`.
+Use Python 3.10 or later.
+
+- Released versions: `python -m pip install scitex-specsheet`. For the video
+  playback check, use `python -m pip install 'scitex-specsheet[play]'` or
+  `python -m pip install 'scitex-specsheet[all]'`. See the
+  [playback setup](https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/07_video.md#playback-check)
+  for the browser and media tools.
+- Latest source: `python -m pip install git+https://github.com/scitex-ai/scitex-specsheet.git`.
 
 To run the bundled examples, clone the GitHub repository. From the checkout
 root in a Bash shell on Linux,
@@ -157,7 +161,7 @@ drawn as outlines, and ink covered by other shapes require visual review.
 |---|---|
 | Python | `scitex_specsheet.verify_sheet`, `verify_quotes`, `why_not` |
 | Command line | `scitex-specsheet <noun> <verb>` |
-| Skills | [SpecSheet guides](src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md) |
+| Skills | [SpecSheet guides](https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md) |
 | Web | `scitex-specsheet gui serve` for reading sheets and checking uploads. The upload check can also be mounted from `scitex_specsheet._django`. |
 
 <sub><b>Table 1.</b> SpecSheet entry points.</sub>
@@ -207,7 +211,7 @@ flowchart LR
 
 scitex-specsheet is part of [SciTeX](https://scitex.ai).
 
-Licensed under AGPL-3.0-only. Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).
+Licensed under AGPL-3.0-only. Contributions: see [CONTRIBUTING.md](https://github.com/scitex-ai/scitex-specsheet/blob/main/CONTRIBUTING.md).
 
 >Four Freedoms for Research
 >
@@ -218,4 +222,4 @@ Licensed under AGPL-3.0-only. Contributions: see [CONTRIBUTING.md](CONTRIBUTING.
 >
 >AGPL-3.0 — because we believe research infrastructure deserves the same freedoms as the software it runs on.
 
-<p align="center"><a href="https://scitex.ai"><img src="docs/scitex-icon-navy-inverted.png" alt="SciTeX" width="40"></a></p>
+<p align="center"><a href="https://scitex.ai"><img src="https://raw.githubusercontent.com/scitex-ai/scitex-specsheet/main/docs/scitex-icon-navy-inverted.png" alt="SciTeX" width="40"></a></p>

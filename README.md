@@ -96,12 +96,13 @@ to check actual printed letter sizes and the paper and screen layout.
 
 Use Python 3.10 or later.
 
-- Released versions: `python -m pip install scitex-specsheet`. For the video
+- Released versions: `python -m pip install 'scitex-specsheet[pdf]'`. Without `[pdf]` it
+  works on HTML sheets and Markdown originals, not on PDF files. For the video
   playback check, use `python -m pip install 'scitex-specsheet[play]'` or
   `python -m pip install 'scitex-specsheet[all]'`. See the
   [playback setup](https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/07_video.md#playback-check)
   for the browser and media tools.
-- Latest source: `python -m pip install git+https://github.com/scitex-ai/scitex-specsheet.git`.
+- Latest source: `python -m pip install 'scitex-specsheet[pdf] @ git+https://github.com/scitex-ai/scitex-specsheet.git'`.
 
 To run the bundled examples, clone the GitHub repository. From the checkout
 root in a Bash shell on Linux,
@@ -110,7 +111,7 @@ macOS, or WSL, create and activate a virtual environment before installing:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install .
+python -m pip install '.[pdf]'
 scitex-specsheet --version
 ```
 

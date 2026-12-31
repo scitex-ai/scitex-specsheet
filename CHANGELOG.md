@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1]
+
+First version on PyPI. 0.1.0 was tagged but not uploaded.
+
+- PyMuPDF is no longer required. Install `scitex-specsheet[pdf]` to read or check PDF files; HTML sheets against Markdown originals work without it.
+
 ## [0.1.0]
 
 First public version.

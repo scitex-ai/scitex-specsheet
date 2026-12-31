@@ -4,23 +4,19 @@ import json
 import subprocess
 import sys
 from copy import copy
-from datetime import datetime
 from pathlib import Path
 
 import click
 
 from . import __all__, __version__, source, verify_quotes, verify_sheet
+from ._times import parse_iso_time
 from .verify import saved_status, show
 
 FILE = click.Path(exists=True, dir_okay=False, path_type=Path)
 
 
 def _local_time(stamp):
-    return (
-        datetime.fromisoformat(stamp)
-        .astimezone()
-        .isoformat(sep=" ", timespec="seconds")
-    )
+    return parse_iso_time(stamp).astimezone().isoformat(sep=" ", timespec="seconds")
 
 
 def _missing_file(error, action):

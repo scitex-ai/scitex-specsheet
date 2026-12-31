@@ -103,7 +103,11 @@ def test_check_all_reports_missing_empty_and_stale_state(specsheet_home):
     report_path = home / "check-all.json"
     if report_path.exists():
         report = json.loads(report_path.read_bytes())
-        report["at"] = (datetime.now(timezone.utc) - timedelta(hours=27)).isoformat()
+        report["at"] = (
+            (datetime.now(timezone.utc) - timedelta(hours=27))
+            .isoformat()
+            .replace("+00:00", "Z")
+        )
         report_path.write_text(json.dumps(report), encoding="utf-8")
     stale = runner.invoke(main, ["sheet", "check-all", "--last"])
     # Assert

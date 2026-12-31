@@ -6,11 +6,11 @@ import os
 import re
 import subprocess
 import tempfile
-from datetime import datetime
 from difflib import SequenceMatcher
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 
+from ._times import parse_iso_time
 from .pages._case import require
 from .verify import printed_version
 
@@ -269,7 +269,7 @@ class Store:
     def sent(self, name, version, recipient, at):
         require(recipient.strip(), "Give the recipient with --to.")
         try:
-            datetime.fromisoformat(at.replace("Z", "+00:00"))
+            parse_iso_time(at)
         except ValueError as error:
             raise ValueError("Use an ISO date or date and time with --at.") from error
         revision = self.find(name, version)

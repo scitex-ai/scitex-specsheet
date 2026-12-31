@@ -4,7 +4,7 @@ import re
 
 from click.testing import CliRunner
 
-from scitex_specsheet._cli import main
+from scitex_specsheet._cli import _local_time, main
 
 
 def invoke(store, *args):
@@ -18,6 +18,16 @@ def write_page(page, text):
         f'<div class="cellBody"><p>{text}</p></div></article>',
         encoding="utf-8",
     )
+
+
+def test_local_time_accepts_git_utc_suffix():
+    # Arrange
+    stamp = "2030-01-01T00:00:00Z"
+    expected = _local_time("2030-01-01T00:00:00+00:00")
+    # Act
+    shown = _local_time(stamp)
+    # Assert
+    assert shown == expected
 
 
 def test_version_keeps_restores_and_marks_without_sending(tmp_path):

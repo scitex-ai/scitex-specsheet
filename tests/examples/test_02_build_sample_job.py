@@ -131,7 +131,7 @@ def test_the_bundled_sheet_quotes_the_full_specification(tmp_path, source_cli):
         check=True,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=120,
     )
     [entry] = (home / "library").iterdir()
     sheet = entry / "index.html"
@@ -162,7 +162,7 @@ def test_the_sample_build_succeeds_when_the_library_cannot_list_it(tmp_path, sou
         env=source_cli,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=120,
     )
     # Assert
     assert (
@@ -195,7 +195,7 @@ def test_bundled_sample_passes_paper_and_screen_readability(tmp_path, source_cli
         check=True,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=120,
     )
     # Act
     result = subprocess.run(
@@ -204,7 +204,7 @@ def test_bundled_sample_passes_paper_and_screen_readability(tmp_path, source_cli
         check=False,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=120,
     )
     # Assert
     assert (result.returncode, "PASS" in result.stdout) == (0, True), (

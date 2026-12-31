@@ -82,10 +82,15 @@ Use `page play FOLDER` to exercise clip and chapter links offline. See the
 for the browser dependencies. Use `sheet create FOLDER ORIGINAL.pdf` to create a
 verified first draft with unanswered rows from a readable original PDF.
 Use `page read FOLDER` for readability hints, or `--strict` to fail on them. Set `check_items.ending` in the project
-configuration to have `page lint` pair proposal sentences with their check items.
-Use `sheet validate-all` for the local sheet inventory and `--last` to read
-the recorded result. Use `version keep` to retain local page versions
-and `version restore` to recreate one in a fresh folder. Use `page look`
+configuration to have `page lint` pair proposal sentences with their check items
+and check the finished page's version. `page read` flags prototype notes beside
+implementation claims and checks wording configured in `readability.forbidden_words`.
+Use `sheet validate-all` to check the local inventory and `--last` to read
+the report. Inventory entries can select the latest matching filename or
+request a partial check. Use `sheet show-table --json` to read saved results without
+rechecking. Use `version keep` to retain local page versions, `version page`
+to write an HTML history, and `version restore` to recreate a snapshot in a
+fresh folder. Use `page look`
 to check actual printed letter sizes and the paper and screen layout.
 
 [CLI reference](https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/04_cli-reference.md) ·

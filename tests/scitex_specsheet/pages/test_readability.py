@@ -9,10 +9,12 @@ from click.testing import CliRunner
 from scitex_specsheet._cli import main
 
 
-def write_case(folder, rows, limits=None):
+def write_case(folder, rows, limits=None, *, notes=()):
     kept = folder / ".scitex/specsheet"
     kept.mkdir(parents=True, exist_ok=True)
-    (kept / "case.json").write_text(json.dumps({"rows": rows}), encoding="utf-8")
+    (kept / "case.json").write_text(
+        json.dumps({"rows": rows, "notes": list(notes)}), encoding="utf-8"
+    )
     if limits is not None:
         (kept / "config.yaml").write_text(
             yaml.safe_dump({"readability": limits}), encoding="utf-8"
@@ -174,3 +176,94 @@ def test_read_distinguishes_checkbox_states_and_reports_vague_words(tmp_path, bu
             )
         ),
     ) == (True, False, True, True), result.output
+
+
+@pytest.mark.parametrize(
+    "row,note",
+    [
+        ({"status": "implemented"}, "The indicator is a prototype."),
+        ({"implementation": "**状態：実装した**"}, "表示器は試作です。"),
+        ({"implementation": "**Status: Implemented**"}, "This is a prototype."),
+        ({"status": "実装済み"}, "表示器はプロトタイプです。"),
+    ],
+)
+def test_read_reports_implemented_rows_with_prototype_notes(tmp_path, row, note):
+    # Arrange
+    write_case(tmp_path, [row], notes=[note])
+    # Act
+    result = CliRunner().invoke(main, ["page", "read", "--strict", str(tmp_path)])
+    # Assert
+    assert (result.exit_code, "Row 1: marked implemented" in result.output) == (
+        1,
+        True,
+    ), result.output
+
+
+def test_read_accepts_a_prototype_row_with_prototype_notes(tmp_path):
+    # Arrange
+    write_case(tmp_path, [{"status": "prototype"}], notes=["This is a prototype."])
+    # Act
+    result = CliRunner().invoke(main, ["page", "read", "--strict", str(tmp_path)])
+    # Assert
+    assert result.exit_code == 0, result.output
+
+
+@pytest.mark.parametrize(
+    "row,notes,label",
+    [
+        ({"implementation": "Use the DRAFT [route] here."}, [], "Row 1"),
+        ({"checks": ["A draft [route] was checked."]}, [], "Row 1"),
+        ({}, ["Consult the draft [route]."], "Note 1"),
+    ],
+)
+def test_read_flags_configured_words_without_echoing_them(tmp_path, row, notes, label):
+    # Arrange
+    write_case(tmp_path, [row], {"forbidden_words": ["draft [route]"]}, notes=notes)
+    # Act
+    result = CliRunner().invoke(main, ["page", "read", "--strict", str(tmp_path)])
+    # Assert
+    assert (
+        result.exit_code,
+        f"{label}: contains wording listed in readability.forbidden_words"
+        in result.output,
+        "draft [route]" in result.output.casefold(),
+    ) == (1, True, False), result.output
+
+
+def test_read_treats_forbidden_words_as_literals(tmp_path):
+    # Arrange
+    write_case(
+        tmp_path,
+        [{"implementation": "Use the draft r."}],
+        {"forbidden_words": ["draft [route]"]},
+    )
+    # Act
+    result = CliRunner().invoke(main, ["page", "read", "--strict", str(tmp_path)])
+    # Assert
+    assert result.exit_code == 0, result.output
+
+
+def test_read_ignores_forbidden_words_in_original_spec(tmp_path):
+    # Arrange
+    write_case(
+        tmp_path,
+        [{"spec": "Keep the draft [route]."}],
+        {"forbidden_words": ["draft [route]"]},
+    )
+    # Act
+    result = CliRunner().invoke(main, ["page", "read", "--strict", str(tmp_path)])
+    # Assert
+    assert result.exit_code == 0, result.output
+
+
+@pytest.mark.parametrize("words", ["draft", ["  "], [8], None])
+def test_read_names_invalid_forbidden_words_configuration(tmp_path, words):
+    # Arrange
+    write_case(tmp_path, [{}], {"forbidden_words": words})
+    # Act
+    result = CliRunner().invoke(main, ["page", "read", str(tmp_path)])
+    # Assert
+    assert (result.exit_code, result.output.strip()) == (
+        1,
+        "Error: config.yaml readability.forbidden_words must be a list of nonempty text",
+    ), result.output

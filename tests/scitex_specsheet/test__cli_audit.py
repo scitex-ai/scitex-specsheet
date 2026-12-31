@@ -37,7 +37,7 @@ def test_root_json_lists_the_public_cli_tree():
     result = runner.invoke(main, ["--json"])
     # Assert
     assert set(json.loads(result.stdout)["subcommands"]["sheet"]["subcommands"]) == {
-        "add", "create", "status", "validate", "validate-all"
+        "add", "create", "show-table", "status", "validate", "validate-all"
     }
 
 

@@ -13,6 +13,7 @@ tags: [scitex-specsheet-cli-reference]
 | `sheet validate SHEET ORIGINAL...` | Compares a sheet with the originals. `--quotes-only` checks quotes only, and `--from TEXT` starts at a unique phrase |
 | `sheet create FOLDER ORIGINAL.pdf` | Creates and verifies a draft with unanswered rows from the original text |
 | `sheet validate-all [--last]` | Checks the local inventory or reads the last saved report |
+| `sheet show-table [--json]` | Shows saved results, printed versions, and check times for listed sheets |
 | `sheet status SHEET` | Says whether the last pass still holds |
 | `page build FOLDER` | Builds a repository sheet under `.scitex/specsheet/page/` or a standalone sheet in place, then prints the path to `index.html` |
 | `page lint FOLDER [--internal]` | Checks the page and its quotes. `--internal` allows internal wording and skips verbatim quote checks |
@@ -43,15 +44,29 @@ Create `sheets.yaml` in the SpecSheet home. Relative paths start there.
 ```yaml
 sheets:
   - name: Counter display
-    ours: pages/display/index.html
+    ours: "pages/display-*.html"
     originals: [originals/display.pdf]
+    built: build/index.html
+  - name: Receipt excerpt
+    ours: pages/receipt.html
+    originals: [originals/receipt.md]
+    mode: quotes
+    start: "Print one receipt per order."
   - name: Receipt
     stopped: Awaiting review
 scan: [pages]
 ```
 
-`sheet validate-all` runs a full check for each active entry. The scan also
-finds sheets without current full passes. Stopped entries appear in the
+`sheet validate-all` defaults to a full check for each active entry. An
+`ours` pattern with `*`, `?` or brackets selects the newest matching file by
+modification time. No match is a failure. With `mode: quotes`, only the quoted
+cells are compared. With `start`, the check starts at a unique phrase in the
+originals. A successful check with either setting reports `PARTIAL`. The scan
+still requires current full passes. If the delivered file has no settlement
+notes beside it, `built` can supply those notes when the two sheets have
+identical bytes.
+
+Stopped entries appear in the
 report without affecting the exit status. `--last` reports missing or
 stale runs. The command does not set up a timer. To add a daily check
 yourself, use your scheduler with the absolute path to the command.
@@ -61,6 +76,11 @@ For example, a cron entry can be written as:
 0 9 * * * /absolute/path/to/scitex-specsheet sheet validate-all
 ```
 
+`sheet show-table` shows the name, file, printed version and stamp, specification
+version, saved result and time of the last check. Add `--json` for structured
+output. These are historical results for the current file bytes. Use
+`sheet status` to check whether an earlier pass still holds.
+
 ## Local versions
 
 Set `--store DIR` before the subcommand to use a different bare local
@@ -68,6 +88,10 @@ store. The default is `versions` under the SpecSheet home. Use lowercase
 letters, digits and hyphens for the version series name.
 
 - `version keep NAME FOLDER --why REASON` keeps the specified folder.
+  Repeat `--only FILE` to keep selected files alongside `index.html`. Paths are
+  relative to the folder. Include every asset needed for a selective restore.
+- `version page NAME OUTPUT.html` writes kept versions, recipient labels, and row
+  changes to a new standalone HTML file.
 - `version list NAME` shows IDs, printed labels, local keep times, reasons, and local handover marks.
 - `version diff NAME OLD NEW` shows changed sentences by row.
 - `version restore NAME VERSION TARGET` verifies stored video hashes and

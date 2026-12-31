@@ -1,10 +1,14 @@
 """Local page snapshots retain bytes, video hashes and recipient marks."""
 
 import re
+from functools import partial
+from html.parser import HTMLParser
 
+import pytest
 from click.testing import CliRunner
 
 from scitex_specsheet._cli import _local_time, main
+from scitex_specsheet.versions import Store
 
 
 def invoke(store, *args):
@@ -155,3 +159,156 @@ def test_restore_explains_how_to_choose_a_repeated_printed_label(tmp_path):
         in result.output,
         target.exists(),
     ) == (1, True, True, False), result.output
+
+
+def test_keep_only_restores_the_page_and_selected_files(tmp_path):
+    # Arrange
+    store = Store(tmp_path / "versions", create=True)
+    page = tmp_path / "page"
+    (page / "media").mkdir(parents=True)
+    write_page(page, "The lamp is off.")
+    (page / "media" / "clip.mp4").write_bytes(b"sample clip")
+    (page / "media" / "guide.txt").write_text("Sample guide")
+    (page / "media" / "unused.txt").write_text("Not part of the page")
+    (page / "unused").mkdir()
+    # Act
+    result = invoke(
+        store.path, "keep", "lamp", page, "--why", "First draft",
+        "--only", "media/clip.mp4", "--only", "media/guide.txt"
+    )
+    files = {}
+    if result.exit_code == 0:
+        revision = result.output.split()[-1]
+        restored = store.restore("lamp", revision, tmp_path / "restored")
+        files = {
+            path.relative_to(restored).as_posix(): path.read_bytes()
+            for path in restored.rglob("*")
+            if path.is_file()
+        }
+    # Assert
+    assert files == {
+        "index.html": (page / "index.html").read_bytes(),
+        "media/clip.mp4": b"sample clip",
+        "media/guide.txt": b"Sample guide",
+    }, result.output
+
+
+@pytest.mark.parametrize("filename", ["missing", "../outside.txt", "linked/word.txt"])
+def test_keep_only_refuses_unsafe_or_missing_files(tmp_path, filename):
+    # Arrange
+    store = Store(tmp_path / "versions", create=True)
+    page = tmp_path / "page"
+    page.mkdir()
+    write_page(page, "The lamp is off.")
+    (tmp_path / "outside.txt").write_text("Outside")
+    (page / "actual").mkdir()
+    (page / "actual" / "word.txt").write_text("Inside")
+    (page / "linked").symlink_to(page / "actual", target_is_directory=True)
+    # Act
+    keep = partial(store.keep, "lamp", page, "First draft", only=(filename,))
+    # Assert
+    with pytest.raises(ValueError, match=re.escape(filename)):
+        keep()
+
+
+def test_keep_only_requires_index(tmp_path):
+    # Arrange
+    store = Store(tmp_path / "versions", create=True)
+    page = tmp_path / "page"
+    page.mkdir()
+    (page / "guide.txt").write_text("Sample guide")
+    # Act
+    keep = partial(store.keep, "lamp", page, "First draft", only=("guide.txt",))
+    # Assert
+    with pytest.raises(ValueError, match=r"index\.html"):
+        keep()
+
+
+class _HistoryTags(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tags = []
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append(tag)
+
+
+def test_version_page_shows_each_step_in_reverse_order(tmp_path):
+    # Arrange
+    store = Store(tmp_path / "versions", create=True)
+    page = tmp_path / "page"
+    page.mkdir()
+    write_page(page, "The lamp is off.")
+    first, _ = store.keep("lamp", page, "First draft")
+    write_page(page, "The lamp is on.")
+    second, _ = store.keep("lamp", page, "Switch the lamp on")
+    store.sent("lamp", second, "Review desk", "2030-01-02")
+    (page / "changes.txt").write_text("File only")
+    third, _ = store.keep("lamp", page, "Add a guide")
+    out = tmp_path / "history.html"
+    # Act
+    result = invoke(store.path, "page", "lamp", out)
+    html = out.read_text(encoding="utf-8") if out.is_file() else ""
+    # Assert
+    assert (
+        "Wrote 3 versions" in result.output,
+        0 <= html.find(third) < html.find(second) < html.find(first),
+        all(
+            text in html
+            for text in (
+                "No row text changed.",
+                "First kept version.",
+                "<del>The lamp is off.</del>",
+                "<ins>The lamp is on.</ins>",
+                "Review desk",
+                "2030-01-02",
+            )
+        ),
+    ) == (True, True, True), result.output
+
+
+def test_version_page_escapes_markup_from_the_store(tmp_path):
+    # Arrange
+    store = Store(tmp_path / "versions", create=True)
+    page = tmp_path / "page"
+    page.mkdir()
+    write_page(page, "The lamp is off.")
+    store.keep("lamp", page, "First draft")
+    write_page(page, "Show &lt;button&gt; instead.")
+    revision, _ = store.keep("lamp", page, "Explain <em>labels</em>")
+    store.sent("lamp", revision, "<strong>Review desk</strong>", "2030-01-02")
+    out = tmp_path / "history.html"
+    # Act
+    store.write_page("lamp", out)
+    parser = _HistoryTags()
+    html = out.read_text(encoding="utf-8")
+    parser.feed(html)
+    # Assert
+    assert not {"button", "em", "strong"} & set(parser.tags)
+
+
+def test_version_page_refuses_existing_output(tmp_path):
+    # Arrange
+    store = Store(tmp_path / "versions", create=True)
+    page = tmp_path / "page"
+    page.mkdir()
+    write_page(page, "The lamp is off.")
+    store.keep("lamp", page, "First draft")
+    out = tmp_path / "history.html"
+    out.write_text("Keep this")
+    # Act
+    export = partial(store.write_page, "lamp", out)
+    # Assert
+    with pytest.raises(FileExistsError):
+        export()
+
+
+def test_version_page_requires_at_least_one_snapshot(tmp_path):
+    # Arrange
+    store = Store(tmp_path / "versions", create=True)
+    out = tmp_path / "history.html"
+    # Act
+    export = partial(store.write_page, "lamp", out)
+    # Assert
+    with pytest.raises(ValueError, match="No kept versions"):
+        export()

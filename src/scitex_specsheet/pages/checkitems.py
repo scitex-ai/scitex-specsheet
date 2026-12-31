@@ -62,11 +62,22 @@ class _FinishedPage(HTMLParser):
         self.rows = []
         self.row = None
         self.stack = []
+        self.version = []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         classes = (attrs.get("class") or "").split()
         parent, role = self.stack[-1] if self.stack else ("", "")
+        if (
+            role == "hidden"
+            or "hidden" in attrs
+            or tag in {"script", "style", "template"}
+        ):
+            role = "hidden"
+        elif "sheetTitle" in classes:
+            role = "sheet title"
+        elif role == "sheet title" and "version" in classes:
+            role = "version"
         if tag == "article" and "again" not in classes and "hidden" not in attrs:
             self.row = Row()
             self.rows.append(self.row)
@@ -105,10 +116,14 @@ class _FinishedPage(HTMLParser):
             self.row = None
 
     def handle_data(self, data):
-        if self.row is None or not self.stack:
+        if not self.stack:
             return
         role = self.stack[-1][1]
-        if role == "proposal":
+        if role == "version":
+            self.version.append(data)
+        elif self.row is None:
+            return
+        elif role == "proposal":
             self.row.proposal.append(data)
         elif role == "label":
             self.row.boxes[-1][1].append(data)
@@ -163,6 +178,10 @@ def check(path, ending):
     parser.close()
     require(parser.rows, "Check items: no proposal rows found in the finished page.")
     findings = []
+    if not "".join(parser.version).strip():
+        findings.append(
+            "Check items: the finished page has no version. Set case.version and rebuild."
+        )
     for i, row in enumerate(parser.rows, 1):
         boxes = [(key, " ".join("".join(parts).split())) for key, parts in row.boxes]
         for key, label in boxes:

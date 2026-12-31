@@ -4,10 +4,9 @@ import json
 
 import pytest
 from click.testing import CliRunner
+from test_build import job
 
 from scitex_specsheet._cli import main
-
-from test_build import job
 
 
 def configure(job, proposal, items, ending, language):
@@ -105,3 +104,33 @@ def test_lint_reads_the_displayed_label(job):
     assert (lint.exit_code, "Unrelated monitor" in lint.output) == (1, True), (
         lint.output
     )
+
+
+@pytest.fixture
+def built_versioned_page(job):
+    configure(
+        job, "Show the queue number.", ["Queue number verified."], "verified.", "en"
+    )
+    runner = CliRunner()
+    built = runner.invoke(main, ["page", "build", str(job)])
+    assert built.exit_code == 0, built.output
+    index = job / "index.html"
+    shown = '<span class="version">version v1.0 2030-01-01 09:00</span>'
+    html = index.read_text(encoding="utf-8")
+    assert shown in html
+    return job, index, shown, html
+
+
+def test_lint_requires_a_version_on_the_finished_page(built_versioned_page):
+    # Arrange
+    job, index, shown, html = built_versioned_page
+    index.write_text(
+        html.replace(shown, '<span class="version"> </span>'), encoding="utf-8"
+    )
+    # Act
+    lint = CliRunner().invoke(main, ["page", "lint", "--internal", str(job)])
+    # Assert
+    assert (lint.exit_code, "finished page has no version" in lint.output) == (
+        1,
+        True,
+    ), lint.output

@@ -10,6 +10,7 @@ from pathlib import Path
 import yaml
 
 from . import storage, verify, verify_sheet
+from ._times import parse_iso_time
 
 CHECK_ERRORS = (
     OSError,
@@ -180,7 +181,10 @@ def run():
 def last():
     try:
         report = json.loads(_report_path().read_bytes())
-        stamp = datetime.fromisoformat(report["at"])
+        timestamp = report["at"]
+        if not isinstance(timestamp, str):
+            raise ValueError("invalid report")
+        stamp = parse_iso_time(timestamp)
         entries = report["entries"]
         if (
             stamp.tzinfo is None

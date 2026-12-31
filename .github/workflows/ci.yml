@@ -20,6 +20,7 @@ jobs:
     uses: scitex-ai/.github/.github/workflows/pytest-matrix.yml@db0c386905bed7f9348816a457f7523370c9e0e6
     with:
       runs_on: ${{ vars.CI_CHECKS_RUNS_ON || vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
+      full_python_versions: '["3.10","3.11","3.12","3.13","3.14"]'
       pre_test_command: |
         if ! chrome=$(command -v google-chrome); then
           echo '::error::Google Chrome is required for browser and PDF tests. Install google-chrome on the test runner.'

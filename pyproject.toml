@@ -25,6 +25,7 @@ dev = [
     "pytest-cov",
     "hatchling",
     "playwright>=1.48",
+    "pymupdf>=1.24,<2",
     "scitex-dev>=0.75",
 ]
 pdf = ["pymupdf>=1.24,<2"]

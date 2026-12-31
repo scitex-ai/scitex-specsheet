@@ -10,9 +10,9 @@ WITHOUT_PYMUPDF = (
     "from scitex_specsheet._cli import main; main()"
 )
 PAGE = (
-    "<p>version v1.0 2030-01-01 09:00</p><table>"
-    "<tr><th>Specification</th><th>Answer</th></tr>"
-    "<tr><td>Keep a daily log.</td><td>Yes.</td></tr></table>"
+    "<p>version v1.0 2030-01-01 09:00</p>"
+    "<div class='columns'><div>Specification</div><div>Answer</div></div>"
+    "<article><div>Keep a daily log.</div><div>Yes.</div></article>"
 )
 
 

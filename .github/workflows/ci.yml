@@ -20,6 +20,14 @@ jobs:
     uses: scitex-ai/.github/.github/workflows/pytest-matrix.yml@db0c386905bed7f9348816a457f7523370c9e0e6
     with:
       runs_on: ${{ vars.CI_CHECKS_RUNS_ON || vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
+      pre_test_command: |
+        if ! chrome=$(command -v google-chrome); then
+          echo '::error::Google Chrome is required for browser and PDF tests. Install google-chrome on the test runner.'
+          exit 1
+        fi
+        sudo apt-get update
+        sudo apt-get install -y ffmpeg poppler-utils
+        printf 'SCITEX_SPECSHEET_CHROMIUM_EXECUTABLE=%s\n' "$chrome" >> "$GITHUB_ENV"
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 

@@ -21,6 +21,8 @@ import subprocess
 import unicodedata
 from collections import Counter
 
+from ._pdf import load_pymupdf
+
 PAGE_NUMBER = re.compile(r"[-–—\s]*\d+\s*(/\s*\d+)?[-–—\s]*")
 SPACE = re.compile(r"\s+")
 # Bullets of the Symbol and Wingdings fonts have codes no other font can draw: on our
@@ -95,7 +97,7 @@ def running_text(path, ignore=(), raw=False):
     result = subprocess.run(
         ["pdftotext", *(["-raw"] if raw else []), str(path), "-"], check=True, capture_output=True, timeout=120
     )
-    import pymupdf  # knows where on the page a number stands
+    pymupdf = load_pymupdf()  # knows where on the page a number stands
 
     with pymupdf.open(path) as doc:
         numbers = [page_numbers(page) for page in doc]
@@ -141,7 +143,7 @@ def column_text(path, column, ignore=()):
     reorder characters or drop underscores. The header row names the column; later tables with the same
     number of columns continue it across pages (their first row is data).
     """
-    import pymupdf
+    pymupdf = load_pymupdf()
 
     label = SPACE.sub("", column)
     index, width, parts = None, None, []

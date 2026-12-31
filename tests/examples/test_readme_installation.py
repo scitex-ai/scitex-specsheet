@@ -38,7 +38,7 @@ def test_readme_installation_starts_the_console_command(tmp_path):
         "PYTHONDONTWRITEBYTECODE": "1",
     }
     # Act
-    offline_block = block[1].replace("python -m pip install .", "python -m pip install --no-build-isolation .")
+    offline_block = block[1].replace("python -m pip install ", "python -m pip install --no-build-isolation ")
     result = subprocess.run(
         ["bash", "-eu"], input=offline_block, cwd=checkout, env=env,
         capture_output=True, text=True, check=False, timeout=90,

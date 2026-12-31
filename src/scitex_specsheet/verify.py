@@ -12,6 +12,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
+from ._pdf import load_pymupdf
 from . import source
 
 SPACE = re.compile('\\s+')
@@ -56,13 +57,12 @@ def digest(path):
 STAMP = re.compile('(?:版|案|[Vv]ersion)\\s*(v\\d+\\.\\d+)?\\s*(20\\d\\d-\\d\\d-\\d\\d \\d\\d:\\d\\d)(?:\\s*[｜|]\\s*仕様書[:：]\\s*([^\\n<]{1,120}))?')
 
 def printed_version(path):
-    import pymupdf
     path = Path(path)
     if path.suffix == '.html':
         text = re.sub('<(script|style)\\b.*?</\\1>', ' ', path.read_text(encoding='utf-8'), flags=re.S)
         text = html.unescape(re.sub('<[^>]+>', '\n', re.sub('</?(?:b|span|small)\\b[^>]*>', ' ', text)))
     else:
-        with pymupdf.open(path) as doc:
+        with load_pymupdf().open(path) as doc:
             text = doc[0].get_text()
     found = STAMP.search(re.sub('[ \\t\\u3000]+', ' ', text)[:6000])
     return {'number': found[1], 'stamp': found[2], 'specification': (found[3] or '').strip() or None} if found else None
@@ -140,7 +140,7 @@ def _cut(text, start):
 
 
 def _read_pdf(path, readings):
-    import pymupdf
+    pymupdf = load_pymupdf()
 
     first, second = Counter(), Counter()
     unread = []
@@ -227,7 +227,7 @@ def _column(page, titles, drawings):
     return None
 
 def _unpainted_pdf_boxes(page):
-    import pymupdf
+    pymupdf = load_pymupdf()
 
     painted, unpainted = set(), {}
     for span in page.get_texttrace():
@@ -264,7 +264,7 @@ def _require_painted_pdf_text(boxes, rect, path, page_number):
 
 
 def sheet_pdf(path):
-    import pymupdf
+    pymupdf = load_pymupdf()
     titles = _column_titles()
     text, labels, findings, pages = (Text(), [], [], 0)
     with pymupdf.open(path) as doc:
@@ -565,7 +565,7 @@ def cells_of(path):
     titles = _column_titles()
     if Path(path).suffix == '.html':
         return _html_cells(Path(path).read_text(encoding='utf-8'), titles)
-    import pymupdf
+    pymupdf = load_pymupdf()
     cells, index, width = ([], None, None)
     with pymupdf.open(path) as doc:
         for n, page in enumerate(doc, 1):

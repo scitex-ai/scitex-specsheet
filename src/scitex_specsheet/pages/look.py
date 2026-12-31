@@ -5,8 +5,7 @@ import re
 from contextlib import contextmanager
 from pathlib import Path
 
-import pymupdf
-
+from .._pdf import load_pymupdf
 from ..storage import PROJECT_DIR
 from . import play, project
 from ._case import require
@@ -78,6 +77,7 @@ def _overlap(fragments):
 
 
 def _markers(pdf):
+    pymupdf = load_pymupdf()
     rows, bounds = {}, {}
     for number, page in enumerate(pdf, 1):
         corners = {}
@@ -113,6 +113,7 @@ def _row_at(rows, page, y):
 
 
 def _paper_findings(pdf, rows, points):
+    pymupdf = load_pymupdf()
     small = {}
     for number, page in enumerate(pdf, 1):
         where = f"page {number}"
@@ -210,6 +211,7 @@ def _page(browser, folder, width):
 
 
 def check(folder):
+    pymupdf = load_pymupdf()
     folder = folder.resolve()
     findings = []
     points = _minimum(folder)

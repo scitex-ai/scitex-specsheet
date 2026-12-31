@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from statistics import median
 
+from .._pdf import load_pymupdf
 from .. import source, storage, verify
 from . import build
 from ._case import require, say
@@ -98,7 +99,7 @@ def _headings(document):
 
 
 def _rows(original):
-    import pymupdf
+    pymupdf = load_pymupdf()
 
     readings, unread = verify.original([original])
     if unread:

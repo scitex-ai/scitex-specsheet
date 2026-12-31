@@ -27,10 +27,14 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install the package and media tools
         run: |
+          if ! chrome=$(command -v google-chrome); then
+            echo '::error::Google Chrome is required: the clips are H.264, which Chromium cannot play.'
+            exit 1
+          fi
           sudo apt-get update
           sudo apt-get install -y ffmpeg poppler-utils
           python -m pip install '.[all,dev]' hatchling
-          python -m playwright install --with-deps chromium
+          printf 'SCITEX_SPECSHEET_CHROMIUM_EXECUTABLE=%s\n' "$chrome" >> "$GITHUB_ENV"
       - name: Test the tagged source
         run: python -m pytest
 

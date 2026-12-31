@@ -95,30 +95,49 @@ def test_build_writes_a_page_with_both_parties_named(job):
     ) == (2, True, True, True)
 
 
-def test_missing_original_allows_draft_but_blocks_public_checks(job):
-    # Arrange
+@pytest.fixture
+def draft_with_missing_original(job):
     path = job / "src/case.json"
     case = json.loads(path.read_text(encoding="utf-8"))
     case["spec_text"] = "pending.md"
     path.write_text(json.dumps(case), encoding="utf-8")
-    runner = CliRunner()
-    archive = job / "hand-over.zip"
-
-    # Act
     rows = build.run(job, True)
-    internal = runner.invoke(main, ["page", "lint", "--internal", str(job)])
-    public = runner.invoke(main, ["page", "lint", str(job)])
-    export = runner.invoke(main, ["page", "export", str(job), "--zip", str(archive)])
+    return job, rows
 
-    # Assert
+
+def test_missing_original_is_marked_on_the_draft(draft_with_missing_original):
+    # Arrange
+    job, rows = draft_with_missing_original
+    # Act
     page = (job / "index.html").read_text(encoding="utf-8")
-    assert rows == 2
-    assert "The specification column does not match the original." in page
-    assert internal.exit_code == 0, internal.output
-    for result in (public, export):
-        assert result.exit_code == 1
-        assert "pending.md: put a real source file in src/ or correct spec_text" in result.output
-    assert not archive.exists()
+    # Assert
+    assert (rows, "The specification column does not match the original." in page) == (2, True)
+
+
+def test_missing_original_allows_internal_lint(draft_with_missing_original):
+    # Arrange
+    job, _ = draft_with_missing_original
+    # Act
+    result = CliRunner().invoke(main, ["page", "lint", "--internal", str(job)])
+    # Assert
+    assert result.exit_code == 0, result.output
+
+
+@pytest.mark.parametrize("verb,options", [("lint", []), ("export", ["--zip", "{archive}"])])
+def test_missing_original_blocks_public_checks(draft_with_missing_original, verb, options):
+    # Arrange
+    job, _ = draft_with_missing_original
+    archive = job / "hand-over.zip"
+    arguments = [option.format(archive=archive) for option in options]
+    command = ["page", verb, str(job), *arguments]
+    # Act
+    result = CliRunner().invoke(main, command)
+    # Assert
+    assert (
+        result.exit_code,
+        "pending.md: put a real source file in src/ or correct spec_text" in result.output,
+        archive.exists(),
+    ) == (1, True, False), result.output
 
 
 def test_export_packs_the_page_with_its_video(job, tmp_path):

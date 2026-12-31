@@ -1,6 +1,9 @@
 """Daily checking uses only the files explicitly listed or scanned."""
 
 import json
+import os
+import subprocess
+import sys
 from datetime import datetime, timedelta, timezone
 
 import yaml
@@ -20,10 +23,9 @@ def listing(home, sheets, scan=()):
     )
 
 
-def test_check_all_continues_after_failures_and_records_stopped(tmp_path, monkeypatch):
+def test_check_all_continues_after_failures_and_records_stopped(tmp_path, specsheet_home):
     # Arrange
-    home = tmp_path / "home"
-    monkeypatch.setenv("SCITEX_SPECSHEET_DIR", str(home))
+    home = specsheet_home
     wrong = tmp_path / "wrong"
     right = tmp_path / "right"
     wrong.mkdir()
@@ -60,10 +62,9 @@ def test_check_all_continues_after_failures_and_records_stopped(tmp_path, monkey
     ) == (1, 1, True, before), (checked.output, last.output)
 
 
-def test_scan_requires_complete_current_passes(tmp_path, monkeypatch):
+def test_scan_requires_complete_current_passes(tmp_path, specsheet_home):
     # Arrange
-    home = tmp_path / "home"
-    monkeypatch.setenv("SCITEX_SPECSHEET_DIR", str(home))
+    home = specsheet_home
     scanned = tmp_path / "scan"
     scanned.mkdir()
     sheet, spec = make(scanned, "Specification", LINES_EN, LINES_EN)
@@ -90,10 +91,9 @@ def test_scan_requires_complete_current_passes(tmp_path, monkeypatch):
     ) == (1, True, False, True), result.output
 
 
-def test_check_all_reports_missing_empty_and_stale_state(tmp_path, monkeypatch):
+def test_check_all_reports_missing_empty_and_stale_state(specsheet_home):
     # Arrange
-    home = tmp_path / "home"
-    monkeypatch.setenv("SCITEX_SPECSHEET_DIR", str(home))
+    home = specsheet_home
     runner = CliRunner()
     # Act
     never = runner.invoke(main, ["sheet", "check-all", "--last"])
@@ -110,7 +110,7 @@ def test_check_all_reports_missing_empty_and_stale_state(tmp_path, monkeypatch):
     assert [
         result.exit_code == 1 and text in result.output
         for result, text in [
-            (never, "never run"),
+            (never, "The sheet check has never run. Run sheet validate-all."),
             (missing, "sheets.yaml"),
             (empty, "no sheets"),
             (stale, "older than 26 hours"),
@@ -118,29 +118,22 @@ def test_check_all_reports_missing_empty_and_stale_state(tmp_path, monkeypatch):
     ] == [True] * 4, [result.output for result in (never, missing, empty, stale)]
 
 
-def test_check_all_displays_local_time_but_saves_utc(tmp_path, monkeypatch):
+def test_check_all_displays_local_time_but_saves_utc(specsheet_home):
     # Arrange
-    import time
-
-    home = tmp_path / "home"
-    monkeypatch.setenv("SCITEX_SPECSHEET_DIR", str(home))
+    home = specsheet_home
     listing(home, [])
-    runner = CliRunner()
+    environment = {**os.environ, "TZ": "JST-9"}
+    command = [sys.executable, "-m", "scitex_specsheet", "sheet", "check-all"]
+
     # Act
-    try:
-        with monkeypatch.context() as local:
-            local.setenv("TZ", "JST-9")
-            time.tzset()
-            checked = runner.invoke(main, ["sheet", "check-all"])
-            last = runner.invoke(main, ["sheet", "check-all", "--last"])
-    finally:
-        time.tzset()
+    checked = subprocess.run(command, env=environment, capture_output=True, text=True)
+    last = subprocess.run([*command, "--last"], env=environment, capture_output=True, text=True)
     report = json.loads((home / "check-all.json").read_bytes())
     # Assert
     assert (
         report["at"].endswith("+00:00"),
         all(
-            action.output.splitlines()[0].endswith("+09:00")
+            action.stdout.splitlines()[0].endswith("+09:00")
             for action in (checked, last)
         ),
-    ) == (True, True), (checked.output, last.output)
+    ) == (True, True), (checked.stdout, last.stdout)

@@ -14,7 +14,7 @@ or `page export FOLDER --zip sheet.zip` to pack it for handover. Rebuild after
 editing the repository case or adding stills.
 
 To start from an original with readable PDF text, run
-`scitex-specsheet sheet new FOLDER ORIGINAL.pdf`. The generated draft uses the
+`scitex-specsheet sheet create FOLDER ORIGINAL.pdf`. The generated draft uses the
 original headings when detected and otherwise uses one row per readable page.
 The command verifies the generated HTML against the PDF. The draft leaves
 answers and video empty so the reader can fill them in.
@@ -103,7 +103,7 @@ Put an `added` entry with no related row in the top-level `agreed` array.
 It appears under Standalone additions after the table rows.
 
 Choose **Agreed items only** to see and print just the decided entries.
-Clear the option to return to the full sheet and print it for `sheet verify`.
+Clear the option to return to the full sheet and print it for `sheet validate`.
 
 ## Proof
 
@@ -138,7 +138,7 @@ The page builder validates fields, clip times and pictures. Its lint and export
 steps also require each `spec` and `proposal` to stand in its source document
 (ignoring whitespace), each `ref` to be a number used in the specification, and
 words listed in `spec_pictures` to appear in a row. Text left out is stated on the
-page but does not fail lint; use `sheet verify` for completeness.
+page but does not fail lint; use `sheet validate` for completeness.
 
 ## Readability hints
 

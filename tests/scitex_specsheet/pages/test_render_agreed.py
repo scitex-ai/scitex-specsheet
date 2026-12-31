@@ -2,6 +2,7 @@
 
 import json
 import os
+from operator import delitem, setitem
 import shutil
 from pathlib import Path
 
@@ -55,7 +56,7 @@ def write_case(draft):
 @pytest.fixture
 def browser_page():
     playwright = pytest.importorskip("playwright.sync_api")
-    executable = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE") or shutil.which(
+    executable = os.environ.get("SCITEX_SPECSHEET_CHROMIUM_EXECUTABLE") or shutil.which(
         "chromium"
     )
     with playwright.sync_playwright() as manager:
@@ -106,45 +107,63 @@ def test_agreed_page_passes_as_html_and_printed_pdf(job, draft, browser_page):
     ), [result.output for result in results]
 
 
-@pytest.mark.parametrize("change", ["agreement in quote", "changed quote"])
-@pytest.mark.parametrize("extension", ["html", "pdf"])
-def test_original_quote_verification_still_detects_edits(job, draft, change, extension, request):
-    # Arrange
+@pytest.fixture(params=["agreement in quote", "changed quote"])
+def edited_quote(job, draft, request):
     write_case(draft)
     build.run(job, True)
     html = job / "index.html"
     content = html.read_text(encoding="utf-8")
     spec = draft[1]["rows"][0]["spec"]
-    replacement = (
-        spec + " " + DECIDED
-        if change == "agreement in quote"
-        else spec.replace("show", "hide")
-    )
+    replacements = {
+        "agreement in quote": spec + " " + DECIDED,
+        "changed quote": spec.replace("show", "hide"),
+    }
+    replacement = replacements[request.param]
     html.write_text(
-        content.replace(f"<p>{spec}</p>", f"<p>{replacement}</p>", 1), encoding="utf-8"
+        content.replace(f"<p>{spec}</p>", f"<p>{replacement}</p>", 1),
+        encoding="utf-8",
     )
-    sheet = html
-    if extension == "pdf":
-        page = request.getfixturevalue("browser_page")
-        page.goto(html.as_uri())
-        sheet = job / "changed.pdf"
-        print_text(page, sheet)
+    return html
+
+
+def test_html_original_quote_verification_still_detects_edits(job, edited_quote):
+    # Arrange
+    html = edited_quote
+    # Act
+    result = verify_sheet(job, html)
+    # Assert
+    assert result.exit_code == 1 and "FAIL:" in result.output, result.output
+
+
+def test_printed_original_quote_verification_still_detects_edits(
+    job, edited_quote, browser_page
+):
+    # Arrange
+    browser_page.goto(edited_quote.as_uri())
+    sheet = job / "changed.pdf"
+    print_text(browser_page, sheet)
     # Act
     result = verify_sheet(job, sheet)
     # Assert
     assert result.exit_code == 1 and "FAIL:" in result.output, result.output
 
 
-@pytest.mark.parametrize("field", ["date", "where", "kind", "state"])
+@pytest.mark.parametrize(
+    "change, field, values",
+    [
+        (delitem, "date", ()),
+        (delitem, "where", ()),
+        (setitem, "kind", ("unknown",)),
+        (setitem, "state", ("unknown",)),
+    ],
+    ids=["missing-date", "missing-where", "invalid-kind", "invalid-state"],
+)
 @pytest.mark.parametrize("standalone", [False, True])
-def test_invalid_agreement_stops_build(job, draft, field, standalone):
+def test_invalid_agreement_stops_build(job, draft, change, field, values, standalone):
     # Arrange
     path, case = draft
     entries = case["agreed"] if standalone else case["rows"][0]["agreed"]
-    if field in ("kind", "state"):
-        entries[0][field] = "unknown"
-    else:
-        del entries[0][field]
+    change(entries[0], field, *values)
     write_case((path, case))
     # Act
     result = CliRunner().invoke(main, ["page", "build", str(job)])
@@ -154,17 +173,15 @@ def test_invalid_agreement_stops_build(job, draft, field, standalone):
     )
 
 
-@pytest.mark.parametrize(
-    "language,decided,proposed,filter_label,proof_label",
-    [
-        ("en", "Agreed in talks", "Proposed", "Agreed items only", "Proof"),
-        ("ja", "協議で決定", "提案中", "協議で決まった事だけ", "証拠"),
-    ],
+AGREED_VISIBLE = (
+    DECIDED,
+    STANDALONE,
+    "The larger font was checked.",
+    "Measure the font",
 )
-def test_agreed_only_view_and_print(
-    job, draft, browser_page, language, decided, proposed, filter_label, proof_label
-):
-    # Arrange
+
+
+def open_agreed_proof(job, draft, browser_page, language):
     path, case = draft
     case["lang"] = language
     case["rows"][0]["proof"] = "The original display was checked."
@@ -175,6 +192,20 @@ def test_agreed_only_view_and_print(
     write_case((path, case))
     build.run(job, True)
     browser_page.goto((job / "index.html").as_uri())
+
+
+@pytest.mark.parametrize(
+    "language,decided,proposed,filter_label,proof_label",
+    [
+        ("en", "Agreed in talks", "Proposed", "Agreed items only", "Proof"),
+        ("ja", "協議で決定", "提案中", "協議で決まった事だけ", "証拠"),
+    ],
+)
+def test_agreed_only_view_filters_rows_and_finder(
+    job, draft, browser_page, language, decided, proposed, filter_label, proof_label
+):
+    # Arrange
+    open_agreed_proof(job, draft, browser_page, language)
     proposal = browser_page.get_by_text(PROPOSED, exact=True)
     band = proposal.locator("../..")
     before = (
@@ -188,38 +219,44 @@ def test_agreed_only_view_and_print(
     toggle.check()
     browser_page.keyboard.press("Control+k")
     finder_hidden = not browser_page.locator("#finder").is_visible()
-    if not finder_hidden:
-        browser_page.keyboard.press("Escape")
-    shown = [DECIDED, STANDALONE, "The larger font was checked.", "Measure the font"]
+    browser_page.keyboard.press("Escape")
     visible = [
-        browser_page.locator(".table").get_by_text(text).is_visible() for text in shown
+        browser_page.locator(".table").get_by_text(text).is_visible()
+        for text in AGREED_VISIBLE
     ]
     filtered = (
         not proposal.is_visible()
         and not browser_page.locator("article").first.is_visible()
     )
-    printed_ok = True
-    if language == "en":
-        printed = print_text(browser_page, job / "agreed.pdf")
-        excluded = [
-            PROPOSED,
-            "The kiosk shall show",
-            "The original display was checked.",
-            "The specification column is the whole original",
-        ]
-        printed_ok = all(text in printed for text in shown) and not any(
-            text in printed for text in excluded
-        )
     toggle.uncheck()
     # Assert
-    assert (before, visible, filtered, printed_ok, finder_hidden, proposal.is_visible()) == (
+    assert (before, visible, filtered, finder_hidden, proposal.is_visible()) == (
         (1, 0, 2, 1),
         [True] * 4,
         True,
         True,
         True,
-        True,
     )
+
+
+def test_agreed_only_print_contains_only_decided_text_and_proof(
+    job, draft, browser_page
+):
+    # Arrange
+    open_agreed_proof(job, draft, browser_page, "en")
+    browser_page.get_by_role("checkbox", name="Agreed items only").check()
+    excluded = (
+        PROPOSED,
+        "The kiosk shall show",
+        "The original display was checked.",
+        "The specification column is the whole original",
+    )
+    # Act
+    printed = print_text(browser_page, job / "agreed.pdf")
+    # Assert
+    assert all(text in printed for text in AGREED_VISIBLE) and not any(
+        text in printed for text in excluded
+    ), printed
 
 
 def test_sample_without_agreements_has_no_agreement_controls_or_styles():
@@ -242,12 +279,7 @@ def test_sample_without_agreements_has_no_agreement_controls_or_styles():
     )
 
 
-@pytest.mark.parametrize("width", [1_500, 1_280, 390])
-@pytest.mark.parametrize("language", ["en", "ja"])
-def test_toolbar_and_video_heading_at_each_width(
-    job, draft, browser_page, width, language
-):
-    # Arrange
+def open_toolbar(job, draft, page, width, language):
     path, case = draft
     case.update(
         lang=language,
@@ -260,9 +292,18 @@ def test_toolbar_and_video_heading_at_each_width(
         row["checks"] = [check]
     write_case((path, case))
     build.run(job, True)
-    page = browser_page
     page.set_viewport_size({"width": width, "height": 850})
     page.goto((job / "index.html").as_uri())
+
+
+@pytest.mark.parametrize("width", [1_500, 1_280, 390])
+@pytest.mark.parametrize("language", ["en", "ja"])
+def test_toolbar_and_video_heading_at_each_width(
+    job, draft, browser_page, width, language
+):
+    # Arrange
+    open_toolbar(job, draft, browser_page, width, language)
+    page = browser_page
     toggle = page.locator("#agreedOnly")
     labels = {
         "en": ["Search", "Import", "Export", "Note", "Print"],
@@ -325,13 +366,11 @@ def test_toolbar_and_video_heading_at_each_width(
             problems.append((agreed, "page overflow"))
 
         heading = page.locator(".videoHead")
-        visible_heading = heading.evaluate(
-            """el => {
+        visible_heading = heading.evaluate("""el => {
                 const head = el.getBoundingClientRect();
                 const label = el.querySelector('.label').getBoundingClientRect();
                 return label.height > 0 && label.top >= head.top && label.bottom <= head.bottom;
-            }"""
-        )
+            }""")
         if not visible_heading:
             problems.append((agreed, "clipped video heading"))
         if memo.get_attribute("aria-pressed") != "false":
@@ -349,28 +388,40 @@ def test_toolbar_and_video_heading_at_each_width(
         toggle.focus()
         if memo.get_attribute("aria-pressed") != "false":
             problems.append((agreed, "memo did not reset when focus left"))
-    toggle.uncheck()
-    controls[0].click()
-    if not page.locator("#finder").is_visible():
-        problems.append("Search button did not open its dialog")
-    page.keyboard.press("Escape")
-    page.keyboard.press("Control+k")
-    if not page.locator("#finder").is_visible():
-        problems.append("Ctrl+K did not open search")
-    page.keyboard.press("Escape")
-    for button, dialog in zip(
-        controls[1:3], ["#checkPaste", "#checkShare"], strict=True
-    ):
-        button.click()
-        if not page.locator(dialog).is_visible():
-            problems.append((dialog, "did not open"))
-        page.keyboard.press("Escape")
-    page.evaluate("window.print = () => { window.printRequested = true; }")
-    controls[4].click()
-    if not page.evaluate("window.printRequested"):
-        problems.append("Print button did not request printing")
     # Assert
     assert not problems, problems
+
+
+@pytest.mark.parametrize("width", [1_500, 1_280, 390])
+@pytest.mark.parametrize("language", ["en", "ja"])
+def test_toolbar_buttons_and_shortcuts_open_the_expected_controls(
+    job, draft, browser_page, width, language
+):
+    # Arrange
+    open_toolbar(job, draft, browser_page, width, language)
+    page = browser_page
+    reveals = (
+        (lambda: page.locator("#find").click(), "#finder"),
+        (lambda: page.keyboard.press("Control+k"), "#finder"),
+        (lambda: page.locator("#pasteChecks").click(), "#checkPaste"),
+        (lambda: page.locator("#shareChecks").click(), "#checkShare"),
+    )
+    page.evaluate(
+        """() => window.addEventListener(
+            "beforeprint", () => { document.body.dataset.printRequested = "yes"; },
+            {once: true}
+        )"""
+    )
+    # Act
+    opened = []
+    for trigger, selector in reveals:
+        trigger()
+        opened.append(page.locator(selector).is_visible())
+        page.keyboard.press("Escape")
+    page.locator("#print").click()
+    printed = page.locator("body").get_attribute("data-print-requested")
+    # Assert
+    assert (opened, printed) == ([True] * 4, "yes")
 
 
 def test_portrait_proof_prints_with_caption_on_one_page(job, draft, browser_page):
@@ -401,36 +452,53 @@ def test_portrait_proof_prints_with_caption_on_one_page(job, draft, browser_page
     assert result == (1, True, True)
 
 
-@pytest.mark.parametrize("width", [1060, 1280, 1500, 1920])
-@pytest.mark.parametrize("language", ["ja", "en"])
-@pytest.mark.parametrize("long_names", [False, True], ids=["short", "long"])
+LONG_PROJECT = {
+    "client": "見本市立中央図書館情報サービス課",
+    "vendor": "見本製作所システム開発株式会社",
+    "project": "受付番号発行機および窓口案内表示装置の更新にともなう設計・製作・設置・調整一式",
+    "date": "2030年1月15日 第2回読み合わせ",
+}
+
+
+@pytest.mark.parametrize("width", [1_060, 1_280, 1_500, 1_920])
+@pytest.mark.parametrize(
+    "language, project_fields, long_names",
+    [
+        pytest.param("en", {}, False, id="en-short"),
+        pytest.param(
+            "ja",
+            {
+                "client": "見本図書館",
+                "vendor": "見本製作所",
+                "project": "受付番号発行機",
+            },
+            False,
+            id="ja-short",
+        ),
+        pytest.param("en", LONG_PROJECT, True, id="en-long"),
+        pytest.param("ja", LONG_PROJECT, True, id="ja-long"),
+    ],
+)
 def test_desktop_header_fits_without_losing_names(
-    job, draft, browser_page, width, language, long_names
+    job, draft, browser_page, width, language, project_fields, long_names
 ):
+    # Arrange
     path, case = draft
-    case["lang"] = language
-    if long_names:
-        case.update(
-            client="見本市立中央図書館情報サービス課",
-            vendor="見本製作所システム開発株式会社",
-            project="受付番号発行機および窓口案内表示装置の更新にともなう設計・製作・設置・調整一式",
-            date="2030年1月15日 第2回読み合わせ",
-        )
+    case.update(lang=language, **project_fields)
+    check = {"en": "Read the result.", "ja": "表示を確認した"}[language]
     for row in case["rows"]:
-        row["checks"] = ["Read the result." if language == "en" else "表示を確認した"]
-    if not long_names and language == "ja":
-        case.update(client="見本図書館", vendor="見本製作所", project="受付番号発行機")
+        row["checks"] = [check]
     write_case((path, case))
     build.run(job, True)
     page = browser_page
     page.set_viewport_size({"width": width, "height": 850})
     page.goto((job / "index.html").as_uri())
+    # Act
     problems = []
     for agreed in (False, True):
         page.locator("#agreedOnly").set_checked(agreed)
         page.evaluate("document.fonts.ready")
-        state = page.locator("header").evaluate(
-            """header => {
+        state = page.locator("header").evaluate("""header => {
                 const read = selector => {
                     const el = header.querySelector(selector);
                     const box = el.getBoundingClientRect();
@@ -463,22 +531,32 @@ def test_desktop_header_fits_without_losing_names(
                     buttons: [...header.querySelectorAll('.sheetButtons button')]
                         .map(b => [b.offsetWidth, b.offsetHeight]),
                 };
-            }"""
-        )
+            }""")
         if state["height"] > (100 if long_names else 74) or state["overflow"]:
             problems.append((agreed, "header size", state["height"], state["overflow"]))
         for field in ("title", "version", "actions"):
             if not (state[field]["whole"] and state[field]["single"]):
                 problems.append((agreed, field, state[field]))
-        if any(name not in state["title"]["text"] for name in (case["client"], case["vendor"])):
+        if any(
+            name not in state["title"]["text"]
+            for name in (case["client"], case["vendor"])
+        ):
             problems.append((agreed, "missing title name", state["title"]))
-        if state["date"]["width"] and not (state["date"]["whole"] and state["date"]["single"]):
+        if state["date"]["width"] and not (
+            state["date"]["whole"] and state["date"]["single"]
+        ):
             problems.append((agreed, "cut date", state["date"]))
-        if not state["project"]["single"] or case["project"] not in (state["project"]["title"] or ""):
+        if not state["project"]["single"] or case["project"] not in (
+            state["project"]["title"] or ""
+        ):
             problems.append((agreed, "project line or tooltip", state["project"]))
         for side, label in zip(("client", "vendor"), state["labels"], strict=True):
-            if not label["whole"] and (label["title"] != case[side] or state["date"]["width"]):
-                problems.append((agreed, "selector name cut early or without tooltip", label))
+            if not label["whole"] and (
+                label["title"] != case[side] or state["date"]["width"]
+            ):
+                problems.append(
+                    (agreed, "selector name cut early or without tooltip", label)
+                )
         if state["buttons"] != [[36, 36]] * 5:
             problems.append((agreed, "button sizes", state["buttons"]))
         primary = [state[field] for field in ("title", "actions")]
@@ -489,7 +567,7 @@ def test_desktop_header_fits_without_losing_names(
         ]
         if max(el["top"] for el in primary) >= min(el["bottom"] for el in primary):
             problems.append((agreed, "title and actions on different rows", primary))
-        if (long_names and width <= 1500) or any(
+        if (long_names and width <= 1_500) or any(
             el["top"] >= min(item["bottom"] for item in primary) for el in details
         ):
             if max(el["bottom"] for el in primary) > min(el["top"] for el in details):
@@ -497,10 +575,12 @@ def test_desktop_header_fits_without_losing_names(
             if max(el["top"] for el in details) >= min(el["bottom"] for el in details):
                 problems.append((agreed, "details wrap across rows", state))
     page.screenshot(path=job / f"desktop-{language}-{width}-{long_names}.png")
+    # Assert
     assert not problems, problems
 
 
-def test_desktop_header_hides_date_before_shortening_selector(job, draft, browser_page):
+@pytest.fixture
+def narrow_desktop_header(job, draft, browser_page):
     path, case = draft
     case.update(
         client="Example Library of Desk Services " * 2,
@@ -510,32 +590,63 @@ def test_desktop_header_hides_date_before_shortening_selector(job, draft, browse
     write_case((path, case))
     build.run(job, True)
     page = browser_page
-    page.set_viewport_size({"width": 1060, "height": 850})
+    page.set_viewport_size({"width": 1_060, "height": 850})
     page.goto((job / "index.html").as_uri())
+    return page, case
+
+
+def test_desktop_header_hides_date_before_shortening_selector(narrow_desktop_header):
+    # Arrange
+    page, case = narrow_desktop_header
     header = page.locator("header")
     names = header.locator(".party label span")
+    # Act
     short = names.evaluate_all(
         "names => names.some(el => el.scrollWidth > el.clientWidth)"
     )
-    assert short and not header.locator(".date").is_visible()
-    assert header.bounding_box()["height"] <= 100
-    assert all(
-        name.get_attribute("title") == case[side]
-        for name, side in zip(
-            header.locator(".party label").all(), ("client", "vendor"), strict=True
-        )
+    tooltips = [
+        label.get_attribute("title") for label in header.locator(".party label").all()
+    ]
+    # Assert
+    assert (
+        short
+        and not header.locator(".date").is_visible()
+        and header.bounding_box()["height"] <= 100
+        and tooltips == [case["client"], case["vendor"]]
     )
+
+
+def test_desktop_header_stays_compact_while_search_filter_is_active(
+    narrow_desktop_header,
+):
+    # Arrange
+    page, _ = narrow_desktop_header
+    header = page.locator("header")
+    filtered = page.locator("#filtered")
     page.locator("#find").click()
     page.locator("#query").fill("The kiosk shall show the queue number")
+    # Act
     page.locator("#only").click()
-    assert page.locator("#filtered").is_visible()
-    assert header.bounding_box()["height"] <= 100
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    page.locator("#filtered").click()
-    assert not page.locator("#filtered").is_visible()
-
-    page.set_viewport_size({"width": 1920, "height": 850})
-    page.wait_for_function(
-        """() => [...document.querySelectorAll('header .party label span')]
-            .every(el => el.scrollWidth <= el.clientWidth)"""
+    visible = filtered.is_visible()
+    compact = header.bounding_box()["height"] <= 100
+    fits_page = page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    filtered.click()
+    # Assert
+    assert (visible, compact, fits_page, filtered.is_visible()) == (
+        True,
+        True,
+        True,
+        False,
     )
+
+
+def test_desktop_selector_expands_labels_after_widening_window(narrow_desktop_header):
+    # Arrange
+    page, _ = narrow_desktop_header
+    # Act
+    page.set_viewport_size({"width": 1_920, "height": 850})
+    fits = """() => [...document.querySelectorAll('header .party label span')]
+        .every(el => el.scrollWidth <= el.clientWidth)"""
+    page.wait_for_function(fits)
+    # Assert
+    assert page.evaluate(fits)

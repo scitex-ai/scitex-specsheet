@@ -47,13 +47,13 @@ def test_a_changed_sheet_shows_fail():
     assert b'stx-app-badge--error">FAIL' in response.content
 
 
-def test_an_upload_leaves_no_pass_record(tmp_path, monkeypatch):
+def test_an_upload_leaves_no_pass_record(specsheet_home):
     # Arrange
-    monkeypatch.setenv("SCITEX_SPECSHEET_DIR", str(tmp_path / "state"))
+    quote = LINE
     # Act
-    post(LINE)
+    post(quote)
     # Assert
-    assert not (tmp_path / "state").exists()
+    assert not specsheet_home.exists()
 
 
 def test_a_post_without_the_token_is_refused():
@@ -66,7 +66,7 @@ def test_a_post_without_the_token_is_refused():
 
 
 @pytest.fixture
-def library(tmp_path, monkeypatch):
+def library(tmp_path, scoped_environment):
     sheet = tmp_path / "case-a"
     (sheet / "src").mkdir(parents=True)
     (sheet / "index.html").write_text(
@@ -75,8 +75,8 @@ def library(tmp_path, monkeypatch):
     )
     (sheet / "src" / "movie.mp4").write_bytes(bytes(range(100)))
     (tmp_path / "secret.txt").write_text("no", encoding="utf-8")
-    monkeypatch.setenv("SCITEX_SPECSHEET_ROOT", str(tmp_path))
-    return tmp_path
+    with scoped_environment(SCITEX_SPECSHEET_ROOT=tmp_path):
+        yield tmp_path
 
 
 def test_the_start_page_lists_a_sheet(library):
@@ -88,7 +88,7 @@ def test_the_start_page_lists_a_sheet(library):
     assert b'src="s/case-a/index.html"' in response.content
 
 
-def test_an_explicit_sheet_folder_opens_at_the_root(library, monkeypatch):
+def test_an_explicit_sheet_folder_opens_at_the_root(library, scoped_environment):
     # Arrange
     folder = library / "case-a"
     nested = folder / "newer-sheet"
@@ -99,18 +99,18 @@ def test_an_explicit_sheet_folder_opens_at_the_root(library, monkeypatch):
     )
     later = (folder / "index.html").stat().st_mtime + 60
     os.utime(nested_page, (later, later))
-    monkeypatch.setenv("SCITEX_SPECSHEET_ROOT", str(folder))
     client = Client()
     # Act
-    index = client.get("/")
-    page = client.get("/reading/index.html")
-    video = client.get("/reading/src/movie.mp4", HTTP_RANGE="bytes=10-12")
-    posted = client.post(
-        "/reading/api/notes",
-        {"scope": "a", "item": {"text": "first visit"}},
-        content_type="application/json",
-    )
-    memos = client.get("/reading/api/notes?scope=a")
+    with scoped_environment(SCITEX_SPECSHEET_ROOT=folder):
+        index = client.get("/")
+        page = client.get("/reading/index.html")
+        video = client.get("/reading/src/movie.mp4", HTTP_RANGE="bytes=10-12")
+        posted = client.post(
+            "/reading/api/notes",
+            {"scope": "a", "item": {"text": "first visit"}},
+            content_type="application/json",
+        )
+        memos = client.get("/reading/api/notes?scope=a")
     # Assert
     assert (
         b'src="reading/index.html"' in index.content,
@@ -170,7 +170,7 @@ def test_a_memo_from_another_site_is_refused(library):
     assert response.status_code == 403
 
 
-def test_a_linked_sheet_is_shown(tmp_path, monkeypatch):
+def test_a_linked_sheet_is_shown(tmp_path, scoped_environment):
     # Arrange
     sheet = tmp_path / "elsewhere"
     (sheet / "src").mkdir(parents=True)
@@ -179,8 +179,8 @@ def test_a_linked_sheet_is_shown(tmp_path, monkeypatch):
     )
     (tmp_path / "lib").mkdir()
     (tmp_path / "lib" / "one").symlink_to(sheet, target_is_directory=True)
-    monkeypatch.setenv("SCITEX_SPECSHEET_ROOT", str(tmp_path / "lib"))
     # Act
-    response = Client().get("/s/one/index.html")
+    with scoped_environment(SCITEX_SPECSHEET_ROOT=tmp_path / "lib"):
+        response = Client().get("/s/one/index.html")
     # Assert
     assert response.status_code == 200

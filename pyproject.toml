@@ -13,8 +13,15 @@ license-files = ["LICENSE"]
 dependencies = ["click>=8", "django>=4.2", "pymupdf>=1.24,<2", "pyyaml>=6", "scitex-sdk>=0.5"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = [
+    "pytest>=8",
+    "pytest-cov",
+    "hatchling",
+    "playwright>=1.48",
+    "scitex-dev>=0.75",
+]
 play = ["playwright>=1.48"]
+all = ["scitex-specsheet[play]"]
 
 [project.urls]
 Homepage = "https://github.com/scitex-ai/scitex-specsheet"
@@ -28,4 +35,8 @@ scitex-specsheet = "scitex_specsheet._cli:main"
 packages = ["src/scitex_specsheet"]
 
 [tool.pytest.ini_options]
+addopts = "-rs"
 pythonpath = ["src"]
+markers = [
+    "smoke: fast entry-point checks in a subprocess",
+]

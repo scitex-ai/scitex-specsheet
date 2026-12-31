@@ -8,14 +8,14 @@ tags: [scitex-specsheet-quick-start]
 # Quick start
 
 The checkout README includes a small HTML sheet and Markdown original you
-can create by pasting one shell block. Run `sheet verify` to record a pass
+can create by pasting one shell block. Run `sheet validate` to record a pass
 and `sheet status` with the same SpecSheet home to check it. Full HTML
 (`.html`) verification uses the `class="columns"` heading and `article`
 rows shown in the README. For an ordinary HTML table, `--quotes-only`
 checks individual quotes.
 
 Run `bash examples/01_verify_sheet.sh` from the checkout to see an intentional
-word mismatch. For your own files, run `scitex-specsheet sheet verify SHEET ORIGINAL`.
+word mismatch. For your own files, run `scitex-specsheet sheet validate SHEET ORIGINAL`.
 Exit 0 means PASS. Exit 1 means findings or an error that prevented checking.
 
 For the reading-sheet demo, install FFmpeg and Poppler and run this from the checkout:

@@ -10,7 +10,7 @@ printf '1. The kiosk shall print a receipt.\n' > "$work/spec.md"
 printf '%s' "<p>version v1.0 2030-01-01 09:00</p><div class='columns'><div>Specification</div></div>" \
     "<article><div>1. The kiosk shall show a receipt.</div></article>" > "$work/sheet.html"
 status=0
-result=$(SCITEX_SPECSHEET_TITLES= SCITEX_SPECSHEET_DIR="$work/state" scitex-specsheet sheet verify "$work/sheet.html" "$work/spec.md") || status=$?
+result=$(SCITEX_SPECSHEET_TITLES= SCITEX_SPECSHEET_DIR="$work/state" scitex-specsheet sheet validate "$work/sheet.html" "$work/spec.md") || status=$?
 printf '%s\n' "$result"
 expected=$'    original: print\n    ours:     show\nFAIL: sheet.html, 1 findings'
 if [[ "$status" -eq 1 && "$result" == *"$expected" ]]; then

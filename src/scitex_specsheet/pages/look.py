@@ -164,7 +164,7 @@ def _paper_findings(pdf, rows, points):
 
 @contextmanager
 def _page(browser, folder, width):
-    from playwright.sync_api import Error
+    error_type = play._playwright_api().Error
 
     context = browser.new_context(
         offline=True, viewport={"width": width, "height": 950}
@@ -201,7 +201,7 @@ def _page(browser, folder, width):
         page.goto((folder / "index.html").as_uri(), wait_until="load", timeout=10000)
         yield page
         require(not errors, errors[0] if errors else "")
-    except Error as error:
+    except error_type as error:
         raise ValueError(
             f"{width}px: Chromium could not render or print the sheet."
         ) from error

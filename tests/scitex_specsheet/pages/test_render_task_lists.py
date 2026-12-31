@@ -3,7 +3,7 @@
 import pymupdf
 import pytest
 from click.testing import CliRunner
-from test_agreed import browser_page, draft, print_text, write_case
+from test_render_agreed import browser_page, draft, print_text, write_case
 from test_build import job
 
 from scitex_specsheet._cli import main
@@ -86,47 +86,59 @@ def task_sheet(job, draft):
     return draft
 
 
+def open_task_sheet(job, task_sheet, page, lang):
+    task_sheet[1]["lang"] = lang
+    write_case(task_sheet)
+    build.run(job, True)
+    page.set_viewport_size({"width": 1_500, "height": 950})
+    page.goto((job / "index.html").as_uri())
+    own = page.locator("article > div > .cellBody").nth(3)
+    return own, own.locator(":scope > ul .taskSign, .own > ul .taskSign")
+
+
+@pytest.mark.parametrize("lang", ["en", "ja"])
+def test_task_signs_do_not_interact_with_the_recorded_checks(
+    job, task_sheet, browser_page, lang
+):
+    # Arrange
+    page = browser_page
+    _, marks = open_task_sheet(job, task_sheet, page, lang)
+    page.locator("label:has(input[name=party][value=vendor])").click()
+    check = page.locator("ul.checks input").first
+    stored = page.evaluate("JSON.stringify(localStorage)")
+    # Act
+    marks.first.evaluate("element => { element.focus(); element.click(); }")
+    stored_after_click = page.evaluate("JSON.stringify(localStorage)")
+    sign_has_focus = page.evaluate("document.activeElement.matches('.taskSign')")
+    page.locator("#shareChecks").click()
+    # Assert
+    assert (
+        stored_after_click,
+        sign_has_focus,
+        page.locator("#fileChecks").is_enabled(),
+        check.is_enabled(),
+        check.is_checked(),
+    ) == (stored, False, False, True, False)
+
+
+@pytest.fixture(params=[False, True], ids=["no-live-checks", "live-checks"])
+def display_task_sheet(task_sheet, request):
+    if not request.param:
+        for row in task_sheet[1]["rows"]:
+            row.pop("checks")
+    return task_sheet
+
+
 @pytest.mark.parametrize(
     "lang, done, pending",
     [("en", "Done", "Not yet done"), ("ja", "完了", "まだ完了していない")],
 )
-@pytest.mark.parametrize("live_checks", [False, True])
 def test_task_signs_are_static_accessible_and_clear_in_print(
-    job, task_sheet, browser_page, lang, done, pending, live_checks
+    job, display_task_sheet, browser_page, lang, done, pending
 ):
     # Arrange
-    case = task_sheet[1]
-    case["lang"] = lang
-    if not live_checks:
-        for row in case["rows"]:
-            row.pop("checks")
-    write_case(task_sheet)
-    build.run(job, True)
     page = browser_page
-    page.set_viewport_size({"width": 1_500, "height": 950})
-    # Act
-    page.goto((job / "index.html").as_uri())
-    own = page.locator("article > div > .cellBody").nth(3)
-    marks = own.locator(":scope > ul .taskSign, .own > ul .taskSign")
-    problems = []
-    if live_checks:
-        page.locator("label:has(input[name=party][value=vendor])").click()
-        check = page.locator("ul.checks input").first
-        before = page.evaluate("JSON.stringify(localStorage)")
-        if marks.count():
-            marks.first.evaluate("element => { element.focus(); element.click(); }")
-        if page.evaluate("JSON.stringify(localStorage)") != before:
-            problems.append("clicking a static sign changed storage")
-        if page.evaluate("document.activeElement.matches('.taskSign')"):
-            problems.append("a static sign took focus")
-        page.locator("#shareChecks").click()
-        if (
-            page.locator("#fileChecks").is_enabled()
-            or not check.is_enabled()
-            or check.is_checked()
-        ):
-            problems.append("static signs affected the real check list")
-        page.keyboard.press("Escape")
+    own, marks = open_task_sheet(job, display_task_sheet, page, lang)
     styles = """marks => marks.map(m => [
         getComputedStyle(m).borderTopWidth,
         getComputedStyle(m).borderTopColor,
@@ -135,6 +147,7 @@ def test_task_signs_are_static_accessible_and_clear_in_print(
         m.tabIndex,
         Math.round(m.getBoundingClientRect().width)
     ])"""
+    # Act
     screen = marks.evaluate_all(styles)
     page.screenshot(path=job / "tasks-screen.png")
     page.emulate_media(media="print")
@@ -143,7 +156,6 @@ def test_task_signs_are_static_accessible_and_clear_in_print(
     printed = print_text(page, pdf)
     # Assert
     assert (
-        problems,
         own.get_by_role("img", name=done, exact=True).count(),
         own.get_by_role("img", name=pending, exact=True).count(),
         page.locator(".proof .taskSign").count(),
@@ -169,7 +181,6 @@ def test_task_signs_are_static_accessible_and_clear_in_print(
             for sign in ("[x] Spec sign.", "[ ] Proposal sign.", "[X] Capability sign.")
         ),
     ) == (
-        [],
         3,
         3,
         1,
@@ -188,7 +199,12 @@ def test_task_signs_are_static_accessible_and_clear_in_print(
         },
         True,
         True,
-    ), (own.inner_text(), screen, paper, printed)
+    ), (
+        own.inner_text(),
+        screen,
+        paper,
+        printed,
+    )
 
 
 def test_task_signs_leave_quotes_and_lint_intact_and_read_warns_about_open_tasks(

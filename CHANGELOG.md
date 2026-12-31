@@ -4,18 +4,23 @@
 
 First public version.
 
+The former command names `sheet verify`, `sheet check-all`, `sheet new`, and
+`page stills` remain callable with their existing options.
+
 ### Check
 
 - Two-way check of a sheet against its specification, with pass records bound to the file's hash.
 - One-way check of quoted cells.
 - Font bullets, and kanji stored under the code of their radical, compare as the sign the reader sees.
-- `sheet check-all` checks every sheet in an inventory in one run.
+- `sheet validate-all` checks every sheet in an inventory in one run.
 
 ### Build and read
 
+- Set `SCITEX_SPECSHEET_CHROMIUM_EXECUTABLE` instead of the previous Chromium override.
+
 - A repository keeps its sheet in `.scitex/specsheet/`, linked to its own documents.
-- `sheet new` starts a first draft from the original PDF.
-- `page build|lint|export|stills` builds, checks and packs a page.
+- `sheet create` starts a first draft from the original PDF.
+- `page build|lint|export|extract-stills` builds, checks and packs a page.
 - `page read` gives readability hints, `page look` measures the printed sheet, and `page play` tries the video links in a browser.
 - Agreed and proposed requirements stand below their original rows, with an extract of the decided items.
 - Optional proof with text, pictures, clips and test counts from JUnit XML.

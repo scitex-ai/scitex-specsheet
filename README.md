@@ -1,30 +1,32 @@
 # scitex-specsheet
 
-Verify that a sheet quotes a specification completely and word for word, or
-open a reading sheet beside its demonstration video.
+<p align="center"><a href="https://scitex.ai"><img src="docs/scitex-icon-navy-inverted.png" alt="SciTeX" width="80"></a></p>
 
-Early: the interfaces may still change.
+<p align="center"><b>Check that a sheet quotes its specification completely and word for word.</b></p>
 
-## Installation
+<p align="center"><a href="src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md">Documentation</a> · <a href="https://github.com/scitex-ai/scitex-specsheet">Install from GitHub</a></p>
 
-Use Python 3.10 or later. From the checkout root in a Bash shell on Linux,
-macOS, or WSL, create and activate a virtual environment before installing:
+<!-- scitex-badges:start -->
+<p align="center">
+  <a href="https://pypi.org/project/scitex-specsheet/"><img src="https://img.shields.io/pypi/v/scitex-specsheet?label=pypi" alt="pypi"></a>
+  <a href="#installation"><img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="python"></a>
+  <a href="src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md"><img src="https://img.shields.io/badge/docs-in%20repository-blue" alt="docs"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/scitex-ai/scitex-specsheet/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/scitex-ai/scitex-specsheet/ci.yml?branch=main&amp;label=tests" alt="tests"></a>
+  <a href="https://codecov.io/gh/scitex-ai/scitex-specsheet"><img src="https://img.shields.io/codecov/c/github/scitex-ai/scitex-specsheet/main?label=cov" alt="cov"></a>
+</p>
+<!-- scitex-badges:end -->
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install .
-scitex-specsheet --version
-```
+The source is available on GitHub. The package has not been published to PyPI.
 
-If you already have a Python environment for the project, activate it and run
-the last two commands there. If system Python cannot create a virtual
-environment, install your distribution's venv support (for example,
-`python3-venv` on Debian or Ubuntu) and retry.
+## Problem and Solution
 
-PDF inspection and PDF source checks use Poppler (`pdftotext`, `pdfimages`).
-Reading-sheet commands that validate a video need `ffprobe`. The video example,
-`page stills`, and `page play` also use `ffmpeg`.
+| Problem | Solution |
+| --- | --- |
+| A reading sheet can omit a clause or change its wording. | Compare it with the original and report discrepancies. |
+| Files can change after someone checks them. | Tie each saved pass to the files that were checked. |
+| It can be hard to match a demonstration to a clause. | Open the reading sheet beside its video and jump to the relevant chapter. |
 
 ## Quick Start
 
@@ -41,7 +43,7 @@ cat > "$work/sheet.html" <<'HTML'
 <div class="columns"><div>Specification</div></div>
 <article><div>1. The kiosk shall print a receipt.</div></article>
 HTML
-SCITEX_SPECSHEET_TITLES= SCITEX_SPECSHEET_DIR="$work/state" scitex-specsheet sheet verify "$work/sheet.html" "$work/spec.md"
+SCITEX_SPECSHEET_TITLES= SCITEX_SPECSHEET_DIR="$work/state" scitex-specsheet sheet validate "$work/sheet.html" "$work/spec.md"
 SCITEX_SPECSHEET_TITLES= SCITEX_SPECSHEET_DIR="$work/state" scitex-specsheet sheet status "$work/sheet.html"
 ```
 
@@ -49,7 +51,7 @@ Both commands print `PASS`. If you used `--quotes-only` or `--from`,
 `sheet status` also reports the scope of the pass. Full HTML (`.html`) verification uses the
 `class="columns"` heading and the first `div` of each `article`, as shown
 above. For an ordinary HTML table with a `Specification` header, use
-`sheet verify --quotes-only` to check individual quotes. For a PDF original,
+`sheet validate --quotes-only` to check individual quotes. For a PDF original,
 install Poppler and pass the PDF in place of the Markdown (`.md`) file.
 
 Run `bash examples/01_verify_sheet.sh` from the checkout to see a single
@@ -79,11 +81,11 @@ The sample script runs `page lint` on the generated reading sheet. Use
 `page build FOLDER`. Proof can show test counts and dates from JUnit XML.
 Use `page play FOLDER` to exercise clip and chapter links offline. See the
 [playback setup](src/scitex_specsheet/_skills/scitex-specsheet/07_video.md#playback-check)
-for the browser dependencies. Use `sheet new FOLDER ORIGINAL.pdf` to create a
+for the browser dependencies. Use `sheet create FOLDER ORIGINAL.pdf` to create a
 verified first draft with unanswered rows from a readable original PDF.
 Use `page read FOLDER` for readability hints, or `--strict` to fail on them. Set `check_items.ending` in the project
 configuration to have `page lint` pair proposal sentences with their check items.
-Use `sheet check-all` for the local sheet inventory and `--last` to read
+Use `sheet validate-all` for the local sheet inventory and `--last` to read
 the recorded result. Use `version keep` to retain local page versions
 and `version restore` to recreate one in a fresh folder. Use `page look`
 to check actual printed letter sizes and the paper and screen layout.
@@ -92,13 +94,73 @@ to check actual printed letter sizes and the paper and screen layout.
 [Project layout](src/scitex_specsheet/_skills/scitex-specsheet/05_project-layout.md) ·
 [Examples](examples/README.md)
 
-## Interfaces
+## Installation
+
+Use Python 3.10 or later. Install directly from GitHub with
+`python -m pip install git+https://github.com/scitex-ai/scitex-specsheet.git`.
+
+To run the bundled examples, clone the GitHub repository. From the checkout
+root in a Bash shell on Linux,
+macOS, or WSL, create and activate a virtual environment before installing:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+scitex-specsheet --version
+```
+
+With an active environment and uv, you can install all runtime features
+directly from GitHub:
+
+```bash
+uv pip install 'scitex-specsheet[all] @ git+https://github.com/scitex-ai/scitex-specsheet.git'
+```
+
+If you already have a Python environment for the project, activate it and run
+the last two commands there. If system Python cannot create a virtual
+environment, install your distribution's venv support (for example,
+`python3-venv` on Debian or Ubuntu) and retry.
+
+PDF inspection and PDF source checks use Poppler (`pdftotext`, `pdfimages`).
+Reading-sheet commands that validate a video need `ffprobe`. The video example,
+`page extract-stills`, and `page play` also use `ffmpeg`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  O[original specification] --> R[source.py: read]
+  S[sheet] --> V[verify.py: compare]
+  R --> V
+  V --> P[pass or findings, bound to the file hash]
+```
+
+<sub><b>Figure 1.</b> How the sheet and its original are compared.</sub>
+
+`source.py` reads the original (text layer, table columns, page numbers,
+pictures). `verify.py` compares it with the sheet and records the result under
+the hash of the checked file, so an edited file has no pass.
+
+A pass compares characters with spaces removed. HTML checks skip markup
+marked `hidden` and preserve numeric superscripts and subscripts. Recheck
+HTML passes saved before the visible-text fix. Full PDF checks compare small
+text too, with page and clause references set aside as labels. PDF checks
+reject text that the PDF reader identifies as unpainted or fully transparent
+in the specification column.
+Recheck PDF passes saved before these changes. CSS-dependent visibility, text
+drawn as outlines, and ink covered by other shapes require visual review.
+
+## Four Interfaces
 
 | Interface | Entry |
 |---|---|
 | Python | `scitex_specsheet.verify_sheet`, `verify_quotes`, `why_not` |
 | Command line | `scitex-specsheet <noun> <verb>` |
+| Skills | [SpecSheet guides](src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md) |
 | Web | `scitex-specsheet gui serve` for reading sheets and checking uploads. The upload check can also be mounted from `scitex_specsheet._django`. |
+
+<sub><b>Table 1.</b> SpecSheet entry points.</sub>
 
 A repository keeps its case, source links, generated page, and notes in
 `.scitex/specsheet/`. Successful builds add a link to the library under
@@ -122,35 +184,24 @@ sheet keeps the language of its `case.json`. On the served screen the name box
 starts with your git `user.name`, or your account name; a reader on another
 machine types their own.
 
-## Architecture
-
-```mermaid
-flowchart LR
-  O[original specification] --> R[source.py: read]
-  S[sheet] --> V[verify.py: compare]
-  R --> V
-  V --> P[pass or findings, bound to the file hash]
-```
-
-`source.py` reads the original (text layer, table columns, page numbers,
-pictures). `verify.py` compares it with the sheet and records the result under
-the hash of the checked file, so an edited file has no pass.
-
-A pass compares characters with spaces removed. HTML checks skip markup
-marked `hidden` and preserve numeric superscripts and subscripts. Recheck
-HTML passes saved before the visible-text fix. Full PDF checks compare small
-text too, with page and clause references set aside as labels. PDF checks
-reject text that the PDF reader identifies as unpainted or fully transparent
-in the specification column.
-Recheck PDF passes saved before these changes. CSS-dependent visibility, text
-drawn as outlines, and ink covered by other shapes require visual review.
-
 ## Environment Variables
 
 | Name | Meaning |
 |---|---|
 | `SCITEX_SPECSHEET_DIR` | SpecSheet home for the library index, verification records and access key (default `~/.scitex/specsheet`) |
 | `SCITEX_SPECSHEET_TITLES` | Regular expression for the title of the quoted column |
+| `SCITEX_SPECSHEET_CHROMIUM_EXECUTABLE` | Optional path to an existing Chromium executable for browser checks |
+
+<sub><b>Table 2.</b> Settings for storage, verification and browser checks.</sub>
+
+## SciTeX Ecosystem
+
+```mermaid
+flowchart LR
+  SDK[SciTeX SDK] -->|App shell and shared controls| SpecSheet[SciTeX SpecSheet]
+```
+
+<sub><b>Figure 2.</b> The SDK provides the web app shell and shared controls.</sub>
 
 ## Part of SciTeX
 
@@ -166,3 +217,5 @@ Licensed under AGPL-3.0-only. Contributions: see [CONTRIBUTING.md](CONTRIBUTING.
 >3. The freedom to **modify** any module and share improvements with the community.
 >
 >AGPL-3.0 — because we believe research infrastructure deserves the same freedoms as the software it runs on.
+
+<p align="center"><a href="https://scitex.ai"><img src="docs/scitex-icon-navy-inverted.png" alt="SciTeX" width="40"></a></p>

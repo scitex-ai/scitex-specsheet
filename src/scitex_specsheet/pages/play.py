@@ -85,7 +85,7 @@ def _play_at(page, action, path, seconds):
 
 
 def _check_browser(browser, folder, case, clips, width):
-    from playwright.sync_api import Error
+    error_type = _playwright_api().Error
 
     context = browser.new_context(
         offline=True, viewport={"width": width, "height": 900}
@@ -193,7 +193,7 @@ def _check_browser(browser, folder, case, clips, width):
             "page is wider than the viewport",
         )
         return checked_chapters
-    except (ValueError, Error) as error:
+    except (ValueError, error_type) as error:
         reason = (
             problems[0]
             if problems
@@ -206,27 +206,31 @@ def _check_browser(browser, folder, case, clips, width):
         context.close()
 
 
-@contextmanager
-def browser_session():
+def _playwright_api():
     try:
-        from playwright.sync_api import Error, sync_playwright
+        from playwright import sync_api
     except ImportError as error:
         raise ValueError(
             "Install scitex-specsheet[play] and run playwright install chromium."
         ) from error
+    return sync_api
 
-    with sync_playwright() as runtime:
-        override = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE")
+
+@contextmanager
+def browser_session():
+    playwright = _playwright_api()
+    with playwright.sync_playwright() as runtime:
+        override = os.environ.get("SCITEX_SPECSHEET_CHROMIUM_EXECUTABLE")
         executable = override or runtime.chromium.executable_path
         if not Path(executable).is_file() and not override:
             executable = shutil.which("chromium") or shutil.which("chromium-browser")
         require(
             executable and Path(executable).is_file(),
-            "Chromium is unavailable. Run playwright install chromium or set PLAYWRIGHT_CHROMIUM_EXECUTABLE.",
+            "Chromium is unavailable. Run playwright install chromium or set SCITEX_SPECSHEET_CHROMIUM_EXECUTABLE.",
         )
         try:
             browser = runtime.chromium.launch(executable_path=executable)
-        except Error as error:
+        except playwright.Error as error:
             raise ValueError(
                 "Chromium could not start. Check your Playwright Chromium installation."
             ) from error

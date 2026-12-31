@@ -20,7 +20,7 @@ def chromium():
     playwright = pytest.importorskip("playwright.sync_api")
     with playwright.sync_playwright() as runtime:
         executable = (
-            os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE")
+            os.environ.get("SCITEX_SPECSHEET_CHROMIUM_EXECUTABLE")
             or shutil.which("chromium")
             or runtime.chromium.executable_path
         )

@@ -6,17 +6,16 @@ import zipfile
 import pytest
 import test_build
 import test_render_agreed
-from playwright.sync_api import expect
 from test_columns import choice, sheet
 
 from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages import build, checkitems
-from scitex_specsheet.pages.quotes import check_verbatim
-from scitex_specsheet.verify import validate
 from scitex_specsheet.pages._excerpt_html import render_excerpts
 from scitex_specsheet.pages._table import row_keys
 from scitex_specsheet.pages.excerpts import prepare_excerpts
+from scitex_specsheet.pages.quotes import check_verbatim
 from scitex_specsheet.pages.render import outputs
+from scitex_specsheet.verify import validate
 
 browser_page = test_render_agreed.browser_page
 job = test_build.job
@@ -46,134 +45,351 @@ def source(tmp_path):
             if words:
                 page.insert_text((40, 60), words)
         pdf.save(src / "manual.pdf")
-    return case, src
+    yield case, src
 
 
-def test_clew_records_each_part_in_order(source):
+@pytest.fixture
+def checked_excerpts(source):
     case, src = source
-    parts, references, _ = prepare_excerpts(case, src)
-    assert [ref["selector"]["page"] for ref in references] == [1, 2]
-    assert all(ref["artifact"]["sha256"] for ref in references)
-    assert parts[row_keys(case["rows"])[0]][0]["parts"][1]["printed_page"] == 8
+    return prepare_excerpts(case, src)
 
 
-def test_pdf_change_refuses_old_reference(source):
+def test_clew_records_each_part_in_order(checked_excerpts):
+    # Arrange
+    _, references, _ = checked_excerpts
+
+    # Act
+    pages = [ref["selector"]["page"] for ref in references]
+
+    # Assert
+    assert pages == [1, 2]
+
+
+def test_clew_records_the_artifact_digest(checked_excerpts):
+    # Arrange
+    _, references, _ = checked_excerpts
+
+    # Act
+    digests = [ref["artifact"]["sha256"] for ref in references]
+
+    # Assert
+    assert all(digests)
+
+
+def test_clew_retains_the_printed_page_number(source, checked_excerpts):
+    # Arrange
+    case, _ = source
+    parts, _, _ = checked_excerpts
+
+    # Act
+    part = parts[row_keys(case["rows"])[0]][0]["parts"][1]
+
+    # Assert
+    assert part["printed_page"] == 8
+
+
+def test_pdf_change_refuses_old_reference(source, checked_excerpts):
+    # Arrange
     case, src = source
-    _, references, _ = prepare_excerpts(case, src)
+    _, references, _ = checked_excerpts
     (src / "excerpts.references.json").write_text(json.dumps(references))
+
+    # Act
     with load_pymupdf().open(src / "manual.pdf") as pdf:
         pdf[0].insert_text((40, 120), "Changed")
         pdf.saveIncr()
+
+    # Assert
     with pytest.raises(ValueError, match=r"Test A.*manual.pdf.*page 1.*changed"):
         prepare_excerpts(case, src)
 
 
-def test_repeated_words_require_a_selector(source):
+@pytest.fixture
+def repeated_words(source):
     case, src = source
     with load_pymupdf().open(src / "manual.pdf") as pdf:
         pdf[0].insert_text((40, 120), "Green light")
         pdf.saveIncr()
+    yield case, src
+
+
+def test_repeated_words_require_a_selector(repeated_words):
+    # Arrange
+    case, src = repeated_words
+
+    # Act
+    # Assert
     with pytest.raises(
         ValueError, match=r"Test A.*manual.pdf.*page 1.*occurrence.*bbox"
     ):
         prepare_excerpts(case, src)
+
+
+def test_occurrence_selects_the_second_match(repeated_words):
+    # Arrange
+    case, src = repeated_words
     case["rows"][0]["excerpts"][0]["parts"][0]["occurrence"] = 2
+
+    # Act
     _, references, _ = prepare_excerpts(case, src)
+
+    # Assert
     assert references[0]["selector"]["bbox"][1] > 100
 
 
 def test_box_on_text_page_must_contain_the_quote(source):
+    # Arrange
     case, src = source
     case["rows"][0]["excerpts"][0]["parts"][0]["bbox"] = [0, 0, 30, 30]
+
+    # Act
+    # Assert
     with pytest.raises(ValueError, match="does not equal the quote"):
         prepare_excerpts(case, src)
 
 
 def test_scan_with_manual_box_is_marked_unchecked(source):
+    # Arrange
     case, src = source
     case["rows"][0]["excerpts"][0]["parts"] = [
         {"page": 3, "bbox": [30, 40, 140, 80], "quote": "Hand read"},
     ]
+
+    # Act
     parts, _, _ = prepare_excerpts(case, src)
-    assert b"not checked by program" in outputs(case, {}, excerpts=parts)["index.html"]
+    html = outputs(case, {}, excerpts=parts)["index.html"]
+
+    # Assert
+    assert b"not checked by program" in html
 
 
-def test_unmarked_document_has_no_picture_in_either_page(source):
-    case, src = source
-    parts, _, documents = prepare_excerpts(case, src)
-    assert documents == set()
-    for client in (False, True):
-        files = outputs(case, {}, client=client, excerpts=parts)
-        assert b"data:image" not in files["index.html"]
-        assert not any(name.endswith(".png") for name in files)
-        assert b"Turn the dial" in files["index.html"]
+def test_unmarked_document_is_absent_from_cutout_sources(checked_excerpts):
+    # Arrange
+    _, _, sources = checked_excerpts
+
+    # Act
+    names = list(sources)
+
+    # Assert
+    assert names == []
 
 
-def test_cutout_supports_pointer_keyboard_and_tap_and_prints_words(
-    source, browser_page
-):
+@pytest.fixture(params=[False, True], ids=["finished", "client"])
+def unmarked_output(request, source, checked_excerpts):
+    case, _ = source
+    parts, _, _ = checked_excerpts
+    return outputs(case, {}, client=request.param, excerpts=parts)
+
+
+def test_unmarked_excerpt_has_no_embedded_picture(unmarked_output):
+    # Arrange
+    expected_absent = b"data:image"
+
+    # Act
+    html = unmarked_output["index.html"]
+
+    # Assert
+    assert expected_absent not in html
+
+
+def test_unmarked_excerpt_has_no_picture_asset(unmarked_output):
+    # Arrange
+    suffix = ".png"
+
+    # Act
+    images = [name for name in unmarked_output if name.endswith(suffix)]
+
+    # Assert
+    assert images == []
+
+
+def test_unmarked_excerpt_retains_its_quoted_words(unmarked_output):
+    # Arrange
+    expected = b"Turn the dial"
+
+    # Act
+    html = unmarked_output["index.html"]
+
+    # Assert
+    assert expected in html
+
+
+@pytest.fixture
+def marked_excerpts(source):
     case, src = source
     case["documents"] = {"manual.pdf": {"cutout": True}}
     parts, _, documents = prepare_excerpts(case, src)
-    assert documents == {"manual.pdf"}
     for name, data in outputs(case, {}, excerpts=parts).items():
         (src.parent / name).write_bytes(data)
-    browser_page.goto((src.parent / "index.html").as_uri())
-    control = browser_page.get_by_role("button", name="Show PDF cut-out").first
-    picture = browser_page.locator(".excerptCutout").first
-    control.hover()
-    expect(picture).to_be_visible()
-    control.press("Escape")
-    expect(picture).to_be_hidden()
-    browser_page.locator(".rowExcerpts").hover(position={"x": 1, "y": 1})
-    browser_page.locator("body").click(position={"x": 1, "y": 1})
-    control.focus()
-    expect(picture).to_be_visible()
-    control.press("Escape")
-    touch = browser_page.context.browser.new_context(has_touch=True)
-    tap = touch.new_page()
-    tap.goto((src.parent / "index.html").as_uri())
-    tap.get_by_role("button", name="Show PDF cut-out").first.tap()
-    expect(tap.locator(".excerptCutout").first).to_be_visible()
-    touch.close()
-    browser_page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
-    printed = browser_page.locator(".columnPrint")
-    assert "Turn the dial" in printed.text_content()
-    assert printed.locator(".excerptCutout").count() == 0
+    return src.parent / "index.html", documents
 
 
-def test_export_excludes_an_unmarked_pdf_and_its_images(job):
+def test_marked_pdf_is_listed_as_a_cutout_source(marked_excerpts):
     # Arrange
+    expected = {"manual.pdf"}
+
+    # Act
+    _, documents = marked_excerpts
+
+    # Assert
+    assert documents == expected
+
+
+@pytest.fixture
+def cutout_page(marked_excerpts, browser_page):
+    path, _ = marked_excerpts
+    browser_page.goto(path.as_uri())
+    return browser_page
+
+
+@pytest.mark.parametrize("gesture", ["hover", "focus"])
+def test_cutout_opens_by_pointer_and_keyboard(cutout_page, gesture):
+    # Arrange
+    control = cutout_page.get_by_role("button", name="Show PDF cut-out").first
+
+    # Act
+    getattr(control, gesture)()
+
+    # Assert
+    assert cutout_page.locator(".excerptCutout").first.is_visible()
+
+
+def test_escape_closes_the_open_cutout(cutout_page):
+    # Arrange
+    control = cutout_page.get_by_role("button", name="Show PDF cut-out").first
+    control.hover()
+
+    # Act
+    control.press("Escape")
+
+    # Assert
+    assert cutout_page.locator(".excerptCutout").first.is_hidden()
+
+
+@pytest.fixture
+def touch_page(marked_excerpts, browser_page):
+    path, _ = marked_excerpts
+    touch = browser_page.context.browser.new_context(has_touch=True)
+    try:
+        page = touch.new_page()
+        page.goto(path.as_uri())
+        yield page
+    finally:
+        touch.close()
+
+
+def test_cutout_opens_on_touch(touch_page):
+    # Arrange
+    control = touch_page.get_by_role("button", name="Show PDF cut-out").first
+
+    # Act
+    control.tap()
+
+    # Assert
+    assert touch_page.locator(".excerptCutout").first.is_visible()
+
+
+@pytest.fixture
+def printed_excerpt(cutout_page):
+    cutout_page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+    return cutout_page.locator(".columnPrint")
+
+
+def test_printed_excerpt_retains_the_words(printed_excerpt):
+    # Arrange
+    quote = "Turn the dial"
+
+    # Act
+    text = printed_excerpt.text_content()
+
+    # Assert
+    assert quote in text
+
+
+def test_printed_excerpt_contains_no_cutout_element(printed_excerpt):
+    # Arrange
+    picture = printed_excerpt.locator(".excerptCutout")
+
+    # Act
+    count = picture.count()
+
+    # Assert
+    assert count == 0
+
+
+@pytest.fixture
+def excerpt_export(job):
     src = job / "src"
     with load_pymupdf().open() as pdf:
         pdf.new_page().insert_text((40, 60), "Green light")
         pdf.save(src / "manual.pdf")
     path = src / "case.json"
     case = json.loads(path.read_text())
+    case["columns"] = [
+        choice(),
+        choice("implementation", "Work"),
+        choice("video", "Video"),
+    ]
     case["rows"][0]["excerpts"] = [
         {
             "column": "spec",
             "document": "manual.pdf",
             "parts": [{"page": 1, "quote": "Green light"}],
-        }
+        },
     ]
     path.write_text(json.dumps(case))
     archive = job / "sheet.zip"
-
-    # Act
     build.run(job, build=True)
     build.export(job, archive)
+    with zipfile.ZipFile(archive) as exported:
+        yield src, exported
+
+
+def test_export_keeps_references_with_the_source(excerpt_export):
+    # Arrange
+    src, _ = excerpt_export
+
+    # Act
+    path = src / "excerpts.references.json"
 
     # Assert
-    assert (src / "excerpts.references.json").is_file()
-    with zipfile.ZipFile(archive) as exported:
-        html = exported.read("index.html")
-        assert b"Green light" in html
-        assert b"PDF page 1" in html
-        assert b"data:image/png" not in html
-        assert not any(
-            name.endswith((".png", ".pdf", ".json")) for name in exported.namelist()
-        )
+    assert path.is_file()
+
+
+@pytest.mark.parametrize("words", [b"Green light", b"PDF page 1"])
+def test_export_retains_the_excerpt_words_and_page(excerpt_export, words):
+    # Arrange
+    _, exported = excerpt_export
+
+    # Act
+    html = exported.read("index.html")
+
+    # Assert
+    assert words in html
+
+
+def test_export_html_excludes_unmarked_cutout_data(excerpt_export):
+    # Arrange
+    _, exported = excerpt_export
+
+    # Act
+    html = exported.read("index.html")
+
+    # Assert
+    assert b"data:image/png" not in html
+
+
+def test_export_excludes_unmarked_pdf_and_image_files(excerpt_export):
+    # Arrange
+    _, exported = excerpt_export
+
+    # Act
+    private_files = [
+        name for name in exported.namelist() if name.endswith((".png", ".pdf", ".json"))
+    ]
+
+    # Assert
+    assert private_files == []
 
 
 def test_long_excerpt_stays_inside_its_cell_when_another_column_folds(
@@ -191,7 +407,9 @@ def test_long_excerpt_stays_inside_its_cell_when_another_column_folds(
         (src.parent / name).write_bytes(data)
     browser_page.set_viewport_size({"width": 900, "height": 750})
     browser_page.goto((src.parent / "index.html").as_uri())
-    browser_page.locator('.columns > [data-column="proposal"] [data-fold]').first.click()
+    browser_page.locator(
+        '.columns > [data-column="proposal"] [data-fold]'
+    ).first.click()
 
     # Act
     fits = browser_page.locator(".rowExcerpts q").evaluate("""quote => {
@@ -215,7 +433,11 @@ def test_long_excerpt_stays_inside_its_cell_when_another_column_folds(
 @pytest.fixture
 def verification_sheet(source):
     case, src = source
-    case.update(spec_text="spec.md", proposal_text="proposal.md", version="Version v1.0 2030-01-01 09:00")
+    case.update(
+        spec_text="spec.md",
+        proposal_text="proposal.md",
+        version="Version v1.0 2030-01-01 09:00",
+    )
     case["columns"].append(choice("checks", "Checks"))
     row = case["rows"][0]
     row.update(ref="1", spec="1 The lamp is green.", capability="")
@@ -264,13 +486,27 @@ def test_proposal_check_items_ignore_excerpts(verification_sheet):
 
 @pytest.mark.parametrize(
     "lang, printed, expected",
-    [("en", 7, "page 7"), ("ja", 7, "7 ページ"), ("en", "A-3", "page A-3"), ("ja", "A-3", "A-3 ページ")],
+    [
+        ("en", 7, "page 7"),
+        ("ja", 7, "7 ページ"),
+        ("en", "A-3", "page A-3"),
+        ("ja", "A-3", "A-3 ページ"),
+    ],
 )
 def test_printed_page_labels_include_the_page_word(lang, printed, expected):
     # Arrange
-    excerpt = {"column": "spec", "document": "manual.pdf", "parts": [
-        {"page": 2, "printed_page": printed, "quote": "Green light", "checked": True},
-    ]}
+    excerpt = {
+        "column": "spec",
+        "document": "manual.pdf",
+        "parts": [
+            {
+                "page": 2,
+                "printed_page": printed,
+                "quote": "Green light",
+                "checked": True,
+            },
+        ],
+    }
 
     # Act
     html = render_excerpts([excerpt], lang, column="spec")

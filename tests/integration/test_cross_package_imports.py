@@ -42,6 +42,7 @@ import pytest
 
 # ===== AUTO-GENERATED: cross-package imports =====
 CROSS_PACKAGE_IMPORTS = [
+    'scitex_clew',
     'scitex_sdk.app',
     'scitex_sdk.app.embed',
     'scitex_sdk.app.i18n',

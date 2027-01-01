@@ -21,6 +21,7 @@ from ._case import (
     require,
 )
 from ._case_fields import unknown_fields
+from ._credit import check_credit_icon
 from ._matching_lists import prepare_lists, report_statements
 from ._media import STILL_OFFSET, check_picture, grab_still, is_jpeg_uri, media_info
 from ._records import saved_records
@@ -89,6 +90,7 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
     if video:
         fields(case, "video", "case")
     column_labels(case)
+    check_credit_icon(case, src)
     columns = configured_columns(case, src)
     capability = any(column["key"] == "capability" for column in columns or ())
     picture_entries(case)
@@ -481,6 +483,8 @@ def export(folder, archive, attachments=()):
             if "capability_link" in row
         )
     proof_shown, proof_private = export_names(case)
+    if "credit_icon" in case:
+        shown.append(case["credit_icon"])
     names = [
         *(name.removeprefix("src/") for name in built if name.startswith("src/")),
         *media,

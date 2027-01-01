@@ -8,6 +8,7 @@ from pathlib import Path
 from string import Template
 
 from ._case import column_labels, japanese, read_object, require, say
+from ._credit import credit_image
 from ._excerpt_html import render_excerpts
 from ._filmless import layout as filmless_layout
 from ._matching_lists import prepare_lists
@@ -351,6 +352,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         notes="".join(f"<p>{escape(n)}</p>" for n in case.get("notes", [])),
         notes_mail=escape(case.get("notes_mail", "")),
         notes_subject=escape(case.get("notes_subject", "")),
+        credit_icon=credit_image(case),
         version=escape(case.get("version", "")),
         # Inside a script element only "</" could end it early.
         saved=json.dumps(saved, ensure_ascii=False).replace("</", "<\\/"),

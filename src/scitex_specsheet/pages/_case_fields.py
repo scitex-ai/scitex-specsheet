@@ -5,7 +5,7 @@ from difflib import get_close_matches
 CASE = frozenset(
     """
     agreed capability_label capability_open capability_text chapters client column_labels
-    columns date default_rate documents draft every_row film_parts implementation_form
+    columns credit_icon date default_rate documents draft every_row film_parts implementation_form
     lang note_tools notes notes_mail notes_scope notes_subject order project proof_check
     proposal_text results rows show_status spec_pictures spec_text tab title vendor version video
     """.split()

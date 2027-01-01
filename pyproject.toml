@@ -45,6 +45,9 @@ scitex-specsheet = "scitex_specsheet._cli:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/scitex_specsheet"]
 
+[tool.hatch.build.targets.sdist]
+exclude = ["/docs/scitex-icon-navy-inverted.png"]
+
 [tool.pytest.ini_options]
 addopts = "-rs"
 pythonpath = ["src"]

@@ -107,6 +107,9 @@ In `implementation`, use `## ` for headings, `- ` for bullets, `**…**` for bol
 and `![caption](src/name.png)` alone on a line for pictures. Indent bullets or
 tasks under a point. Write `- [x] Finished` (or `- [X]`) and `- [ ] Open` for
 fixed task signs. `page read` flags open tasks. Readers can tick row `checks`.
+To add a small image beside the credit, put a PNG or SVG in `src/` and
+set `"credit_icon": "name.png"` in the case file. The export includes the image.
+
 See [Columns, print and PDF excerpts](08_columns-and-excerpts.md).
 
 ## Agreement entries

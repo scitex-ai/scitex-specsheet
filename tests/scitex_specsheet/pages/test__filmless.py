@@ -7,6 +7,7 @@ import socket
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 
 import pytest
 from test_render_agreed import browser_page, print_text
@@ -615,10 +616,24 @@ def is_note_delivery(request):
     return request.method == "POST" and request.url.endswith("/api/notes")
 
 
-def test_tabs_take_turns_delivering_memos(paper, served_paper, browser_page):
+@contextmanager
+def wait_for_memo_lock(page):
+    yield
+    page.wait_for_function("""async () => (await navigator.locks.query()).pending.some(
+        lock => lock.name.startsWith('specsheet-note-outbox/'))""")
+
+
+@pytest.mark.parametrize("has_locks", [True, False], ids=["web-locks", "without-locks"])
+def test_tabs_take_turns_delivering_memos(paper, served_paper, browser_page, has_locks):
     # Arrange
     folder, _ = paper
     first = browser_page
+    # Loopback HTTP exposes Web Locks, unlike an ordinary HTTP host.
+    first.context.add_init_script(
+        "Object.defineProperty(navigator, 'locks', {value: "
+        + {True: "navigator.locks", False: "undefined"}[has_locks]
+        + "})"
+    )
     second = first.context.new_page()
     for page in (first, second):
         with page.expect_response(lambda response: is_memo_poll(response.request)):
@@ -628,25 +643,33 @@ def test_tabs_take_turns_delivering_memos(paper, served_paper, browser_page):
     first_text = "Look at the power light again."
     requests = []
     first.context.on("request", requests.append)
+    second_started = {
+        True: wait_for_memo_lock,
+        False: lambda page: page.expect_request(is_note_delivery),
+    }[has_locks]
 
     # Act
     with notes.open("a", encoding="utf-8") as log:
         fcntl.flock(log, fcntl.LOCK_EX)
         with first.expect_request(is_note_delivery):
             save(first, first_text)
-        save(second, MEMO)
-        second.wait_for_function("""async () => (await navigator.locks.query()).pending.some(
-            lock => lock.name.startsWith('specsheet-note-outbox/'))""")
+        second.wait_for_function("""() => Object.keys(localStorage).some(
+            key => key.startsWith('specsheet-note-outbox/'))""")
+        with second_started(second):
+            save(second, MEMO)
     second.wait_for_function("""() => !Object.keys(localStorage).some(
         key => key.startsWith('specsheet-note-outbox/'))""")
-    attempts = [
-        request.post_data_json["item"]["text"]
-        for request in requests
-        if is_note_delivery(request)
+    delivered = [
+        request.post_data_json for request in requests if is_note_delivery(request)
     ]
-    stored = [
-        json.loads(line)["item"]["text"] for line in notes.read_text().splitlines()
-    ]
+    stored = [json.loads(line) for line in notes.read_text().splitlines()]
+    attempts = [(record["item"]["text"], record["delivery"]) for record in delivered]
+    persisted = [(record["item"]["text"], record["delivery"]) for record in stored]
 
     # Assert
-    assert (attempts, stored) == ([first_text, MEMO], [first_text, MEMO])
+    assert (
+        [words for words, _ in persisted],
+        len({delivery for _, delivery in persisted if delivery}),
+        set(attempts),
+        has_locks or sum(words == first_text for words, _ in attempts) >= 2,
+    ) == ([first_text, MEMO], 2, set(persisted), True)

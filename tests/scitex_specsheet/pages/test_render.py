@@ -5,7 +5,18 @@ import json
 import pytest
 
 from scitex_specsheet.pages._table import row_keys
-from scitex_specsheet.pages.render import row_was
+from scitex_specsheet.pages.render import page_file, row_was
+
+
+def test_english_memo_reports_failed_shared_delivery():
+    # Arrange
+    warning = 'const sendFailed = "Could not save to the shared place.";'
+
+    # Act
+    script = page_file("memo.js", "en")
+
+    # Assert
+    assert warning in script
 
 
 def test_row_was_rejects_redirecting_a_current_row(tmp_path):

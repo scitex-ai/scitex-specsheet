@@ -227,14 +227,6 @@ MEMO_JS = [
         '"Choose \\"You are\\" at the top to use this"',
     ),
     (
-        '"共有先に保存しました。" : "共有先に保存できませんでした。"',
-        '"Saved to the shared place." : "Could not save to the shared place."',
-    ),
-    (
-        'shared = "共有先に保存できませんでした。"',
-        'shared = "Could not save to the shared place."',
-    ),
-    (
         '"共有先に接続できません。このブラウザだけに記録しています。"',
         '"Cannot reach the shared place. Keeping records in this browser only."',
     ),
@@ -455,7 +447,10 @@ FILES = {
     "excerpts.css": (),
     "paper.css": (),
     "paper.js": (
-        ("`元の PDF（${p.name}）の ${p.page} ページ`", "`${p.name}, PDF page ${p.page}`"),
+        (
+            "`元の PDF（${p.name}）の ${p.page} ページ`",
+            "`${p.name}, PDF page ${p.page}`",
+        ),
         ('"（押すとページを開く）"', '" (press to open the page)"'),
         ('"閉じる"', '"Close"'),
         ("`（全 ${p.pages} ページ）`", "` (${p.pages} pages)`"),

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "scitex-specsheet"
-version = "0.5.0"
+version = "0.6.0"
 description = "Verify that a sheet quotes a specification completely and word for word."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -46,7 +46,7 @@ scitex-specsheet = "scitex_specsheet._cli:main"
 packages = ["src/scitex_specsheet"]
 
 [tool.hatch.build.targets.sdist]
-exclude = ["/docs/scitex-icon-navy-inverted.png"]
+exclude = ["/docs/scitex-icon-navy-inverted.png", "/docs/*.mp4", "/scripts/howto_film"]
 
 [tool.pytest.ini_options]
 addopts = "-rs"

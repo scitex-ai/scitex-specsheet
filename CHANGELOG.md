@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0]
+
+- Open the original PDF from a page mark and highlight the quoted lines.
+  Unshared PDFs show only the cut-out. Find missing quotes with `page find-quotes`.
+- Build and share sheets without a video. Write memos in the row, or below the
+  video when the sheet has one. Save several memos in one fullscreen visit.
+- Follow the current video scene in the table. Link to supporting results from
+  work and proof, and require explicit sharing for each file in the export.
+- Show clearer column headings and fold controls. Report unknown case fields,
+  combined ticks and ticks that state an intention.
+
 ## [0.5.0]
 
 - Check proof with `proof_check`: each promise needs its tick, its proof and its

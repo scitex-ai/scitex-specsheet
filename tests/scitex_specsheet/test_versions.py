@@ -8,7 +8,7 @@ import pytest
 from click.testing import CliRunner
 
 from scitex_specsheet._cli import _local_time, main
-from scitex_specsheet.versions import Store
+from scitex_specsheet.versions import Store, _changes, _sentences
 
 
 def invoke(store, *args):
@@ -22,6 +22,35 @@ def write_page(page, text):
         f'<div class="cellBody"><p>{text}</p></div></article>',
         encoding="utf-8",
     )
+
+
+def test_version_comparison_ignores_excerpt_text():
+    # Arrange
+    row = (
+        '<article><div class="cellHead"><strong>1</strong></div>'
+        '<div class="cellBody">{}</div></article>'
+    )
+    before = row.format("<p>The queue number is two.</p>")
+    after = row.format(
+        '<p>The queue number is three.</p><section class="rowExcerpts"><div>'
+        "<strong>Kiosk manual</strong><ol><li>"
+        '<span class="excerptPage">PDF page 1</span><q>The queue number is three.</q>'
+        '<button class="excerptToggle">Show PDF cut-out</button>'
+        "</li></ol></div></section><p>Use the kiosk screen.</p>"
+    )
+    # Act
+    changes = list(_changes(_sentences(before), _sentences(after)))
+    # Assert
+    assert changes == [
+        (
+            ("1", 1),
+            [
+                ("-", "The queue number is two."),
+                ("+", "The queue number is three."),
+                ("+", "Use the kiosk screen."),
+            ],
+        )
+    ]
 
 
 def test_local_time_accepts_git_utc_suffix():

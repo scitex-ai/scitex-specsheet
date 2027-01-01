@@ -4,7 +4,6 @@ import json
 import subprocess
 from pathlib import Path
 
-from scitex_session import session
 from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages.columns import form_columns
 
@@ -153,15 +152,16 @@ def write_example(folder):
     build.export(folder, folder / "proposal.zip", form="technical-proposal")
 
 
-@session
-def main(folder: str):
-    """Create the invented reading sheet and proposal in a new folder."""
-    folder = Path(folder).resolve()
-    write_example(folder)
-    print(folder / "index.html")
-    print(folder / "proposal.zip")
-    return 0
-
-
 if __name__ == "__main__":
+    import scitex as stx
+
+    @stx.session
+    def main(folder: str):
+        """Create the invented reading sheet and proposal in a new folder."""
+        output = Path(folder).resolve()
+        write_example(output)
+        print(output / "index.html")
+        print(output / "proposal.zip")
+        return 0
+
     main()

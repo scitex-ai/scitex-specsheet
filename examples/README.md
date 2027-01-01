@@ -20,7 +20,7 @@ response PDF, diagrams, checks and a chapter for each row. Run from the
 checkout with FFmpeg and Poppler installed.
 
 ```bash
-python -m pip install -e '.[excerpts]' scitex-session
+python -m pip install -e '.[excerpts]' scitex scitex-session
 python examples/04_tender_reading_sheet.py --folder /tmp/queue-reading-example
 ```
 

@@ -38,7 +38,7 @@ def render_excerpts(excerpts, lang, labels=None, *, column=None):
     for excerpt in excerpts:
         if column is not None and excerpt["column"] != column:
             continue
-        name = escape(excerpt["document"])
+        name = escape(excerpt.get("label", excerpt["document"]))
         if column is None:
             name = f"{escape(labels[excerpt['column']])} · {name}"
         parts = "".join(

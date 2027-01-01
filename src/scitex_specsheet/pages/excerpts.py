@@ -194,11 +194,14 @@ def prepare_excerpts(case, src):
             isinstance(settings, dict) and type(settings.get("cutout", False)) is bool,
             f"{where}: cutout must be true or false",
         )
+        label = settings.get("label", name)
+        require(isinstance(label, str) and label.strip(), f"{where}: label must be text")
     previous = verify_previous(src, contexts, verify)
     rendered, references, images = {}, [], set()
     for key, ref, excerpt in entries:
         name = excerpt["document"]
-        cutout = documents.get(name, {}).get("cutout", False)
+        settings = documents.get(name, {})
+        cutout = settings.get("cutout", False)
         if cutout:
             images.add(name)
         artifact = {"path": name}
@@ -217,7 +220,9 @@ def prepare_excerpts(case, src):
                 )
                 parts.append(display)
                 references.append({"artifact": artifact, "selector": selector})
-        rendered.setdefault(key, []).append({**excerpt, "parts": parts})
+        rendered.setdefault(key, []).append(
+            {**excerpt, "label": settings.get("label", name), "parts": parts}
+        )
     try:
         captured = capture(references, root=src)
     except (OSError, ValueError) as error:

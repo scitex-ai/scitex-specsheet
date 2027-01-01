@@ -641,3 +641,36 @@ def test_wide_cutout_overlays_folded_strip_within_screen(wide_cutout, browser_pa
 
     # Assert
     assert fits
+
+
+@pytest.mark.parametrize("printing", [False, True], ids=["screen", "print"])
+def test_document_label_replaces_the_filename(source, browser_page, printing):
+    # Arrange
+    case, src = source
+    label = "Guide <A>"
+    case["documents"] = {"manual.pdf": {"label": label}}
+    parts, _, _ = prepare_excerpts(case, src)
+    for name, data in outputs(case, {}, excerpts=parts).items():
+        (src.parent / name).write_bytes(data)
+    browser_page.goto((src.parent / "index.html").as_uri())
+
+    # Act
+    scope = "article"
+    if printing:
+        browser_page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+        scope = ".columnPrint"
+    name = browser_page.locator(f"{scope} .rowExcerpts > div > strong").text_content()
+
+    # Assert
+    assert name == label
+
+
+def test_invalid_document_label_reports_the_filename(source):
+    # Arrange
+    case, src = source
+    case["documents"] = {"manual.pdf": {"label": 15}}
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=r"Test A.*manual\.pdf.*label must be text"):
+        prepare_excerpts(case, src)

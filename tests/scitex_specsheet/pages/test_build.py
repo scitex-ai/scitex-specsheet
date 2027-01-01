@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 import shutil
@@ -8,6 +9,7 @@ import pytest
 from click.testing import CliRunner
 
 from scitex_specsheet._cli import main
+from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages import build
 from scitex_specsheet.pages.bare import bare
 from scitex_specsheet.pages.columns import form_columns
@@ -292,6 +294,48 @@ def test_technical_proposal_rejects_a_link_to_reading_material(job, name):
         f"{name}: remove the link to export a technical proposal" in result.output,
         archive.exists(),
     ) == (1, True, False), result.output
+
+
+
+@pytest.mark.parametrize("destination", ["link", "renamed", "proof"])
+def test_technical_proposal_omits_a_shared_source_pdf(job, destination):
+    # Arrange
+    src = job / "src"
+    source = "requirements.pdf"
+    pdf = load_pymupdf()
+    with pdf.open() as document:
+        page = document.new_page()
+        page.insert_text((52, 52), "\n".join(SPEC.splitlines()[2:]))
+        document.save(src / source)
+    path = src / "case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["spec_text"] = source
+    alias = "display.pdf"
+    shutil.copyfile(src / source, src / alias)
+    digest = hashlib.sha256((src / source).read_bytes()).hexdigest()
+    case["documents"] = {name: {"share": True, "sha256": digest} for name in (source, alias)}
+    case["rows"][0].update({
+        "link": {"implementation": f"Shown in the [source](src/{source})."},
+        "renamed": {"implementation": f"Shown in the [source](src/{alias})."},
+        "proof": {"proof": {"text": "Display tested.", "files": [{"file": source, "page": 1}]}},
+    }[destination])
+    path.write_text(json.dumps(case), encoding="utf-8")
+    build.run(job, True)
+    archive = job / "proposal.zip"
+    omitted = alias if destination == "renamed" else source
+
+    # Act
+    result = CliRunner().invoke(
+        main, ["page", "export", str(job), "--zip", str(archive), "--form", "technical-proposal"]
+    )
+    with zipfile.ZipFile(archive) as package:
+        included = {source, alias} & {name.removeprefix("src/") for name in package.namelist()}
+        dangling = f"href={chr(34)}src/{omitted}".encode() in package.read("index.html")
+
+    # Assert
+    assert (
+        result.exit_code, f"left out source document {omitted}" in result.output, included, dangling,
+    ) == (0, True, set(), False), result.output
 
 
 def built(folder, **extra):

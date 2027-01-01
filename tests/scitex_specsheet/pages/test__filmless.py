@@ -134,6 +134,29 @@ def test_reopening_restores_a_row_draft_only_in_its_box(paper, browser_page):
     assert state == ("Still checking the lamp", 0)
 
 
+def test_saving_in_one_tab_keeps_the_other_tabs_draft(paper, browser_page):
+    # Arrange
+    folder, _ = paper
+    first = browser_page
+    second = first.context.new_page()
+    address = (folder / "index.html").as_uri()
+    for page in (first, second):
+        page.goto(address)
+        page.locator('.party label:has(input[value="client"])').click()
+    open_memo(first).fill("Check the display")
+    open_memo(second).fill("Compare the print")
+
+    # Act
+    first.locator(".rowMemo textarea:visible").press("Control+Enter")
+    second.close()
+    reopened = first.context.new_page()
+    reopened.goto(address)
+    draft = reopened.locator(".rowMemo textarea:visible").input_value()
+
+    # Assert
+    assert draft == "Compare the print"
+
+
 def test_row_memo_prints_with_its_row(paper, browser_page):
     # Arrange
     folder, lang = paper

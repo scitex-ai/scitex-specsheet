@@ -20,18 +20,6 @@
   const memoScope = film => JSON.stringify(extra ? [parties,project,film,extra] : [parties,project,film]);
   const scope = memoScope(mainSource), rowScope = memoScope("");
   const prefix = "specsheet-notes/v3/" + scope + "/";
-  const draftKey = (draftScope, field) => "specsheet-note-draft/" + JSON.stringify([draftScope, field]);
-  const filmDraft = draftKey(scope, "film");
-  function readDraft(key) {
-    try { return JSON.parse(localStorage.getItem(key)); }
-    catch { return null; }
-  }
-  function writeDraft(key, draft) {
-    try {
-      if (draft) localStorage.setItem(key, JSON.stringify(draft));
-      else localStorage.removeItem(key);
-    } catch { temporary = true; }
-  }
   const rowPrefix = "specsheet-notes/v3/" + rowScope + "/";
   byId("notebook").dataset.prefix = prefix;
   const legacy = key => key.startsWith("specsheet-notes/v2/") && key.includes(scope.slice(1)+"/");
@@ -305,7 +293,11 @@
   const editor = setupMemoEditor({
     refresh() {
       read();
-      if (!entry.value) start(here());
+      if (!entry.value) {
+        const draft = readDraft(filmDraft);
+        if (draft?.text) entry.value = draft.text;
+        start(draft?.point || here());
+      }
       render();
     },
     clear() {

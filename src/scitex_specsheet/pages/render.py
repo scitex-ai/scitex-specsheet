@@ -68,11 +68,6 @@ def row_was(src, rows, version=""):
                 f"{path}: use a row name or a version map for {old}",
             )
         if new and (isinstance(new, dict) or new in known):
-            current_target = new.get(version, old) if isinstance(new, dict) else new
-            require(
-                old not in known or current_target == old,
-                f"{path}: {old} still belongs to a current row and cannot point to another",
-            )
             found[old] = new
     return found
 
@@ -195,6 +190,8 @@ def page_file(name, lang):
     text = (TEMPLATE / name).read_text(encoding="utf-8")
     if name == "memo.js":
         # These fragments share one closure and one translation pass.
+        draft = (TEMPLATE / "memo-drafts.js").read_text(encoding="utf-8")
+        text = replace_anchor(text, "  const rowPrefix", draft + "  const rowPrefix")
         for part in ("memo-delivery.js", "memo-exchange.js", "memo-checks.js"):
             text += (TEMPLATE / part).read_text(encoding="utf-8")
         for old, new in MEMO_FILENAMES:

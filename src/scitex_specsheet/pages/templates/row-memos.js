@@ -31,7 +31,15 @@
     add.className = "addMemo";
     add.type = "button";
     add.textContent = japanese ? "＋ メモ" : "+ Memo";
-    add.onclick = () => { add.hidden = true; form.hidden = false; box.focus(); };
+    const show = () => {
+      add.hidden = true;
+      form.hidden = false;
+    };
+    add.onclick = () => {
+      box.value = readDraft(rowDraft)?.text ?? "";
+      show();
+      box.focus();
+    };
     box.rows = 2;
     box.placeholder = rowMemoLabel;
     box.setAttribute("aria-label", rowMemoLabel);
@@ -39,8 +47,7 @@
     const draft = readDraft(rowDraft);
     if (draft?.text) {
       box.value = draft.text;
-      add.hidden = true;
-      form.hidden = false;
+      show();
     }
     box.oninput = () => writeDraft(rowDraft, box.value ? {text:box.value} : null);
     const close = () => {
@@ -62,8 +69,8 @@
       read();
       const id = Math.max(0, ...timeline().map(n => n.id)) + 1;
       const chapter = row.querySelector(".cellHead strong")?.textContent.trim() || row.dataset.group;
-      close();
       store({time:0, file:"", row:key, version:pageVersion, chapter, id, rev:1, text, date:new Date().toISOString(), party:party()});
+      close();
       render();
     };
     form.onsubmit = event => { event.preventDefault(); keep(true); };

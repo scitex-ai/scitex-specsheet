@@ -55,7 +55,7 @@ def configured_columns(case, src=None):
     return columns
 
 
-def capability_file(row, src):
+def capability_file(row, src, documents):
     link = row.get("capability_link")
     where = f"{row['ref']}: capability_link"
     require(isinstance(link, dict), f"{where}: use an object with file and page")
@@ -68,6 +68,12 @@ def capability_file(row, src):
     require(
         path.is_file() and not path.is_symlink(),
         f"{where}: file is missing or linked: {name}",
+    )
+    settings = documents.get(name) if isinstance(documents, dict) else None
+    require(
+        isinstance(settings, dict) and settings.get("share") is True,
+        f"{where}: the ZIP would contain all of {name}; "
+        "allow it with share: true under documents",
     )
     return name
 

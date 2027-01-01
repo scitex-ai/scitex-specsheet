@@ -57,24 +57,34 @@ def excerpt_parts(case):
             yield key, ref, excerpt
 
 
+def digit_gaps(text):
+    """Places, counted without whitespace, where whitespace separates two digits."""
+    return {
+        len(SPACE.sub("", text[: m.end()])) for m in re.finditer(r"\d(?=\s+\d)", text)
+    }
+
+
 def page_characters(page, pdf):
-    """Return non-whitespace text and the rectangle for each character."""
+    """Return non-whitespace text, a rectangle for each character, and digit gaps."""
     flags = pdf.TEXTFLAGS_RAWDICT & ~pdf.TEXT_PRESERVE_IMAGES
     stream = page.get_text("rawdict", flags=flags, sort=True)
-    characters, boxes = [], []
+    characters, boxes, raw = [], [], []
     for block in stream["blocks"]:
         for line in block.get("lines", ()):
             for span in line["spans"]:
                 for char in span["chars"]:
+                    raw.append(char["c"])
                     letters = SPACE.sub("", char["c"])
                     characters.append(letters)
                     boxes.extend([char["bbox"]] * len(letters))
-    return "".join(characters), boxes
+            raw.append("\n")
+    return "".join(characters), boxes, digit_gaps("".join(raw))
 
 
 def locate_box(page, pdf, part, where):
     quote = part.get("quote")
     require(isinstance(quote, str) and quote.strip(), f"{where}: quote must be text")
+    gaps = digit_gaps(quote)
     quote = SPACE.sub("", quote)
     printed = part.get("printed_page")
     require(
@@ -87,7 +97,7 @@ def locate_box(page, pdf, part, where):
         not ("bbox" in part and "occurrence" in part),
         f"{where}: choose either occurrence or bbox",
     )
-    text, boxes = page_characters(page, pdf)
+    text, boxes, page_gaps = page_characters(page, pdf)
     if "bbox" in part:
         bounds = part["bbox"]
         require(
@@ -101,14 +111,19 @@ def locate_box(page, pdf, part, where):
             not rect.is_empty and rect in (page.rect * page.derotation_matrix),
             f"{where}: bbox must be inside the PDF page",
         )
+        inside = page.get_text("text", clip=rect, sort=True)
         require(
             not text
-            or SPACE.sub("", page.get_text("text", clip=rect, sort=True)) == quote,
+            or (SPACE.sub("", inside) == quote and digit_gaps(inside) == gaps),
             f"{where}: text inside bbox does not equal the quote",
         )
         return rect, bool(text)
     require(text, f"{where}: this page has no text; a scanned page needs bbox")
-    hits = [m.start() for m in re.finditer(f"(?={re.escape(quote)})", text)]
+    hits = [
+        m.start()
+        for m in re.finditer(f"(?={re.escape(quote)})", text)
+        if {g - m.start() for g in page_gaps if 0 < g - m.start() < len(quote)} == gaps
+    ]
     index = part.get("occurrence", 1)
     require(
         type(index) is int and index > 0,
@@ -148,7 +163,8 @@ def verify_previous(src, contexts, verify):
 
 def read_part(page, pdf, part, where, cutout):
     box, checked = locate_box(page, pdf, part, where)
-    result = {**part, "checked": checked}
+    result = {k: part[k] for k in ("page", "printed_page", "quote") if k in part}
+    result["checked"] = checked
     if cutout:
         clip = box * page.rotation_matrix
         scale = min(2, 1400 / max(clip.width, clip.height))

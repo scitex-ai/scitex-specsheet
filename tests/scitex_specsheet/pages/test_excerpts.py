@@ -220,6 +220,74 @@ def test_bbox_matches_the_selected_occurrence(text_page, wrapped):
     assert shown["checked"]
 
 
+@pytest.fixture
+def number_page(text_page):
+    pdf, page = text_page
+    page.insert_text((40, 60), "1")
+    page.insert_text((200, 60), "20 units")
+    page.insert_text((40, 90), "max 1 5 bar")
+    return pdf, page
+
+
+@pytest.mark.parametrize("quote", ["120 units", "max 15 bar", "2 0 units"])
+def test_numbers_joined_or_split_by_a_space_are_refused(number_page, quote):
+    # Arrange
+    pdf, page = number_page
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="quote not found"):
+        read_part(page, pdf, {"page": 1, "quote": quote}, "source", False)
+
+
+def test_numbers_joined_inside_a_box_are_refused(number_page):
+    # Arrange
+    pdf, page = number_page
+    part = {"page": 1, "quote": "max 15 bar", "bbox": [30, 75, 180, 100]}
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="does not equal the quote"):
+        read_part(page, pdf, part, "source", False)
+
+
+@pytest.mark.parametrize("quote", ["1 20 units", "max 1 5 bar", "20units"])
+def test_numbers_spaced_as_in_the_source_are_accepted(number_page, quote):
+    # Arrange
+    pdf, page = number_page
+
+    # Act
+    shown, _ = read_part(page, pdf, {"page": 1, "quote": quote}, "source", False)
+
+    # Assert
+    assert shown["checked"]
+
+
+def test_picture_typed_into_the_case_is_not_taken_over(text_page):
+    # Arrange
+    pdf, page = text_page
+    page.insert_text((40, 60), "Green light")
+    part = {"page": 1, "quote": "Green light", "picture": '"><b>x</b>'}
+
+    # Act
+    shown, _ = read_part(page, pdf, part, "source", False)
+
+    # Assert
+    assert shown == {"page": 1, "quote": "Green light", "checked": True}
+
+
+def test_linked_source_pdf_is_refused(source):
+    # Arrange
+    case, src = source
+    (src / "manual.pdf").rename(src / "other.pdf")
+    (src / "manual.pdf").symlink_to(src / "other.pdf")
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="missing or linked source PDF"):
+        prepare_excerpts(case, src)
+
+
 def test_scan_with_manual_box_is_marked_unchecked(source):
     # Arrange
     case, src = source
@@ -415,6 +483,49 @@ def excerpt_export(job):
     build.export(job, archive)
     with zipfile.ZipFile(archive) as exported:
         yield src, exported
+
+
+@pytest.fixture
+def linked_evidence(job):
+    src = job / "src"
+    (src / "evidence.pdf").write_bytes(b"invented")
+    path = src / "case.json"
+    case = json.loads(path.read_text())
+    case["columns"] = [
+        choice(),
+        choice("capability", "Evidence"),
+        choice("video", "Video"),
+    ]
+    case["rows"][0]["capability_link"] = {"file": "evidence.pdf", "page": 1}
+    path.write_text(json.dumps(case))
+    return job, path, case
+
+
+def test_linked_file_without_permission_to_share_stops_the_build(linked_evidence):
+    # Arrange
+    job, _, _ = linked_evidence
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="all of evidence.pdf.*share: true"):
+        build.run(job, build=True)
+
+
+def test_export_contains_a_linked_file_that_may_be_shared(linked_evidence):
+    # Arrange
+    job, path, case = linked_evidence
+    case["documents"] = {"evidence.pdf": {"share": True}}
+    path.write_text(json.dumps(case))
+    archive = job / "sheet.zip"
+
+    # Act
+    build.run(job, build=True)
+    build.export(job, archive)
+    with zipfile.ZipFile(archive) as exported:
+        names = exported.namelist()
+
+    # Assert
+    assert "src/evidence.pdf" in names
 
 
 def test_export_keeps_references_with_the_source(excerpt_export):

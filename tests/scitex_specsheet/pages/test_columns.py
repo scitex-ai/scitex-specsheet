@@ -182,6 +182,42 @@ def test_capability_can_link_to_a_page_in_supporting_material():
     assert 'href="src/example.pdf#page=3"' in html
 
 
+@pytest.fixture
+def linked_row(tmp_path):
+    (tmp_path / "example.pdf").write_bytes(b"invented")
+    row = sheet()["rows"][0]
+    row["capability_link"] = {"file": "example.pdf", "page": 3}
+    return row, tmp_path
+
+
+@pytest.mark.parametrize(
+    "documents", [None, {}, {"example.pdf": {"cutout": True}}, {"example.pdf": True}]
+)
+def test_linked_file_without_permission_to_share_is_refused(linked_row, documents):
+    from scitex_specsheet.pages.columns import capability_file
+
+    # Arrange
+    row, src = linked_row
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="all of example.pdf.*share: true"):
+        capability_file(row, src, documents)
+
+
+def test_linked_file_with_permission_to_share_is_accepted(linked_row):
+    from scitex_specsheet.pages.columns import capability_file
+
+    # Arrange
+    row, src = linked_row
+
+    # Act
+    name = capability_file(row, src, {"example.pdf": {"share": True}})
+
+    # Assert
+    assert name == "example.pdf"
+
+
 def test_changed_viewer_anchor_stops_the_build():
     from scitex_specsheet.pages.columns import column_viewer
     from scitex_specsheet.pages.render import page_file

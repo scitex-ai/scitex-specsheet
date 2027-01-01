@@ -24,7 +24,10 @@ The keys are `spec`, `proposal`, `capability`, `implementation`, `checks`
 and `video`. Include `spec` once and put `video` last if present. The browser
 remembers folded columns. A4 landscape print lists each folded or excluded
 column by name. A capability cell can link to a local supporting file with
-`"capability_link": {"file": "evidence.pdf", "page": 2}`.
+`"capability_link": {"file": "evidence.pdf", "page": 2}`. The exported ZIP then
+contains the whole file, so the build stops until the case allows it with
+`"documents": {"evidence.pdf": {"share": true}}`. Permission for cut-outs is not
+permission to share the file.
 
 With configured columns, a row can use lists of single-line points for
 `proposal`, `implementation` and `checks`. The first two fields also accept
@@ -54,7 +57,10 @@ Use `spec` or `proposal`. Parts are in reading order. PDF pages and
 A `bbox` is `[left, top, right, bottom]` in points from the unrotated page's
 top-left corner. On a scan, give a box and type the words. The page marks these
 words as “not checked by program.” On a page with text, the box must contain
-the quoted words. The comparison ignores whitespace, including PDF line breaks.
+the quoted words. The comparison ignores whitespace, including PDF line breaks,
+except between two digits: “1 20” is not “120”. Quote a number that the PDF
+breaks over two lines with a space at the break. If a scan has a text layer,
+the program compares the quote with that layer, not with the picture.
 The viewer shows the quote as written in the case file.
 
 Keep the build's source fingerprints in `src/excerpts.references.json` with the

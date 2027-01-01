@@ -207,7 +207,7 @@ def validate(case, src, *, replace_stills=False, check_ending=""):
         if not unanswered and ("proposal_text" in case or row.get("proposal") != ""):
             fields(row, "proposal", f"row {i}")
         if capability and "capability_link" in row:
-            capability_file(row, src)
+            capability_file(row, src, case.get("documents"))
         if row.get("capability"):
             fields(row, "capability capability_source", f"row {i}")
         require(isinstance(row.get("clips"), list), f"row {i}.clips must be a list")
@@ -475,7 +475,7 @@ def export(folder, archive, attachments=()):
         column["key"] == "capability" for column in configured_columns(case, src) or ()
     ):
         shown.extend(
-            capability_file(row, src)
+            capability_file(row, src, case.get("documents"))
             for row in case["rows"]
             if "capability_link" in row
         )

@@ -7,6 +7,7 @@
 - Match PDF quotes across line breaks, open cut-outs over the sheet, and allow
   readable document names and omission of quotes already visible in their cell.
 - Align corresponding proposal, implementation and checklist items.
+- Require `share: true` before a linked supporting file goes into the ZIP.
 
 ## [0.2.0]
 

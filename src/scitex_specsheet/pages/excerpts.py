@@ -111,7 +111,14 @@ def locate_box(page, pdf, part, where):
             not rect.is_empty and rect in (page.rect * page.derotation_matrix),
             f"{where}: bbox must be inside the PDF page",
         )
-        inside = page.get_text("text", clip=rect, sort=True)
+        rotation = page.rotation
+        if rotation:
+            page.set_rotation(0)
+        try:
+            inside = page.get_text("text", clip=rect, sort=True)
+        finally:
+            if rotation:
+                page.set_rotation(rotation)
         require(
             not text or (SPACE.sub("", inside) == quote and digit_gaps(inside) == gaps),
             f"{where}: text inside bbox does not equal the quote",
@@ -168,7 +175,8 @@ def read_part(page, pdf, part, where, cutout):
         padding = pdf.Rect(-3, -3, 3, 3)
         clip = ((box + padding) * page.rotation_matrix) & page.rect
         scale = min(2, 1400 / max(clip.width, clip.height))
-        image = page.get_pixmap(matrix=pdf.Matrix(scale, scale), clip=clip)
+        matrix = pdf.Matrix(scale, scale).prerotate(-page.rotation)
+        image = page.get_pixmap(matrix=matrix, clip=clip)
         result["picture"] = b64encode(image.tobytes("png")).decode("ascii")
     return result, {
         "kind": "spatial",

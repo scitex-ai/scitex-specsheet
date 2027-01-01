@@ -7,13 +7,13 @@ from base64 import b64decode
 import pytest
 import test_build
 import test_render_agreed
+from scitex_specsheet._pdf import load_pymupdf
+from scitex_specsheet.pages._excerpt_html import render_excerpts
+from scitex_specsheet.pages.excerpts import prepare_excerpts, read_part
 from test_columns import choice, sheet
 
-from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages import build, checkitems
-from scitex_specsheet.pages._excerpt_html import render_excerpts
 from scitex_specsheet.pages._table import row_keys
-from scitex_specsheet.pages.excerpts import prepare_excerpts, read_part
 from scitex_specsheet.pages.quotes import check_verbatim
 from scitex_specsheet.pages.render import outputs
 from scitex_specsheet.verify import validate
@@ -173,6 +173,28 @@ def test_cutout_adds_margin_inside_page_without_changing_bbox(text_page, bounds)
         2 * (right + 3 - max(0, left - 3)),
         2 * (bottom + 3 - max(0, top - 3)),
     )
+
+
+@pytest.mark.parametrize("rotation", [90, 180, 270])
+@pytest.mark.parametrize("cutout", [False, True])
+@pytest.mark.parametrize("use_bbox", [False, True], ids=["quote", "bbox"])
+def test_rotated_page_keeps_exact_selector_and_upright_words(
+    text_page, rotation, cutout, use_bbox
+):
+    # Arrange
+    pdf, page = text_page
+    page.insert_text((40, 60), "Green light", fontsize=16)
+    part = {"page": 1, "quote": "Green light"}
+    if use_bbox:
+        part["bbox"] = [30, 40, 140, 80]
+    expected = read_part(page, pdf, part, "source", cutout)
+    page.set_rotation(rotation)
+
+    # Act
+    result = read_part(page, pdf, part, "source", cutout)
+
+    # Assert
+    assert result == expected
 
 
 @pytest.mark.parametrize(

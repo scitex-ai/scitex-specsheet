@@ -42,6 +42,7 @@ def test_readme_installation_starts_the_console_command(tmp_path):
         "PIP_NO_INDEX": "1",
         "PIP_FIND_LINKS": str(wheels),
         "PIP_NO_DEPS": "1",
+        "PIP_IGNORE_INSTALLED": "1",
         "PIP_NO_CACHE_DIR": "1",
         "PIP_DISABLE_PIP_VERSION_CHECK": "1",
         "PYTHONDONTWRITEBYTECODE": "1",

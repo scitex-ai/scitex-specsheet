@@ -1,14 +1,14 @@
 """Inventory and history reports for the command line."""
 
 import json
-from subprocess import SubprocessError
 from pathlib import Path
+from subprocess import SubprocessError
 
 import click
 import yaml
 
-from . import check_all
-from ._times import parse_iso_time
+from .. import check_all
+from .._times import parse_iso_time
 
 
 @click.command("validate-all", epilog="\b\nExample:\n  $ scitex-specsheet sheet validate-all --last")
@@ -57,7 +57,7 @@ def sheet_table(as_json):
 @click.pass_obj
 def version_page(store, name, output):
     """Write the kept versions and row changes as one HTML page."""
-    from .versions import Store
+    from ..versions import Store
 
     try:
         count = Store(store, create=False).write_page(name, output)

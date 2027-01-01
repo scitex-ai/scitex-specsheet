@@ -111,6 +111,12 @@ remembers folded columns. A4 landscape print lists each folded or excluded
 column by name. A capability cell can link to a local supporting file with
 `"capability_link": {"file": "evidence.pdf", "page": 2}`.
 
+With configured columns, a row can use lists of single-line points for
+`proposal`, `implementation` and `checks`. The first two fields also accept
+plain bullet lists in their existing text format. When the lengths match,
+the viewer lines up corresponding items across the three columns. Unequal
+lengths produce a warning with the three counts.
+
 ## PDF excerpts
 
 Install with `python -m pip install 'scitex-specsheet[excerpts]'`.

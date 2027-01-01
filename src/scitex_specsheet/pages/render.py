@@ -9,6 +9,7 @@ from string import Template
 
 from ._case import column_labels, japanese, read_object, require, say
 from ._excerpt_html import render_excerpts
+from ._matching_lists import prepare_lists
 from ._table import (
     CHECKS_LABEL,
     LAST_CHECK,
@@ -186,8 +187,15 @@ def page_file(name, lang):
     return text if lang == "ja" else translate(name, text)
 
 
-def outputs(case, rates, saved=(), was=None, client=False, src=None, check_ending="", *, excerpts=None):
+def outputs(case, rates, saved=(), was=None, client=False, src=None, check_ending="", *, excerpts=None, warn_lists=False):
     columns = configured_columns(case, Path(src) if src is not None else None)
+    case, matching = prepare_lists(case, columns, warn=warn_lists)
+    if matching:
+        matching = {
+            key: matching[i]
+            for i, key in enumerate(row_keys(case["rows"]))
+            if i in matching
+        }
     keys = {column["key"] for column in columns or ()}
     excerpt_labels = column_labels(case) | {column["key"]: column["label"] for column in columns or ()}
     extra = "checks" in keys if columns else has_checks(case)
@@ -294,6 +302,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
                 case.get("draft", False),
                 item_words,
                 columns,
+                matching.get(k),
             )
             + (render_excerpts(excerpts.get(k), lang, excerpt_labels) if f and excerpts else "")
             + (
@@ -324,6 +333,10 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         assets.extend(("excerpts.css", "excerpts.js"))
         html = html.replace("</head>", '<link rel="stylesheet" href="src/excerpts.css"></head>', 1)
         html = html.replace("</body>", '<script src="src/excerpts.js"></script></body>', 1)
+    if matching:
+        assets.extend(("matching-lists.css", "matching-lists.js"))
+        html = html.replace("</head>", '<link rel="stylesheet" href="src/matching-lists.css"></head>', 1)
+        html = html.replace("</body>", '<script src="src/matching-lists.js"></script></body>', 1)
     was_film = (
         film_was(Path(src).parent / WALKTHROUGH, case.get("chapters", []))
         if src is not None

@@ -6,6 +6,8 @@ import math
 import re
 import zipfile
 
+import click
+
 from ..storage import english_name
 from . import checkitems
 from ._case import (
@@ -18,6 +20,7 @@ from ._case import (
     read_object,
     require,
 )
+from ._matching_lists import prepare_lists
 from ._media import STILL_OFFSET, grab_still, is_jpeg_uri, media_info
 from ._records import saved_records
 from ._table import LAST_CHECK, TOGETHER, pictures
@@ -119,6 +122,7 @@ def validate(case, src, *, replace_stills=False, check_ending=""):
         isinstance(case.get("rows"), list) and case["rows"],
         "case.rows must be a non-empty list of row objects",
     )
+    case, _ = prepare_lists(case, columns)
     notes = case.get("notes", [])
     require(
         isinstance(notes, list) and all(isinstance(n, str) for n in notes),
@@ -339,7 +343,7 @@ def run(folder, build=False):
     if references:
         files[f"src/{REFERENCES}"] = (json.dumps(references, indent=2) + "\n").encode()
     if build and references:
-        print("PDF cut-outs: " + (", ".join(sorted(cutouts)) or "none"))
+        click.echo("PDF cut-outs: " + (", ".join(sorted(cutouts)) or "none"))
     files.update(
         outputs(
             case,
@@ -349,6 +353,7 @@ def run(folder, build=False):
             src=src,
             check_ending=ending,
             excerpts=excerpts,
+            warn_lists=build,
         )
     )
     for name in files:
@@ -455,6 +460,7 @@ def export(folder, archive, attachments=()):
     check_wording(html.decode("utf-8"))
     check_verbatim(read_object(src / "case.json"), src)
     media = read_object(src / "media.sha256.json")
+    case, _ = prepare_lists(case, configured_columns(case, src))
     shown = [
         name for _, text, _ in implementation_parts(case) for name in pictures(text)
     ]

@@ -436,6 +436,8 @@ FILES = {
     "column-print.js": (),
     "excerpts.css": (),
     "excerpts.js": (),
+    "matching-lists.css": (),
+    "matching-lists.js": (),
 }
 
 

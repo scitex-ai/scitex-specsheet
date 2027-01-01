@@ -4,6 +4,7 @@
 
 - Set column order, labels and A4 printing per page or project.
 - Show PDF excerpts with page labels, verified source references and optional cut-outs.
+- Align corresponding proposal, implementation and checklist items.
 
 ## [0.2.0]
 

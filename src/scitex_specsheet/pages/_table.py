@@ -346,6 +346,7 @@ def render_row(
     draft=False,
     item_words=None,
     columns=None,
+    matching=None,
 ):
     """One table row with at most one play button.
 
@@ -399,9 +400,15 @@ def render_row(
         proposal = r["proposal"] or (
             f"<b>{say(lang, UNANSWERED, UNANSWERED_EN)}</b>" if open_row else "—"
         )
-        proposal = f"<p>{proposal}</p>"
+        if matching:
+            items = "".join(f"<li>{escape(item)}</li>" for item in matching)
+            proposal = f'<ul class="proposalPoints">{items}</ul>'
+        else:
+            proposal = f"<p>{proposal}</p>"
         implementation = own + status + link + proof
         attributes = f'data-group="{r["group"]}" data-row="{escape(key)}"'
+        if matching:
+            attributes += f' data-matching-list="{len(matching)}"'
     else:
         proposal = same
         implementation = link + status

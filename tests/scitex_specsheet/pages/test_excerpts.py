@@ -10,7 +10,9 @@ from playwright.sync_api import expect
 from test_columns import choice, sheet
 
 from scitex_specsheet._pdf import load_pymupdf
-from scitex_specsheet.pages import build
+from scitex_specsheet.pages import build, checkitems
+from scitex_specsheet.pages.quotes import check_verbatim
+from scitex_specsheet.verify import validate
 from scitex_specsheet.pages._table import row_keys
 from scitex_specsheet.pages.excerpts import prepare_excerpts
 from scitex_specsheet.pages.render import outputs
@@ -171,3 +173,89 @@ def test_export_excludes_an_unmarked_pdf_and_its_images(job):
         assert not any(
             name.endswith((".png", ".pdf", ".json")) for name in exported.namelist()
         )
+
+
+def test_long_excerpt_stays_inside_its_cell_when_another_column_folds(
+    source, browser_page
+):
+    # Arrange
+    case, src = source
+    case["columns"].append(choice("implementation", "Work"))
+    words = "An invented phrase that should wrap inside its own column. " * 12
+    case["rows"][0]["excerpts"][0]["parts"] = [
+        {"page": 3, "bbox": [30, 40, 140, 80], "quote": words},
+    ]
+    parts, _, _ = prepare_excerpts(case, src)
+    for name, data in outputs(case, {}, excerpts=parts).items():
+        (src.parent / name).write_bytes(data)
+    browser_page.set_viewport_size({"width": 900, "height": 750})
+    browser_page.goto((src.parent / "index.html").as_uri())
+    browser_page.locator('.columns > [data-column="proposal"] [data-fold]').first.click()
+
+    # Act
+    fits = browser_page.locator(".rowExcerpts q").evaluate("""quote => {
+      const cell = quote.closest('article > [data-column="spec"]');
+      const strip = document.querySelector('.columns [data-column="proposal"].folded .reopen');
+      if (!cell || !strip) return false;
+      const boundary = cell.getBoundingClientRect();
+      const folded = strip.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(quote);
+      const lines = [...range.getClientRects()];
+      return lines.length > 1 && lines.every(line =>
+        line.left >= boundary.left && line.right <= Math.min(boundary.right, folded.left)
+      );
+    }""")
+
+    # Assert
+    assert fits
+
+
+@pytest.fixture
+def verification_sheet(source):
+    case, src = source
+    case.update(spec_text="spec.md", proposal_text="proposal.md", version="Version v1.0 2030-01-01 09:00")
+    case["columns"].append(choice("checks", "Checks"))
+    row = case["rows"][0]
+    row.update(ref="1", spec="1 The lamp is green.", capability="")
+    row["excerpts"].append({**row["excerpts"][0], "column": "proposal"})
+    spec = src / "spec.md"
+    spec.write_text(row["spec"])
+    (src / "proposal.md").write_text(row["proposal"])
+    parts, _, _ = prepare_excerpts(case, src)
+    path = src.parent / "index.html"
+    path.write_bytes(outputs(case, {}, check_ending=".", excerpts=parts)["index.html"])
+    yield case, src, path, spec
+
+
+def test_full_spec_verification_ignores_excerpts(verification_sheet):
+    # Arrange
+    _, _, path, spec = verification_sheet
+
+    # Act
+    result = validate("sheet", path, [spec], keep=False)
+
+    # Assert
+    assert result["result"] == "PASS", result["findings"]
+
+
+def test_verbatim_check_ignores_excerpts_in_both_columns(verification_sheet):
+    # Arrange
+    case, src, _, _ = verification_sheet
+
+    # Act
+    count = check_verbatim(case, src)
+
+    # Assert
+    assert count == 1
+
+
+def test_proposal_check_items_ignore_excerpts(verification_sheet):
+    # Arrange
+    _, _, path, _ = verification_sheet
+
+    # Act
+    result = checkitems.check(path, ".")
+
+    # Assert
+    assert result is None

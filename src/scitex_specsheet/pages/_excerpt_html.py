@@ -27,13 +27,20 @@ def excerpt_part(part, lang):
     return f'<li><span class="excerptPage">{label}</span>{status}<q>{quote}</q>{cutout}</li>'
 
 
-def render_excerpts(excerpts, lang, labels):
+def render_excerpts(excerpts, lang, labels=None, *, column=None):
     if not excerpts:
         return ""
     blocks = []
     for excerpt in excerpts:
-        label = escape(labels[excerpt["column"]])
+        if column is not None and excerpt["column"] != column:
+            continue
         name = escape(excerpt["document"])
+        if column is None:
+            name = f"{escape(labels[excerpt['column']])} · {name}"
         parts = "".join(excerpt_part(part, lang) for part in excerpt["parts"])
-        blocks.append(f"<div><strong>{label} · {name}</strong><ol>{parts}</ol></div>")
-    return '\n<section class="rowExcerpts">' + "".join(blocks) + "</section>"
+        blocks.append(f"<div><strong>{name}</strong><ol>{parts}</ol></div>")
+    return (
+        '\n<section class="rowExcerpts">' + "".join(blocks) + "</section>"
+        if blocks
+        else ""
+    )

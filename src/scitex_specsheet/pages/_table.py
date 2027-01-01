@@ -6,6 +6,7 @@ from html import escape
 
 from ..source import BULLETS
 from ._case import AGREEMENT_KINDS, proof_parts, say
+from ._excerpt_html import render_excerpts
 from .english import ITEM_WORDS
 from .quotes import quote_report
 
@@ -347,6 +348,7 @@ def render_row(
     item_words=None,
     columns=None,
     matching=None,
+    excerpts=(),
 ):
     """One table row with at most one play button.
 
@@ -383,9 +385,10 @@ def render_row(
     )
     # Every cell has a head (source, number) and a body, so that the text of all
     # columns starts at one height, also where the head is empty.
+    spec_excerpts = render_excerpts(excerpts, lang, column="spec")
     spec = (
         f'<div><div class="cellHead"><small>{r["source"]}</small><strong>{r["ref"]}</strong></div>'
-        f'<div class="cellBody"><p>{r["spec"]}</p></div></div>'
+        f'<div class="cellBody"><p>{r["spec"]}</p>{spec_excerpts}</div></div>'
     )
     # The explanation comes first and the play buttons after it.
     # It can be edited on the page, so its source text goes along.
@@ -413,9 +416,10 @@ def render_row(
         proposal = same
         implementation = link + status
         attributes = f'data-group="{r["group"]}" class="again"'
+    proposal_excerpts = render_excerpts(excerpts, lang, column="proposal")
     proposal = (
         f'<div><div class="cellHead"><small>{r["proposal_source"]}</small></div>'
-        f'<div class="cellBody">{proposal}</div></div>'
+        f'<div class="cellBody">{proposal}{proposal_excerpts}</div></div>'
     )
     implementation = f'<div><div class="cellHead"></div><div class="cellBody">{implementation}</div></div>'
     cells = dict(

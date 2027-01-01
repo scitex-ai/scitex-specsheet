@@ -82,7 +82,7 @@ class _Page(_HTMLReader):
         if self._inside('columns') and self.titles and not any(t == 'button' for t, _, _ in self.stack):
             self.titles[-1] += data.strip()
         spec = self.column == 'spec' if self.keyed else self.cell == 0
-        if self.rows and spec and any(t == 'article' for t, _, _ in self.stack):
+        if self.rows and spec and not self._inside('rowExcerpts') and any(t == 'article' for t, _, _ in self.stack):
             self.rows[-1].append((self._inside('cellHead'), data))
 
 

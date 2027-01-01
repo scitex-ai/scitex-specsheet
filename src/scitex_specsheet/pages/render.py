@@ -303,8 +303,9 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
                 item_words,
                 columns,
                 matching.get(k),
+                excerpts.get(k, ()) if columns and f and excerpts else (),
             )
-            + (render_excerpts(excerpts.get(k), lang, excerpt_labels) if f and excerpts else "")
+            + (render_excerpts(excerpts.get(k), lang, excerpt_labels) if not columns and f and excerpts else "")
             + (
                 "\n" + render_agreements(r["agreed"], case["video"], lang, r["ref"])
                 if f and r.get("agreed")

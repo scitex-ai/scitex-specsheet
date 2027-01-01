@@ -67,6 +67,7 @@ class _FinishedPage(HTMLParser):
         parent, role = self.stack[-1] if self.stack else ("", "")
         if (
             role == "hidden"
+            or "rowExcerpts" in classes
             or "hidden" in attrs
             or tag in {"script", "style", "template"}
         ):

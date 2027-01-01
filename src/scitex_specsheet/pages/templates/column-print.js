@@ -40,18 +40,17 @@
             continue;
           }
           const content = block.querySelector(':scope > [data-column="' + column + '"]').cloneNode(true);
+          content.querySelectorAll(".excerptCutout, .excerptToggle").forEach(el => el.remove());
           if (column === "implementation") {
             content.querySelectorAll("img.thumb, a[data-time]").forEach(el => el.remove());
           }
           cell.append(content);
         }
-      } else if (block.matches(".rowExcerpts, .agreementGroup, footer:not(:empty)")) {
-        if (!body || !block.matches(".rowExcerpts")) body = add(table, "tbody");
+      } else if (block.matches(".agreementGroup, footer:not(:empty)")) {
+        body = add(table, "tbody");
         const cell = add(add(body, "tr"), "td");
         cell.colSpan = Math.max(1, selected.length);
-        const content = block.cloneNode(true);
-        content.querySelectorAll(".excerptCutout, .excerptToggle").forEach(el => el.remove());
-        cell.append(content);
+        cell.append(block.cloneNode(true));
       }
     }
     document.body.classList.add("columnPrintReady");

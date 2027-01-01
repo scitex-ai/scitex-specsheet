@@ -10,7 +10,7 @@ import test_build
 import test_render_agreed
 from click.testing import CliRunner
 from scitex_specsheet._pdf import load_pymupdf
-from scitex_specsheet.pages._excerpt_html import render_excerpts
+from scitex_specsheet.pages._excerpt_html import render_excerpts, render_shown_cutouts
 from scitex_specsheet.pages.excerpts import prepare_excerpts, read_part
 from test_columns import choice, sheet
 
@@ -830,6 +830,32 @@ def test_shown_cutout_keeps_the_unchecked_label(shown_case):
 
     # Assert
     assert b"not checked by program" in html
+
+
+@pytest.mark.parametrize("name, headings", [("Requirements", 1), ("manual.pdf", 2)])
+def test_document_named_like_its_column_is_headed_once(name, headings):
+    # Arrange
+    part = {
+        "page": 1,
+        "quote": "Green light",
+        "checked": True,
+        "picture": "",
+        "paper_size": (60, 20),
+        "quote_in_cell": True,
+    }
+    excerpt = {
+        "column": "spec",
+        "document": "manual.pdf",
+        "label": name,
+        "cutout_shown": True,
+        "parts": [part],
+    }
+
+    # Act
+    html = render_shown_cutouts([excerpt], "en", {"spec": "Requirements"})
+
+    # Assert
+    assert html.count("<strong>") == headings
 
 
 def test_short_cutout_keeps_its_paper_width_on_screen(wide_shown_page):

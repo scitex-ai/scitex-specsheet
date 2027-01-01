@@ -86,9 +86,12 @@ def render_shown_cutouts(excerpts, lang, labels):
             )
             for part in excerpt["parts"]
         )
-        groups[excerpt["column"]].append(
-            f"<div><strong>{escape(source)}</strong><ol>{parts}</ol></div>"
+        name = (
+            ""
+            if source == labels[excerpt["column"]]
+            else f"<strong>{escape(source)}</strong>"
         )
+        groups[excerpt["column"]].append(f"<div>{name}<ol>{parts}</ol></div>")
     halves = "".join(
         f'<div class="shownSide"><strong>{escape(labels[column])}</strong>{"".join(sources)}</div>'
         for column, sources in groups.items()
@@ -164,5 +167,6 @@ body:has(#agreedOnly:checked) .shownExcerpts{display:none}
  .excerptShown,.excerptShown img{break-inside:avoid}
  .excerptShown img{max-width:min(100%,calc(140mm * var(--paper-aspect)))}
  .shownExcerpts li{break-inside:avoid}
+ .columnPrint .proofPrint tr:not(:first-child)>td:has(>.shownExcerpts){border-top:1px solid #888}
 }
 """

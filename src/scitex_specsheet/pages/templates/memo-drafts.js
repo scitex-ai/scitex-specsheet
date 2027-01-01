@@ -5,29 +5,40 @@
   const ownedDrafts = new Set();
   const openKey = key => key + "/open/" + writer;
   const closedKey = key => key + "/closed/" + writer;
+  const copiedKey = key => key.replace(/\/(?:open|closed)\/([^/]+)$/, "/copied/$1");
+  let revision = 0;
+  function unreadDraft(key) {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const draft = JSON.parse(raw);
+    return draft?.revision && localStorage.getItem(copiedKey(key)) === draft.revision ? null : draft;
+  }
   function readDraft(key) {
     try {
       const own = localStorage.getItem(openKey(key));
       if (own) return JSON.parse(own);
       const closed = Object.keys(localStorage).filter(k => k.startsWith(key + "/closed/"));
-      const previous = [key, ...closed].find(k => localStorage.getItem(k));
-      if (!previous) return null;
-      const value = localStorage.getItem(previous);
-      writeDraft(key, JSON.parse(value));
-      if (localStorage.getItem(openKey(key)) === value) localStorage.removeItem(previous);
-      return JSON.parse(value);
+      for (const previous of [key, ...closed]) {
+        const draft = unreadDraft(previous);
+        if (!draft) continue;
+        if (writeDraft(key, draft)) localStorage.removeItem(previous);
+        return draft;
+      }
+      return null;
     } catch { return null; }
   }
   function writeDraft(key, draft) {
     try {
       if (draft) {
-        localStorage.setItem(openKey(key), JSON.stringify(draft));
+        const value = {...draft, revision:writer + ":" + ++revision};
+        localStorage.setItem(openKey(key), JSON.stringify(value));
         ownedDrafts.add(key);
       } else {
         localStorage.removeItem(openKey(key));
         ownedDrafts.delete(key);
       }
-    } catch { temporary = true; }
+      return true;
+    } catch { temporary = true; return false; }
   }
   function draftRecovery(key, restore) {
     const picker = document.createElement("details");
@@ -38,7 +49,7 @@
     try {
       for (const savedKey of Object.keys(localStorage)) {
         if (savedKey === openKey(key) || !savedKey.startsWith(key + "/open/")) continue;
-        const draft = JSON.parse(localStorage.getItem(savedKey));
+        const draft = unreadDraft(savedKey);
         if (!draft?.text) continue;
         const button = document.createElement("button");
         button.type = "button";
@@ -46,7 +57,10 @@
         button.onclick = () => {
           // The other tab may still be open. Copy only on request and leave its draft intact.
           if (!restore(draft)) return;
-          writeDraft(key, draft);
+          if (writeDraft(key, draft) && draft.revision) {
+            try { localStorage.setItem(copiedKey(savedKey), draft.revision); }
+            catch { temporary = true; }
+          }
           picker.remove();
         };
         picker.append(button);

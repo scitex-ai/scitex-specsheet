@@ -163,6 +163,7 @@ def test_can_copy_a_row_draft_left_by_an_interrupted_tab(paper, browser_page):
     page = browser_page
     address = (folder / "index.html").as_uri()
     page.goto(address)
+    page.locator('.party label:has(input[value="client"])').click()
     open_memo(page).fill("Still checking the lamp")
     key = page.evaluate("""() => {
         const open = Object.keys(localStorage).find(
@@ -184,9 +185,18 @@ def test_can_copy_a_row_draft_left_by_an_interrupted_tab(paper, browser_page):
         page.evaluate("(key) => JSON.parse(localStorage.getItem(key)).text", key),
         page.locator(".rowMemoHistory p").count(),
     )
+    page.locator(".rowMemo textarea:visible").press("Control+Enter")
+    page.locator(".rowMemoHistory p").first.wait_for()
+    page.reload()
+    saved = page.locator(".rowMemoHistory p").first.text_content()
+    still_offered = page.locator(".rowMemo details").count()
 
     # Assert
-    assert state == ("Still checking the lamp", "Still checking the lamp", 0)
+    assert (state, saved, still_offered) == (
+        ("Still checking the lamp", "Still checking the lamp", 0),
+        "Still checking the lamp",
+        0,
+    )
 
 
 def test_row_memo_prints_with_its_row(paper, browser_page):

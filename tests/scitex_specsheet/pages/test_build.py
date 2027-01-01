@@ -297,8 +297,25 @@ def test_technical_proposal_rejects_a_link_to_reading_material(job, name):
 
 
 
-@pytest.mark.parametrize("destination", ["link", "renamed", "proof"])
-def test_technical_proposal_omits_a_shared_source_pdf(job, destination):
+@pytest.mark.parametrize(
+    "destination, source_field, row_text",
+    [
+        ("link", "spec_text", {}),
+        ("renamed", "spec_text", {}),
+        ("proof", "spec_text", {}),
+        (
+            "link",
+            "capability_text",
+            {
+                "capability": "The kiosk shall show the queue number.",
+                "capability_source": "Requirements",
+            },
+        ),
+    ],
+)
+def test_technical_proposal_omits_a_shared_source_pdf(
+    job, destination, source_field, row_text
+):
     # Arrange
     src = job / "src"
     source = "requirements.pdf"
@@ -309,16 +326,26 @@ def test_technical_proposal_omits_a_shared_source_pdf(job, destination):
         document.save(src / source)
     path = src / "case.json"
     case = json.loads(path.read_text(encoding="utf-8"))
-    case["spec_text"] = source
+    case[source_field] = source
+    case["rows"][0].update(row_text)
     alias = "display.pdf"
     shutil.copyfile(src / source, src / alias)
     digest = hashlib.sha256((src / source).read_bytes()).hexdigest()
-    case["documents"] = {name: {"share": True, "sha256": digest} for name in (source, alias)}
-    case["rows"][0].update({
-        "link": {"implementation": f"Shown in the [source](src/{source})."},
-        "renamed": {"implementation": f"Shown in the [source](src/{alias})."},
-        "proof": {"proof": {"text": "Display tested.", "files": [{"file": source, "page": 1}]}},
-    }[destination])
+    case["documents"] = {
+        name: {"share": True, "sha256": digest} for name in (source, alias)
+    }
+    case["rows"][0].update(
+        {
+            "link": {"implementation": f"Shown in the [source](src/{source})."},
+            "renamed": {"implementation": f"Shown in the [source](src/{alias})."},
+            "proof": {
+                "proof": {
+                    "text": "Display tested.",
+                    "files": [{"file": source, "page": 1}],
+                }
+            },
+        }[destination]
+    )
     path.write_text(json.dumps(case), encoding="utf-8")
     build.run(job, True)
     archive = job / "proposal.zip"
@@ -326,15 +353,29 @@ def test_technical_proposal_omits_a_shared_source_pdf(job, destination):
 
     # Act
     result = CliRunner().invoke(
-        main, ["page", "export", str(job), "--zip", str(archive), "--form", "technical-proposal"]
+        main,
+        [
+            "page",
+            "export",
+            str(job),
+            "--zip",
+            str(archive),
+            "--form",
+            "technical-proposal",
+        ],
     )
     with zipfile.ZipFile(archive) as package:
-        included = {source, alias} & {name.removeprefix("src/") for name in package.namelist()}
+        included = {source, alias} & {
+            name.removeprefix("src/") for name in package.namelist()
+        }
         dangling = f"href={chr(34)}src/{omitted}".encode() in package.read("index.html")
 
     # Assert
     assert (
-        result.exit_code, f"left out source document {omitted}" in result.output, included, dangling,
+        result.exit_code,
+        f"left out source document {omitted}" in result.output,
+        included,
+        dangling,
     ) == (0, True, set(), False), result.output
 
 

@@ -13,7 +13,7 @@ from ._wording import check_wording
 from .columns import replace_anchor, technical_proposal
 from .excerpts import excerpt_parts
 from .proofs import _digest, check_proof_file_wording, export_names
-from .quotes import check_verbatim, picture_entries
+from .quotes import CAPABILITY, COLUMNS, check_verbatim, picture_entries
 from .render import WALKTHROUGH, outputs
 from .result_links import LINK, local_name, result_files, wording_text
 from .results import render_results
@@ -25,7 +25,7 @@ REVIEW_MEDIA = (".mp4", ".vtt", ".srt", ".zip")
 def _proposal_sources(case, src):
     names = {excerpt["document"] for _, _, excerpt in excerpt_parts(case)}
     names.update(name for name, _, _ in picture_entries(case))
-    for key in ("spec_text", "proposal_text"):
+    for _, key, _ in (*COLUMNS, CAPABILITY):
         entries = case.get(key) or []
         if not isinstance(entries, list):
             entries = [entries]

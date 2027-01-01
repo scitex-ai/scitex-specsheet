@@ -344,7 +344,7 @@ def run(folder, build=False, *, strict_fields=False, warn_links=True):
             case,
             rates,
             saved_records(src),
-            row_was(src, case["rows"]),
+            row_was(src, case["rows"], case.get("version", "")),
             src=src,
             check_ending=ending,
             excerpts=excerpts,
@@ -452,7 +452,9 @@ def export(folder, archive, attachments=(), form=None):
     )
     count = run(folder, warn_links=False)
     if form == TECHNICAL_PROPOSAL:
-        require(not attachments, "Subtitles cannot be included in a technical proposal.")
+        require(
+            not attachments, "Subtitles cannot be included in a technical proposal."
+        )
         export_proposal(case, src, archive)
         return count
     ending = checkitems.ending_for(folder)
@@ -464,7 +466,7 @@ def export(folder, archive, attachments=(), form=None):
         rendered,
         rates,
         saved_records(src),
-        was=row_was(src, case["rows"]),
+        was=row_was(src, case["rows"], case.get("version", "")),
         client=True,
         src=src,
         check_ending=ending,

@@ -1,5 +1,6 @@
 """A finished 24-row reading sheet can hold memos without a film."""
 
+import fcntl
 import json
 import os
 import socket
@@ -505,7 +506,9 @@ def test_rejected_delivery_stays_local_and_does_not_stop_the_queue(
         key.startsWith('specsheet-note-outbox/') && JSON.parse(localStorage.getItem(key)).refused)""")
     page.wait_for_function("""() => Object.keys(localStorage).filter(key =>
         key.startsWith('specsheet-note-outbox/')).length === 1""")
-    stored = [json.loads(line)["item"]["text"] for line in notes.read_text().splitlines()]
+    stored = [
+        json.loads(line)["item"]["text"] for line in notes.read_text().splitlines()
+    ]
 
     # Assert
     assert (stored, warning.is_visible()) == (["Already received.", MEMO], True)
@@ -573,3 +576,71 @@ def test_unchanged_poll_keeps_the_focused_memo_button(
 
     # Assert
     assert (notes.is_file(), focused) == (True, True)
+
+
+def is_memo_poll(request):
+    return (
+        request.method == "GET"
+        and "/api/notes?scope=" in request.url
+        and ("%22marks%22" not in request.url)
+    )
+
+
+def test_memo_poll_resumes_after_a_stalled_read(paper, served_paper, browser_page):
+    # Arrange
+    folder, _ = paper
+    page = browser_page
+    notes = folder / ".scitex/specsheet/notes.jsonl"
+    notes.parent.mkdir(parents=True, exist_ok=True)
+
+    # Act
+    with notes.open("a", encoding="utf-8") as log:
+        fcntl.flock(log, fcntl.LOCK_EX)
+        with page.expect_event("requestfailed", is_memo_poll, timeout=15_000):
+            page.goto(served_paper, wait_until="domcontentloaded")
+    with page.expect_response(lambda response: is_memo_poll(response.request)) as retry:
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+
+    # Assert
+    assert retry.value.ok
+
+
+def is_note_delivery(request):
+    return request.method == "POST" and request.url.endswith("/api/notes")
+
+
+def test_tabs_take_turns_delivering_memos(paper, served_paper, browser_page):
+    # Arrange
+    folder, _ = paper
+    first = browser_page
+    second = first.context.new_page()
+    for page in (first, second):
+        with page.expect_response(lambda response: is_memo_poll(response.request)):
+            page.goto(served_paper)
+    notes = folder / ".scitex/specsheet/notes.jsonl"
+    notes.parent.mkdir(parents=True, exist_ok=True)
+    first_text = "Look at the power light again."
+    requests = []
+    first.context.on("request", requests.append)
+
+    # Act
+    with notes.open("a", encoding="utf-8") as log:
+        fcntl.flock(log, fcntl.LOCK_EX)
+        with first.expect_request(is_note_delivery):
+            save(first, first_text)
+        save(second, MEMO)
+        second.wait_for_function("""async () => (await navigator.locks.query()).pending.some(
+            lock => lock.name.startsWith('specsheet-note-outbox/'))""")
+    second.wait_for_function("""() => !Object.keys(localStorage).some(
+        key => key.startsWith('specsheet-note-outbox/'))""")
+    attempts = [
+        request.post_data_json["item"]["text"]
+        for request in requests
+        if is_note_delivery(request)
+    ]
+    stored = [
+        json.loads(line)["item"]["text"] for line in notes.read_text().splitlines()
+    ]
+
+    # Assert
+    assert (attempts, stored) == ([first_text, MEMO], [first_text, MEMO])

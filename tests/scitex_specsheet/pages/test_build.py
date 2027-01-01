@@ -10,6 +10,7 @@ from click.testing import CliRunner
 from scitex_specsheet._cli import main
 from scitex_specsheet.pages import build
 from scitex_specsheet.pages.bare import bare
+from scitex_specsheet.pages.columns import form_columns
 from scitex_specsheet.pages.render import TEMPLATE
 
 pytestmark = pytest.mark.skipif(
@@ -226,6 +227,69 @@ def test_technical_proposal_zip_contains_only_proposal_content(job):
         [marker for marker in (*markers, "demo.mp4", "records.json", "src/memo.js", "src/marks.js") if marker.encode() in packed],
         b"Shown on screen." in page,
     ) == ([], True)
+
+
+def test_technical_proposal_exports_a_link_from_an_implementation_list(job):
+    # Arrange
+    path = job / "src/case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["columns"] = form_columns("en")
+    case["documents"] = {"result.txt": {"share": True}}
+    case["rows"][0]["implementation"] = ["[x] Checked the [display](src/result.txt)."]
+    path.write_text(json.dumps(case), encoding="utf-8")
+    report = b"The display showed 10.\n"
+    (path.parent / "result.txt").write_bytes(report)
+    archive = job / "proposal.zip"
+    build.run(job, True)
+
+    # Act
+    build.export(job, archive, form="technical-proposal")
+    with zipfile.ZipFile(archive) as package:
+        page = package.read("index.html")
+        linked_report = package.read("src/result.txt")
+
+    # Assert
+    assert (b'href="src/result.txt"' in page, linked_report) == (True, report)
+
+
+@pytest.mark.parametrize(
+    "name", ["notes.jsonl", "row_was.json", "reading.zip", "demo.mp4"]
+)
+def test_technical_proposal_rejects_a_link_to_reading_material(job, name):
+    # Arrange
+    src = job / "src"
+    path = src / "case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["documents"] = {name: {"share": True}}
+    case["rows"][0]["implementation"] = f"- [x] Open the [record](src/{name})."
+    path.write_text(json.dumps(case), encoding="utf-8")
+    (src / "notes.jsonl").write_text('{"text":"Review marker"}\n', encoding="utf-8")
+    (src / "row_was.json").write_text("{}", encoding="utf-8")
+    with zipfile.ZipFile(src / "reading.zip", "w") as reading:
+        reading.writestr("notes.jsonl", '{"text":"Review marker"}\n')
+    archive = job / "proposal.zip"
+    build.run(job, True)
+
+    # Act
+    result = CliRunner().invoke(
+        main,
+        [
+            "page",
+            "export",
+            str(job),
+            "--zip",
+            str(archive),
+            "--form",
+            "technical-proposal",
+        ],
+    )
+
+    # Assert
+    assert (
+        result.exit_code,
+        f"{name}: remove the link to export a technical proposal" in result.output,
+        archive.exists(),
+    ) == (1, True, False), result.output
 
 
 def built(folder, **extra):

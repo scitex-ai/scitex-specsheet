@@ -28,7 +28,14 @@ from ._table import (
     unanswered,
 )
 from .bare import bare
-from .columns import column_headers, column_viewer, configured_columns, default_heading, proof_assets, replace_anchor
+from .columns import (
+    column_headers,
+    column_viewer,
+    configured_columns,
+    default_heading,
+    proof_assets,
+    replace_anchor,
+)
 from .english import ITEM_WORDS, translate
 
 WALKTHROUGH = "index.html"
@@ -41,7 +48,7 @@ FORWARD = f"""<!DOCTYPE html><meta charset="utf-8"><title>読み合わせ資料<
 TEMPLATE = Path(__file__).resolve().parent / "templates"
 
 
-def row_was(src, rows):
+def row_was(src, rows, version=""):
     """src/row_was.json: names of rows in earlier versions (an earlier build)."""
     path = Path(src) / "row_was.json"
     if not path.is_file():
@@ -61,9 +68,9 @@ def row_was(src, rows):
                 f"{path}: use a row name or a version map for {old}",
             )
         if new and (isinstance(new, dict) or new in known):
-            targets = new.values() if isinstance(new, dict) else (new,)
+            current_target = new.get(version, old) if isinstance(new, dict) else new
             require(
-                old not in known or all(target == old for target in targets),
+                old not in known or current_target == old,
                 f"{path}: {old} still belongs to a current row and cannot point to another",
             )
             found[old] = new
@@ -239,7 +246,9 @@ def outputs(
         else set()
     )
     excerpts = excerpts or {}
-    excerpt_labels = column_labels(case) | {column["key"]: column["label"] for column in columns or ()}
+    excerpt_labels = column_labels(case) | {
+        column["key"]: column["label"] for column in columns or ()
+    }
     extra = "checks" in keys if columns else has_checks(case)
     lang = "ja" if japanese(case) else "en"
     label = say(lang, CHECKS_LABEL, "Checks")
@@ -393,16 +402,26 @@ def outputs(
         )
     if excerpts:
         assets.extend(("excerpts.css", "excerpts.js"))
-        html = html.replace("</head>", '<link rel="stylesheet" href="src/excerpts.css"></head>', 1)
-        html = html.replace("</body>", '<script src="src/excerpts.js"></script></body>', 1)
+        html = html.replace(
+            "</head>", '<link rel="stylesheet" href="src/excerpts.css"></head>', 1
+        )
+        html = html.replace(
+            "</body>", '<script src="src/excerpts.js"></script></body>', 1
+        )
     if has_pdf_marks(excerpts):
         assets.extend(("paper.css", "paper.js"))
-        html = html.replace("</head>", '<link rel="stylesheet" href="src/paper.css"></head>', 1)
+        html = html.replace(
+            "</head>", '<link rel="stylesheet" href="src/paper.css"></head>', 1
+        )
         html = html.replace("</body>", '<script src="src/paper.js"></script></body>', 1)
     if matching:
         assets.extend(("matching-lists.css", "matching-lists.js"))
-        html = html.replace("</head>", '<link rel="stylesheet" href="src/matching-lists.css"></head>', 1)
-        html = html.replace("</body>", '<script src="src/matching-lists.js"></script></body>', 1)
+        html = html.replace(
+            "</head>", '<link rel="stylesheet" href="src/matching-lists.css"></head>', 1
+        )
+        html = html.replace(
+            "</body>", '<script src="src/matching-lists.js"></script></body>', 1
+        )
     was_film = (
         film_was(Path(src).parent / WALKTHROUGH, case.get("chapters", []))
         if src is not None
@@ -466,7 +485,9 @@ def outputs(
         )
     files = {"src/" + n: page_file(n, lang).encode() for n in assets}
     if not video:
-        html = replace_anchor(html, re.compile(r'<button id="follow"[^<]*</button>\n'), "")
+        html = replace_anchor(
+            html, re.compile(r'<button id="follow"[^<]*</button>\n'), ""
+        )
         html = html.replace(
             "</head>",
             "<style>aside,#split,#memo{display:none!important}</style></head>",
@@ -488,10 +509,13 @@ def outputs(
         )
     statements = any(row.get("statements") for row in case["rows"])
     if "proof" in keys or statements:
-        proof_assets(files, matching, proof_column="proof" in keys, statements=statements)
+        proof_assets(
+            files, matching, proof_column="proof" in keys, statements=statements
+        )
     if not columns and (
-        'class="sourcePdf"' in html or
-        'class="proofFile"' in html or (shared and 'class="proofSources"' in html)
+        'class="sourcePdf"' in html
+        or 'class="proofFile"' in html
+        or (shared and 'class="proofSources"' in html)
     ):
         files["src/viewer.js"] = files["src/viewer.js"].replace(
             b"article a", b"article a[data-time]"

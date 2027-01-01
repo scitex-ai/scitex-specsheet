@@ -95,3 +95,27 @@ def test_capability_can_link_to_a_page_in_supporting_material():
     case["rows"][0]["capability_link"] = {"file": "example.pdf", "page": 3}
     html = outputs(case, {})["index.html"].decode()
     assert 'href="src/example.pdf#page=3"' in html
+
+
+@pytest.mark.parametrize(
+    "lang,draft,client,expected",
+    [
+        ("en", False, False, "b935e0b639d92e0e2812a4eafc7de6c0589825adecf385840e2cdf2f7471bb1c"),
+        ("en", False, True, "adc449ab4b54933c2904e3509368c52b580191c3bc9142f497ffe34c9c40d172"),
+        ("en", True, False, "64d2e286bbb889787ba1587db880809dbd09d2a235947b4909f2344653e89618"),
+        ("ja", False, False, "4cea87793fd2a3ac7ee90e3b945ecf9c1541b6545d188ff4d21d6601aef02ea7"),
+        ("ja", False, True, "78bb7ad1166a9e80b552724946748bfe5a7e49618a953937f7d360d01d9558b2"),
+        ("ja", True, False, "e593dce47d2f5b33519e68c0f277daa3de258da6348bd13792559435ad78c914"),
+    ],
+)
+def test_legacy_viewer_bytes_match_baseline(lang, draft, client, expected):
+    import hashlib
+
+    case = sheet()
+    case.update(lang=lang, draft=draft)
+    if draft:
+        case["video"] = ""
+    files = outputs(case, {}, client=client)
+    # Captured on the baseline revision. Includes HTML and print styles.
+    hashes = {key: hashlib.sha256(value).hexdigest() for key, value in sorted(files.items())}
+    assert hashlib.sha256(repr(hashes).encode()).hexdigest() == expected

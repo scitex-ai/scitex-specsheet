@@ -225,7 +225,15 @@ def is_reference(record):
 
 
 def read_part(
-    page, pdf, part, where, cutout, *, read_page=page_characters, read_box=box_text
+    page,
+    pdf,
+    part,
+    where,
+    cutout,
+    *,
+    private_mark=False,
+    read_page=page_characters,
+    read_box=box_text,
 ):
     box, checked = locate_box(page, pdf, part, where, read_page, read_box)
     result = {k: part[k] for k in ("page", "printed_page", "quote") if k in part}
@@ -233,6 +241,12 @@ def read_part(
     if cutout:
         padding = pdf.Rect(-3, -3, 3, 3)
         clip = ((box + padding) * page.rotation_matrix) & page.rect
+        if private_mark and clip == page.rect:
+            clip = box * page.rotation_matrix
+            require(
+                clip != page.rect,
+                f"{where}: a private cut-out cannot cover the whole page",
+            )
         scale = min(2, 1400 / max(clip.width, clip.height))
         image = page.get_pixmap(matrix=pdf.Matrix(scale, scale), clip=clip)
         result["picture"] = b64encode(image.tobytes("png")).decode("ascii")
@@ -276,7 +290,14 @@ def prepare_excerpts(case, src, *, on_new_source=None):
         settings = documents.get(name, {})
         cutout = settings.get("cutout", False) if isinstance(settings, dict) else None
         require(cutout != "shown", f'{where}: use "cutout": true instead of "shown"')
-        require(type(cutout) is bool, f"{where}: cutout must be true or false")
+        require(
+            type(cutout) is bool or cutout == "mark",
+            f'{where}: cutout must be true, false or "mark"',
+        )
+        require(
+            cutout != "mark" or type(settings.get("share", False)) is bool,
+            f"{where}: document share must be true or false",
+        )
         require(
             type(settings.get("show_quote", True)) is bool,
             f"{where}: document show_quote must be true or false",
@@ -342,6 +363,8 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
         )
         show_quote = row_show and settings.get("show_quote", True)
         cutout = settings.get("cutout", False)
+        mark = cutout == "mark"
+        private_mark = mark and settings.get("share") is not True
         if not show_quote:
             cell = (
                 "\n".join(aligned)
@@ -367,18 +390,21 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
                 part,
                 where,
                 cutout,
+                private_mark=private_mark,
                 read_page=read_page,
                 read_box=read_box,
             )
             if not show_quote and _cell_words(display["quote"]) not in cell:
                 raise _missing_quote(display["quote"], cell, where, column)
+            if mark:
+                display["only"] = private_mark
             parts.append(display)
             references.append({"artifact": artifact, "selector": selector})
         rendered.setdefault(key, []).append(
             {
                 **excerpt,
                 "label": settings.get("label", name),
-                "show_quote": show_quote,
+                "show_quote": show_quote and not mark,
                 "parts": parts,
             }
         )

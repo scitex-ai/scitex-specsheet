@@ -1,6 +1,7 @@
 """Excerpt lookup and rendering against invented PDFs."""
 
 import json
+import re
 import shutil
 import zipfile
 from base64 import b64decode
@@ -588,6 +589,90 @@ def excerpt_export(excerpt_job):
     build.export(job, archive)
     with zipfile.ZipFile(archive) as exported:
         yield job / "src", exported
+
+
+@pytest.mark.parametrize("settings, only", [({}, True), ({"share": True}, False)])
+def test_pdf_mark_only_mode_defaults_to_private(source, settings, only):
+    # Arrange
+    case, src = source
+    case["documents"] = {"manual.pdf": {"cutout": "mark", **settings}}
+
+    # Act
+    excerpts, _, _ = prepare_excerpts(case, src)
+    part = excerpts[row_keys(case["rows"])[0]][0]["parts"][0]
+
+    # Assert
+    assert part["only"] is only
+
+
+def test_private_mark_refuses_a_full_page_bbox(source):
+    # Arrange
+    case, src = source
+    case["documents"] = {"manual.pdf": {"cutout": "mark"}}
+    with load_pymupdf().open(src / "manual.pdf") as pdf:
+        bbox = list(pdf[0].rect)
+    case["rows"][0]["excerpts"][0]["parts"][0]["bbox"] = bbox
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="private cut-out cannot cover the whole page"):
+        prepare_excerpts(case, src)
+
+
+@pytest.fixture
+def private_mark_export(excerpt_job):
+    job, case = excerpt_job
+    case["documents"] = {"manual.pdf": {"cutout": "mark"}}
+    (job / "src/case.json").write_text(json.dumps(case))
+    archive = job / "marked.zip"
+    build.run(job, build=True)
+    build.export(job, archive)
+    with zipfile.ZipFile(archive) as exported:
+        yield job, exported
+
+
+def test_private_mark_embeds_only_the_cut_in_build_and_export(private_mark_export):
+    # Arrange
+    job, exported = private_mark_export
+    pages = [(job / "index.html").read_bytes(), exported.read("index.html")]
+    pdf = load_pymupdf()
+
+    # Act
+    images = [
+        [
+            pdf.Pixmap(b64decode(picture)).height
+            for picture in re.findall(rb"data:image/png;base64,([A-Za-z0-9+/=]+)", page)
+        ]
+        for page in pages
+    ]
+
+    # Assert
+    assert [len(heights) == 1 and heights[0] < 100 for heights in images] == [
+        True,
+        True,
+    ]
+
+
+def test_private_mark_writes_no_separate_image(private_mark_export):
+    # Arrange
+    job, _ = private_mark_export
+
+    # Act
+    images = sorted(str(path.relative_to(job)) for path in job.rglob("*.png"))
+
+    # Assert
+    assert images == []
+
+
+def test_private_mark_zip_excludes_original_and_separate_images(private_mark_export):
+    # Arrange
+    _, exported = private_mark_export
+
+    # Act
+    originals = [n for n in exported.namelist() if n.endswith((".pdf", ".png"))]
+
+    # Assert
+    assert originals == []
 
 
 @pytest.mark.parametrize("records", ["[]", "{}", "null", "[{}]", "[", "[1]"])

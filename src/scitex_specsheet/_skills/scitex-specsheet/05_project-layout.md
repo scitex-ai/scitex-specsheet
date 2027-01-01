@@ -66,3 +66,14 @@ sheet after the change.
 The screen serves the generated page and its `src/` files to permitted
 readers. Keep internal material out of the source selection. Opening the
 screen requires its access key. By default the server listens on loopback.
+
+## Add your own script to a page
+
+- Read `article[data-row]` for the row key. The number and specification
+  words identify it across builds. Clips of the same row share the key.
+- Read `#notebook[data-prefix]` for the localStorage prefix. New memos,
+  ticks and edits append one JSON record per key, with a date and, where
+  relevant, a memo ID or row key.
+- Set `document.body.dataset.storageNote` to change the browser-only
+  notice at the next render. The page displays it as plain text.
+- A built page opened as a file makes no HTTP requests on its own.

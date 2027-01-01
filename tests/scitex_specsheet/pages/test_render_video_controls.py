@@ -364,3 +364,106 @@ def test_served_page_saves_memo_in_notes_log(job, served_memo_url, browser_page)
     assert [entry["item"]["text"] for entry in entries] == [
         "The test receipt was legible."
     ]
+
+
+def memo_records(page):
+    return page.evaluate("""() => Object.fromEntries(Object.keys(localStorage)
+        .filter(key => key.startsWith(document.querySelector('#notebook').dataset.prefix))
+        .map(key => [key, JSON.parse(localStorage.getItem(key))]))""")
+
+
+def test_memos_ticks_and_edits_append_json_records(job, draft, browser_page):
+    # Arrange
+    page = browser_page
+    draft[1]["rows"][0]["checks"] = ["The queue number is visible."]
+    draft[1]["rows"][1]["checks"] = ["The receipt is legible."]
+    open_chaptered_video(job, draft, page, 1440)
+    page.locator('label:has(input[name="party"][value="vendor"])').click()
+    row = page.locator("article[data-row]").first.get_attribute("data-row")
+    entry = page.locator("#entry")
+    mark = page.locator("ul.checks input").first
+    own = page.locator(".own").first
+
+    # Act
+    entry.fill("First memo.")
+    entry.press("Control+Enter")
+    mark.check()
+    own.dblclick()
+    editor = own.locator("textarea")
+    editor.fill("Checked the display twice.")
+    editor.press("Control+Enter")
+    before = memo_records(page)
+    entry.fill("Second memo.")
+    entry.press("Control+Enter")
+    mark.uncheck()
+    own.dblclick()
+    editor.fill("Checked the display three times.")
+    editor.press("Control+Enter")
+    after = memo_records(page)
+    kinds = sorted(
+        (
+            record.get("kind", "note"),
+            "date" in record,
+            record.get("row") == row,
+            isinstance(record.get("id"), int),
+        )
+        for record in after.values()
+    )
+
+    # Assert
+    assert ({key: after[key] for key in before}, kinds) == (
+        before,
+        sorted(
+            [
+                ("note", True, False, True),
+                ("confirm", True, True, False),
+                ("text", True, True, False),
+            ]
+            * 2
+        ),
+    )
+
+
+def test_storage_notice_is_plain_text_and_reread_on_render(job, draft, browser_page):
+    # Arrange
+    page = browser_page
+    open_chaptered_video(job, draft, page, 1440)
+    notice = page.locator("#storageInfo")
+    sentences = ["Saved by <b>our browser</b>.", "Saved by <em>this browser</em>."]
+
+    # Act
+    observed = []
+    for sentence in sentences:
+        page.evaluate(
+            "sentence => { document.body.dataset.storageNote = sentence; }", sentence
+        )
+        page.locator("#memo").click()
+        observed.append((notice.text_content(), notice.locator("b,em").count()))
+
+    # Assert
+    assert observed == [(sentence, 0) for sentence in sentences]
+
+
+def test_built_file_sends_no_requests_even_when_saving_a_memo(job, draft, browser_page):
+    # Arrange
+    page = browser_page
+    requests = []
+    page.on(
+        "request",
+        lambda request: (
+            requests.append(request)
+            if request.url.startswith(("http:", "https:"))
+            or request.resource_type in {"fetch", "xhr"}
+            else None
+        ),
+    )
+
+    # Act
+    open_memo_page(job, draft, page, 1440)
+    entry = page.locator("#entry")
+    entry.fill("Kept in this browser.")
+    entry.press("Control+Enter")
+    page.locator("#historyList section").first.wait_for(state="attached")
+
+    # Assert
+    assert requests == []

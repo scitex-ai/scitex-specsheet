@@ -15,6 +15,8 @@
 
 - Open cut-outs at paper size on phones, with sideways scrolling for wide pictures.
 
+- Keep row keys on repeated clips, allow a local storage notice, and omit repeated Proof headings in the proof column.
+
 ## [0.4.0]
 
 - Stop a repository build when an excerpted PDF changed since the last build.

@@ -286,13 +286,13 @@ def render_links(clips, main):
     )
 
 
-def render_proof(entry, main, lang, files=""):
+def render_proof(entry, main, lang, files="", *, heading=True):
     text, clips = proof_parts(entry)
     if not (text.strip() or clips or files):
         return ""
-    label = say(lang, "証拠", "Proof")
+    label = f'<h4>{say(lang, "証拠", "Proof")}</h4>' if heading else ""
     return (
-        f'<section class="proof"><h4>{label}</h4>'
+        f'<section class="proof">{label}'
         f"{render_marks(text, lang=lang)}{render_links(clips, main)}{files}</section>"
     )
 
@@ -308,7 +308,7 @@ def row_proof(row, main, lang, shared, in_column, documents):
         contents = f'<ul class="proofPoints">{"".join(items)}</ul>' if items else ""
     else:
         files = render_sources(proof, lang, shared, documents) if isinstance(proof, dict) else ""
-        contents = render_proof(row, main, lang, files)
+        contents = render_proof(row, main, lang, files, heading=not in_column)
     pictures = "".join(
         picture_html(file["file"], escape(file.get("caption", file["file"])), lang)
         for file in row.get("proof_files", [])
@@ -455,7 +455,7 @@ def render_row(
     else:
         proposal = same
         implementation = link + status
-        attributes = f'data-group="{r["group"]}" class="again"'
+        attributes = f'data-group="{r["group"]}" data-row="{escape(key)}" class="again"'
     proposal_excerpts = render_excerpts(excerpts, lang, column="proposal")
     proposal = (
         f'<div><div class="cellHead"><small>{r["proposal_source"]}</small></div>'

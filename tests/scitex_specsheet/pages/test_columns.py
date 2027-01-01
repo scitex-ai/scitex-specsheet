@@ -272,37 +272,37 @@ def test_changed_viewer_anchor_stops_the_build():
             "en",
             False,
             False,
-            "730881cc88448a68c9cb1a053fba90465bd92494dc696cda8927a7d5549bb969",
+            "c55b2902e9d88b7ae8155558af45d0539116d9fa0ce8bbb048f2bf970829a15c",
         ),
         (
             "en",
             False,
             True,
-            "ad7591db409f661f2254dcab75ed9b37058d02ea5e95be0b5b8f37a801f7de3b",
+            "135c3f27152298291717e4bb5f72aff3c5db2c1ab8188f1e796f51ceaac5f4c5",
         ),
         (
             "en",
             True,
             False,
-            "b41a1b9899813c41241446b2fe01a4cb89b4aa826650e11fcfb585b8043c1b1a",
+            "82ffcdcafd790309e250fb2073d458fa109622afc4cb8c2e76dd89fc74c1f738",
         ),
         (
             "ja",
             False,
             False,
-            "315898f31d396b22b3f3ed3cd5e0c907a4b473ca1939109d2220357ffcf0523d",
+            "948017d1bd7de201999566c4aa7c7741a7def1c1a0e6e6930cf8e18bcbe725cb",
         ),
         (
             "ja",
             False,
             True,
-            "2123a77e62c2b9df2e05ff031808a7d75ce40b3fc8b75ea68c8295681bbbcfda",
+            "b68b5f7cd9d882c836c7ca2a3946f3177609b828f718eaf8a144c676ed543207",
         ),
         (
             "ja",
             True,
             False,
-            "c4e34bcc3d97a7a8c9438413737e25c8433fe01f8ff814eb1b7740b6006fdc82",
+            "42d57888e7e4e19a91bab313b9388ca01961b0f71861bcfa8c452c1f3b90914a",
         ),
     ],
 )
@@ -315,7 +315,7 @@ def test_legacy_viewer_bytes_match_baseline(lang, draft, client, expected):
 
     # Act
     files = outputs(case, {}, client=client)
-    # Includes the HTML, its asset version strings and the revised memo controls.
+    # Includes the HTML and its asset version strings for the memo notice.
     hashes = {
         key: hashlib.sha256(value).hexdigest() for key, value in sorted(files.items())
     }
@@ -647,3 +647,53 @@ def test_printed_source_and_row_number_have_separate_lines(print_case):
 
     # Assert
     assert "manual.pdf\nClause 01" in text
+
+
+@pytest.mark.parametrize(
+    "settings,heading_count",
+    [
+        ({}, 1),
+        ({"columns": [choice(), choice("proof", "Proof")]}, 0),
+    ],
+)
+@pytest.mark.parametrize("proof", ["Display log", {"text": "Display log"}])
+def test_whole_row_proof_heading_appears_only_without_proof_column(
+    settings, heading_count, proof
+):
+    # Arrange
+    case = sheet()
+    case.update(settings)
+    case["rows"][0]["proof"] = proof
+
+    # Act
+    html = outputs(case, {})["index.html"].decode()
+
+    # Assert
+    assert (
+        html.count('<section class="proof"><h4>Proof</h4>'),
+        "Display log" in html,
+    ) == (heading_count, True)
+
+
+def test_row_key_stays_the_same_across_clips_and_builds():
+    # Arrange
+    case = sheet()
+    row = case["rows"][0]
+    row["clips"] = [
+        {"id": "a", "start": 0, "title": "First"},
+        {"id": "b", "start": 1, "title": "Second"},
+    ]
+    case["order"] = "video"
+    before = outputs(case, {})["index.html"].decode()
+    row["implementation"] = "The lamp was replaced."
+    row["clips"][0]["start"] = 2
+
+    # Act
+    after = outputs(case, {})["index.html"].decode()
+    keys = [
+        re.findall(r'<article[^>]+\bdata-row="([^"]+)"', html)
+        for html in (before, after)
+    ]
+
+    # Assert
+    assert len(keys[0]) == 2 and len(set(keys[0])) == 1 and keys[0] == keys[1]

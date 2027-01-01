@@ -257,7 +257,7 @@
     }
     info.textContent = temporary ? "一時保存のみです。画面を離れる前に履歴を保存してください。" :
       remote ? (shared || "メモとチェックは共有先にも保存されます。") :
-      "メモとチェックは、このブラウザだけに記録します。相手と見せ合うときは、共有用に保存したファイルを渡してください。";
+      (document.body.dataset.storageNote ?? "メモとチェックは、このブラウザだけに記録します。相手と見せ合うときは、共有用に保存したファイルを渡してください。");
     byId("exportNotes").disabled = byId("shareNotes").disabled = !records.size;
     confirms();
   }

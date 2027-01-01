@@ -11,6 +11,10 @@ from ._wording import check_wording
 
 LINK = re.compile(r"(?<!!)\[([^\[\]\n]+)\]\(([^()\s]+)\)")
 LOCAL = re.compile(r"src/([A-Za-z0-9_-][A-Za-z0-9_.-]*)")
+FILE_ENDINGS = (
+    ".csv", ".htm", ".html", ".jpeg", ".jpg", ".json", ".md", ".mp4",
+    ".pdf", ".png", ".srt", ".svg", ".txt", ".vtt", ".zip",
+)
 
 
 def local_name(target):
@@ -40,7 +44,10 @@ def link_html(escaped):
 
 
 def words_only(text):
-    return LINK.sub(lambda match: match[1], text)
+    return LINK.sub(
+        lambda match: match[1] if local_name(match[2]) or https(match[2]) else match[0],
+        text,
+    )
 
 
 def wording_text(html):
@@ -142,8 +149,15 @@ def result_files(case, src, *, sharing=False, wording=False):
         for match in LINK.finditer(text):
             target = match[2]
             name = local_name(target)
-            require(name or https(target), f"{where}: invalid result link {target}")
             if name is None:
+                looks_like_address = (
+                    any(marker in target for marker in ("/", ":", '\\'))
+                    or target.lower().endswith(FILE_ENDINGS)
+                )
+                require(
+                    not looks_like_address or https(target),
+                    f"{where}: invalid result link {target}",
+                )
                 continue
             require(
                 name

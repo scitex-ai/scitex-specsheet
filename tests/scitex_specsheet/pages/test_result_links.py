@@ -9,11 +9,12 @@ import test_render_agreed
 
 from scitex_specsheet.pages import build
 from scitex_specsheet.pages._table import render_marks
-from scitex_specsheet.pages.result_links import result_files, words_only
+from scitex_specsheet.pages.result_links import link_html, result_files, words_only
 
 job = test_build.job
 browser_page = test_render_agreed.browser_page
 TARGET = "[Sample result](src/report.txt)"
+BRACKETS = "配列[0](説明) [1](注)"
 
 
 def with_result(job, *, share=False):
@@ -32,7 +33,12 @@ def with_result(job, *, share=False):
     [
         "http://example.org",
         "//example.org",
-        "javascript:test",
+        "javascript:x",
+        "../a.pdf",
+        "src/../a.pdf",
+        "file.pdf",
+        "file.PDF",
+        r"folder\result",
         "src/../report.txt",
         "/report.txt",
     ],
@@ -44,6 +50,21 @@ def test_result_links_refuse_other_targets(tmp_path, address):
     with pytest.raises(ValueError, match="invalid result link"):
         # Assert
         result_files(case, tmp_path)
+
+
+def test_bracketed_notes_are_literal(tmp_path):
+    # Arrange
+    case = {"rows": [{"implementation": BRACKETS}]}
+
+    # Act
+    files = result_files(case, tmp_path)
+
+    # Assert
+    assert (files, link_html(BRACKETS), words_only(BRACKETS)) == (
+        [],
+        BRACKETS,
+        BRACKETS,
+    )
 
 
 @pytest.fixture(params=["missing", "symlink"])
@@ -129,7 +150,7 @@ def test_result_links_render_the_same_after_editing(job, browser_page):
     page.locator('label:has(input[name="party"][value="vendor"])').click()
     own = page.locator("article[data-row] .own").first
     expected = (
-        f"{TARGET}\n[Public result](https://example.org/report?lang=en&mode=plain)"
+        f"{TARGET}\n[Public result](https://example.org/report?lang=en&mode=plain)\n{BRACKETS}"
     )
     # Act
     own.click()

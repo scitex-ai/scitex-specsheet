@@ -594,3 +594,50 @@ def test_excerpt_for_a_column_left_out_of_the_page_stops_the_build(source):
     # Assert
     with pytest.raises(ValueError, match=r"Test A.*manual.pdf.*'proposal' is not in"):
         prepare_excerpts(case, src)
+
+
+@pytest.fixture
+def wide_cutout(source):
+    case, src = source
+    case["columns"].append(choice("implementation", "Work"))
+    case["documents"] = {"manual.pdf": {"cutout": True}}
+    words = "A long line across the original page, with room for the reader to see every word."
+    with load_pymupdf().open(src / "manual.pdf") as pdf:
+        pdf[0].insert_text((40, 110), words, fontsize=13)
+        pdf.saveIncr()
+    case["rows"][0]["excerpts"][0]["parts"] = [{"page": 1, "quote": words}]
+    parts, _, _ = prepare_excerpts(case, src)
+    for name, data in outputs(case, {}, excerpts=parts).items():
+        (src.parent / name).write_bytes(data)
+    yield src.parent / "index.html"
+
+
+@pytest.mark.parametrize("width", [1600, 390], ids=["desktop", "phone"])
+def test_wide_cutout_overlays_folded_strip_within_screen(wide_cutout, browser_page, width):
+    # Arrange
+    browser_page.set_viewport_size({"width": width, "height": 800})
+    browser_page.goto(wide_cutout.as_uri())
+    browser_page.locator('.columns > [data-column="proposal"] [data-fold]').first.click()
+    control = browser_page.locator(".excerptToggle").first
+
+    # Act
+    control.hover()
+    fits = browser_page.locator(".excerptCutout").first.evaluate("""panel => {
+      const rect = panel.getBoundingClientRect();
+      const image = panel.querySelector("img");
+      const strip = document.querySelector(
+        '.columns [data-column="proposal"].folded > .reopen'
+      ).getBoundingClientRect();
+      const x = Math.max(rect.left, strip.left) + 1;
+      const y = Math.max(rect.top, strip.top) + 1;
+      const overlay = x < Math.min(rect.right, strip.right) &&
+        y < Math.min(rect.bottom, strip.bottom) &&
+        panel.contains(document.elementFromPoint(x, y));
+      const widthFits = innerWidth === 390 ? rect.width === 390
+        : rect.width >= 600 && image.getBoundingClientRect().width <= image.naturalWidth;
+      return widthFits && overlay && rect.left >= 0 && rect.top >= 0 &&
+        rect.right <= innerWidth && rect.bottom <= innerHeight;
+    }""")
+
+    # Assert
+    assert fits

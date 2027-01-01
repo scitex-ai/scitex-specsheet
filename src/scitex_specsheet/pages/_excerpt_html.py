@@ -5,10 +5,14 @@ from html import escape
 from ._case import say
 
 
-def excerpt_part(part, lang):
-    page = part.get("printed_page") or say(
-        lang, f"PDF {part['page']} ページ", f"PDF page {part['page']}"
-    )
+def excerpt_part(part, lang, *, label_printed=False):
+    printed = part.get("printed_page")
+    if printed is None:
+        page = say(lang, f"PDF {part['page']} ページ", f"PDF page {part['page']}")
+    elif label_printed:
+        page = say(lang, f"{printed} ページ", f"page {printed}")
+    else:
+        page = printed
     label = escape(str(page))
     quote = escape(part["quote"])
     status = (
@@ -37,7 +41,10 @@ def render_excerpts(excerpts, lang, labels=None, *, column=None):
         name = escape(excerpt["document"])
         if column is None:
             name = f"{escape(labels[excerpt['column']])} · {name}"
-        parts = "".join(excerpt_part(part, lang) for part in excerpt["parts"])
+        parts = "".join(
+            excerpt_part(part, lang, label_printed=column is not None)
+            for part in excerpt["parts"]
+        )
         blocks.append(f"<div><strong>{name}</strong><ol>{parts}</ol></div>")
     return (
         '\n<section class="rowExcerpts">' + "".join(blocks) + "</section>"

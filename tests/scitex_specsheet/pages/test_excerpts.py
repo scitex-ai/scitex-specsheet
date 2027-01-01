@@ -13,6 +13,7 @@ from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages import build, checkitems
 from scitex_specsheet.pages.quotes import check_verbatim
 from scitex_specsheet.verify import validate
+from scitex_specsheet.pages._excerpt_html import render_excerpts
 from scitex_specsheet.pages._table import row_keys
 from scitex_specsheet.pages.excerpts import prepare_excerpts
 from scitex_specsheet.pages.render import outputs
@@ -259,3 +260,20 @@ def test_proposal_check_items_ignore_excerpts(verification_sheet):
 
     # Assert
     assert result is None
+
+
+@pytest.mark.parametrize(
+    "lang, printed, expected",
+    [("en", 7, "page 7"), ("ja", 7, "7 ページ"), ("en", "A-3", "page A-3"), ("ja", "A-3", "A-3 ページ")],
+)
+def test_printed_page_labels_include_the_page_word(lang, printed, expected):
+    # Arrange
+    excerpt = {"column": "spec", "document": "manual.pdf", "parts": [
+        {"page": 2, "printed_page": printed, "quote": "Green light", "checked": True},
+    ]}
+
+    # Act
+    html = render_excerpts([excerpt], lang, column="spec")
+
+    # Assert
+    assert f'<span class="excerptPage">{expected}</span>' in html

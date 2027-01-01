@@ -2,6 +2,7 @@
 
 import json
 import zipfile
+from base64 import b64decode
 
 import pytest
 import test_build
@@ -12,7 +13,7 @@ from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages import build, checkitems
 from scitex_specsheet.pages._excerpt_html import render_excerpts
 from scitex_specsheet.pages._table import row_keys
-from scitex_specsheet.pages.excerpts import prepare_excerpts
+from scitex_specsheet.pages.excerpts import prepare_excerpts, read_part
 from scitex_specsheet.pages.quotes import check_verbatim
 from scitex_specsheet.pages.render import outputs
 from scitex_specsheet.verify import validate
@@ -146,6 +147,73 @@ def test_box_on_text_page_must_contain_the_quote(source):
     # Assert
     with pytest.raises(ValueError, match="does not equal the quote"):
         prepare_excerpts(case, src)
+
+
+@pytest.fixture
+def text_page():
+    pdf = load_pymupdf()
+    with pdf.open() as document:
+        yield pdf, document.new_page()
+
+
+@pytest.mark.parametrize(
+    ("lines", "quote", "font"),
+    [
+        (("緑のランプが", "点灯します。"), "緑のランプが点灯します。", "japan"),
+        (("The lamp", "turns green."), "The lamp\tturns green.", "helv"),
+        (("Start the mon", "itor."), "Start the monitor.", "helv"),
+    ],
+    ids=["Japanese", "English", "split-word"],
+)
+def test_wrapped_pdf_quote_keeps_both_lines_in_the_cutout(text_page, lines, quote, font):
+    # Arrange
+    pdf, page = text_page
+    page.insert_text((40, 60), lines[0], fontname=font)
+    page.insert_text((40, 85), lines[1], fontname=font)
+
+    # Act
+    shown, selector = read_part(page, pdf, {"page": 1, "quote": quote}, "source", True)
+    image = pdf.Pixmap(b64decode(shown["picture"]))
+    box = pdf.Rect(selector["bbox"])
+    lines_inside = [pdf.Point(41, y) in box for y in (60, 85)]
+
+    # Assert
+    assert (shown["quote"], lines_inside, image.height >= 70) == (
+        quote, [True, True], True,
+    )
+
+
+def test_wrapped_occurrence_can_be_selected(text_page):
+    # Arrange
+    pdf, page = text_page
+    page.insert_text((40, 60), "Green light")
+    page.insert_text((40, 110), "Green")
+    page.insert_text((40, 130), "light")
+    part = {"page": 1, "quote": "Green light", "occurrence": 2}
+
+    # Act
+    _, selector = read_part(page, pdf, part, "source", False)
+    top, bottom = selector["bbox"][1::2]
+
+    # Assert
+    assert 90 < top < 110 < 130 < bottom
+
+
+@pytest.mark.parametrize("wrapped", [False, True], ids=["single-line", "wrapped"])
+def test_bbox_matches_the_selected_occurrence(text_page, wrapped):
+    # Arrange
+    pdf, page = text_page
+    page.insert_text((40, 60), "緑のランプ", fontname="japan")
+    page.insert_text((40, 110), "緑の", fontname="japan")
+    page.insert_text((40, 130), "ランプ", fontname="japan")
+    bounds = [30, 95, 180, 140] if wrapped else [30, 40, 180, 70]
+    part = {"page": 1, "quote": "緑のランプ", "bbox": bounds}
+
+    # Act
+    shown, _ = read_part(page, pdf, part, "source", True)
+
+    # Assert
+    assert shown["checked"]
 
 
 def test_scan_with_manual_box_is_marked_unchecked(source):

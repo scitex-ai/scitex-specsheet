@@ -6,6 +6,7 @@ import re
 from base64 import b64encode
 
 from .._pdf import load_pymupdf
+from ..source import SPACE
 from ..storage import english_name
 from ._case import require
 from ._table import row_keys
@@ -55,12 +56,8 @@ def excerpt_parts(case):
             yield key, ref, excerpt
 
 
-def words(text):
-    return " ".join(text.split())
-
-
 def page_characters(page, pdf):
-    """Return normalized text and the matching rectangle for each character."""
+    """Return non-whitespace text and the rectangle for each character."""
     flags = pdf.TEXTFLAGS_RAWDICT & ~pdf.TEXT_PRESERVE_IMAGES
     stream = page.get_text("rawdict", flags=flags, sort=True)
     characters, boxes = [], []
@@ -68,22 +65,16 @@ def page_characters(page, pdf):
         for line in block.get("lines", ()):
             for span in line["spans"]:
                 for char in span["chars"]:
-                    if not char["c"].isspace():
-                        characters.append(char["c"])
-                        boxes.extend([char["bbox"]] * len(char["c"]))
-                    elif characters and characters[-1] != " ":
-                        characters.append(" ")
-                        boxes.append(None)
-            if characters and characters[-1] != " ":
-                characters.append(" ")
-                boxes.append(None)
-    return "".join(characters).rstrip(), boxes
+                    letters = SPACE.sub("", char["c"])
+                    characters.append(letters)
+                    boxes.extend([char["bbox"]] * len(letters))
+    return "".join(characters), boxes
 
 
 def locate_box(page, pdf, part, where):
     quote = part.get("quote")
-    require(isinstance(quote, str) and words(quote), f"{where}: quote must be text")
-    quote = words(quote)
+    require(isinstance(quote, str) and quote.strip(), f"{where}: quote must be text")
+    quote = SPACE.sub("", quote)
     printed = part.get("printed_page")
     require(
         "printed_page" not in part
@@ -110,7 +101,8 @@ def locate_box(page, pdf, part, where):
             f"{where}: bbox must be inside the PDF page",
         )
         require(
-            not text or words(page.get_text("text", clip=rect, sort=True)) == quote,
+            not text
+            or SPACE.sub("", page.get_text("text", clip=rect, sort=True)) == quote,
             f"{where}: text inside bbox does not equal the quote",
         )
         return rect, bool(text)
@@ -130,8 +122,7 @@ def locate_box(page, pdf, part, where):
     start = hits[index - 1]
     rect = pdf.Rect()
     for box in boxes[start : start + len(quote)]:
-        if box:
-            rect |= pdf.Rect(box)
+        rect |= pdf.Rect(box)
     return rect, True
 
 

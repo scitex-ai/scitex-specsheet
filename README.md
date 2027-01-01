@@ -144,7 +144,8 @@ Reading-sheet commands that validate a video need `ffprobe`. The video example,
 
 ### Installed guides
 
-The wheel includes the guides for your installed version.
+The wheel includes the guides for your installed version. To read the newest ones
+before installing, open them [on GitHub](https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md).
 
 ```bash
 scitex-specsheet dev skills list

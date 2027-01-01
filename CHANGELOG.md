@@ -5,6 +5,9 @@
 - Stop a repository build when an excerpted PDF changed since the last build.
   Versions 0.3.0 and 0.3.1 checked this only for standalone sheets.
 - `page build` names each excerpt PDF that it uses without a saved reference.
+- `version keep` accepts a project folder and keeps its built page. It refuses a
+  folder without one.
+- The guides give examples that run as pasted.
 - Organize the command line by command group. Commands and options are unchanged.
 
 ## [0.3.1]

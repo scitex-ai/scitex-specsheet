@@ -243,8 +243,8 @@ def read_part(
     }
 
 
-def prepare_excerpts(case, src):
-    """Return rendered parts, Clew records and the sources selected for cut-outs."""
+def prepare_excerpts(case, src, *, on_new_source=None):
+    """Prepare excerpts and optionally report PDFs without a saved reference."""
     entries = list(excerpt_parts(case))
     if not entries:
         return {}, [], set()
@@ -300,6 +300,9 @@ def prepare_excerpts(case, src):
         captured = capture(references, root=src)
     except (OSError, ValueError) as error:
         raise ValueError(f"{'; '.join(contexts.values())}: {error}") from error
+    if on_new_source is not None:
+        for name in sorted(contexts.keys() - previous.keys()):
+            on_new_source(name)
     return rendered, captured, images
 
 

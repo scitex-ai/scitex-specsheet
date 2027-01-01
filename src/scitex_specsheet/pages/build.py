@@ -338,7 +338,13 @@ def run(folder, build=False):
     ending = checkitems.ending_for(folder)
     rates = validate(case, src, check_ending=ending)
     case = render_results(case, src)
-    excerpts, references, cutouts = prepare_excerpts(case, src)
+    excerpts, references, cutouts = prepare_excerpts(
+        case,
+        src,
+        on_new_source=(lambda name: click.echo(f"New source document: {name}"))
+        if build
+        else None,
+    )
     files = {"src/media.sha256.json": media_manifest(src, rates)}
     if references:
         files[f"src/{REFERENCES}"] = (json.dumps(references, indent=2) + "\n").encode()

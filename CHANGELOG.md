@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.4.0]
+
+- `page build` names each excerpt PDF that it uses without a saved reference.
+- Organize the command line by command group. Commands and options are unchanged.
+
 ## [0.3.1]
 
 - Pad PDF cut-outs without changing reference boxes, and find quotes on rotated pages in reading order.

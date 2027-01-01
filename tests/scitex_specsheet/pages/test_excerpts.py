@@ -7,11 +7,13 @@ from base64 import b64decode
 import pytest
 import test_build
 import test_render_agreed
+from click.testing import CliRunner
 from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages._excerpt_html import render_excerpts
 from scitex_specsheet.pages.excerpts import prepare_excerpts, read_part
 from test_columns import choice, sheet
 
+from scitex_specsheet._cli import main
 from scitex_specsheet.pages import build, checkitems
 from scitex_specsheet.pages._table import row_keys
 from scitex_specsheet.pages.quotes import check_verbatim
@@ -590,6 +592,53 @@ def test_build_accepts_a_new_document_with_existing_references(second_excerpt):
         "manual.pdf",
         "second.pdf",
     ]
+
+
+def test_page_build_reports_unrecorded_pdf_once(excerpt_job):
+    # Arrange
+    job, case = excerpt_job
+    case["rows"][0]["excerpts"] *= 2
+    (job / "src/case.json").write_text(json.dumps(case))
+
+    # Act
+    result = CliRunner().invoke(main, ["page", "build", str(job)])
+
+    # Assert
+    assert (
+        result.exit_code,
+        result.output.count("New source document: manual.pdf"),
+    ) == (0, 1)
+
+
+def test_page_build_reports_only_the_new_pdf(second_excerpt):
+    # Arrange
+    job, case, added = second_excerpt
+    build.run(job, build=True)
+    case["rows"][0]["excerpts"].append(added)
+    (job / "src/case.json").write_text(json.dumps(case))
+
+    # Act
+    result = CliRunner().invoke(main, ["page", "build", str(job)])
+    notices = [
+        line
+        for line in result.output.splitlines()
+        if line.startswith("New source document:")
+    ]
+
+    # Assert
+    assert (result.exit_code, notices) == (0, ["New source document: second.pdf"])
+
+
+def test_page_rebuild_omits_the_saved_pdf_notice(excerpt_job):
+    # Arrange
+    job, _ = excerpt_job
+    build.run(job, build=True)
+
+    # Act
+    result = CliRunner().invoke(main, ["page", "build", str(job)])
+
+    # Assert
+    assert (result.exit_code, "New source document:" in result.output) == (0, False)
 
 
 def test_deleting_saved_references_accepts_the_reviewed_change(excerpt_job):

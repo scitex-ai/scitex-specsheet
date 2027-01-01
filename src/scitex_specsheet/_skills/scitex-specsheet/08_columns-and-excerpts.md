@@ -100,3 +100,4 @@ Set `"show_quote": false` on a row or under `documents["manual.pdf"]` to omit
 the duplicate excerpt text. Every affected quote must already appear in its own
 specification or proposal cell, ignoring whitespace. The document and page
 remain visible, along with the button or picture if cut-outs are enabled.
+For quotes spanning several list points, write the quote with the same line breaks as the cell.

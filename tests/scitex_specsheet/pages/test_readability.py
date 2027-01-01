@@ -270,6 +270,25 @@ def test_read_names_invalid_forbidden_words_configuration(tmp_path, words):
 
 
 @pytest.mark.parametrize("proof_setting,expected", [({}, False), (None, True)])
+def test_read_point_limit_depends_on_proof_check(tmp_path, proof_setting, expected):
+    # Arrange
+    row = {"ref": "2.4a", "implementation": "- As needed.\n" * 8}
+    kept = write_case(tmp_path, [row])
+    (kept / "case.json").write_text(
+        json.dumps({"rows": [row], "proof_check": proof_setting})
+    )
+
+    # Act
+    result = CliRunner().invoke(main, ["page", "read", str(tmp_path)])
+
+    # Assert
+    assert (
+        "8 points exceeds the per-answer limit of 5." in result.output,
+        "vague wording: as needed" in result.output,
+    ) == (expected, True)
+
+
+@pytest.mark.parametrize("proof_setting,expected", [({}, False), (None, True)])
 def test_read_open_check_hint_uses_row_ref(tmp_path, proof_setting, expected):
     # Arrange
     row = {"ref": "2.4a", "implementation": "- [ ] Check display."}

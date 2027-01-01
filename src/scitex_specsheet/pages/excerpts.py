@@ -17,6 +17,7 @@ from ._table import row_keys
 from .columns import configured_columns
 
 LIST_MARKER = re.compile(r"(?m)^[ \t\u3000]*(?:・|-[ \t]+)")
+INLINE_LIST_MARKER = re.compile(r"・|(?<!\S)-[ \t]+")
 
 
 def clew_functions():
@@ -313,6 +314,16 @@ def _cell_words(text):
     return SPACE.sub("", LIST_MARKER.sub("", text))
 
 
+def _missing_quote(quote, cell, where, column):
+    message = (
+        f"{where}: show_quote is false but the quote is missing from the {column} cell"
+    )
+    without_markers = SPACE.sub("", INLINE_LIST_MARKER.sub("", quote))
+    if without_markers and without_markers in cell:
+        message += "; write the quote with the same line breaks as the cell"
+    return ValueError(message)
+
+
 def render_parts(entries, rows, documents, previous, opened, pdf):
     @lru_cache(maxsize=32)
     def load_page(name, number):
@@ -363,10 +374,8 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
             )
             if not show_quote or cutout == "shown":
                 in_cell = _cell_words(display["quote"]) in cell
-                require(
-                    show_quote or in_cell,
-                    f"{where}: show_quote is false but the quote is missing from the {column} cell",
-                )
+                if not show_quote and not in_cell:
+                    raise _missing_quote(display["quote"], cell, where, column)
                 if cutout == "shown":
                     display["quote_in_cell"] = in_cell
             parts.append(display)

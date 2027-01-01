@@ -139,9 +139,9 @@ def _text_hints(text):
         yield f"vague wording: {', '.join(vague)}."
 
 
-def _answer_hints(answer, status, limits):
+def _answer_hints(answer, status, limits, *, check_points):
     points = len(POINT.findall(answer))
-    if points > limits["max_points"]:
+    if check_points and points > limits["max_points"]:
         yield f"{points} points exceeds the per-answer limit of {limits['max_points']}."
     length = _length(answer)
     if length > limits["max_answer_chars"]:
@@ -194,7 +194,10 @@ def _entry_hints(entry, label, limits, forbidden_words, *, allow_open=False):
             if key == "implementation" and not allow_open and OPEN_TASK.search(answer):
                 yield f"{label} {key}: contains an open task box."
             for hint in _answer_hints(
-                answer, status if key == "implementation" else "", limits
+                answer,
+                status if key == "implementation" else "",
+                limits,
+                check_points=not allow_open,
             ):
                 yield f"{label} {key}: {hint}"
 

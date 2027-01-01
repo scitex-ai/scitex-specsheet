@@ -11,14 +11,14 @@ import pytest
 import test_build
 import test_render_agreed
 from click.testing import CliRunner
-from scitex_specsheet._pdf import load_pymupdf
-from scitex_specsheet.pages._excerpt_html import render_excerpts, render_shown_cutouts
-from scitex_specsheet.pages.excerpts import prepare_excerpts, read_part
 from test_columns import choice, sheet
 
 from scitex_specsheet._cli import main
+from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages import build, checkitems
+from scitex_specsheet.pages._excerpt_html import render_excerpts, render_shown_cutouts
 from scitex_specsheet.pages._table import row_keys
+from scitex_specsheet.pages.excerpts import prepare_excerpts, read_part
 from scitex_specsheet.pages.quotes import check_verbatim
 from scitex_specsheet.pages.render import outputs
 from scitex_specsheet.verify import validate
@@ -1520,6 +1520,26 @@ def test_hidden_quote_may_include_a_rendered_list_marker(hidden_quote, marker):
 
     # Assert
     assert parts[row_keys(case["rows"])[0]][0]["parts"][0]["checked"]
+
+
+def test_hidden_quote_with_inline_markers_explains_line_breaks(hidden_quote):
+    # Arrange
+    case, src = hidden_quote
+    row = case["rows"][0]
+    row["proposal"] = "- Green light\n- Red light"
+    row["excerpts"][0]["column"] = "proposal"
+    quote = "・Green light ・Red light"
+    row["excerpts"][0]["parts"][0]["quote"] = quote
+    with load_pymupdf().open(src / "manual.pdf") as pdf:
+        pdf[0].insert_text((40, 110), quote, fontname="japan")
+        pdf.saveIncr()
+
+    # Act
+    # Assert
+    with pytest.raises(
+        ValueError, match="write the quote with the same line breaks as the cell"
+    ):
+        prepare_excerpts(case, src)
 
 
 @pytest.mark.parametrize("wide_shown_page", ["shown", True], indirect=True)

@@ -261,25 +261,16 @@
     byId("exportNotes").disabled = byId("shareNotes").disabled = !records.size;
     confirms();
   }
-  const memoButton = byId("memo"), notebook = byId("notebook");
-  notebook.addEventListener("focusin", () => memoButton.setAttribute("aria-pressed", "true"));
-  notebook.addEventListener("focusout", e => {
-    if (!notebook.contains(e.relatedTarget)) memoButton.setAttribute("aria-pressed", "false");
+  const editor = setupMemoEditor({
+    refresh() {
+      read();
+      if (!entry.value) start(here());
+      render();
+    },
+    clear() { entry.value = ""; start(here()); render(); },
+    record,
+    askWho: () => askWho("ここで、どちらの会社かを選ぶと、メモが保存されます。"),
   });
-  memoButton.onclick = () => {
-    video.pause();
-    if (folded.delete(VIDEO)) layout();
-    read();
-    if (!entry.value) start(here());
-    render();
-    memoButton.setAttribute("aria-pressed", "true");
-    notebook.scrollIntoView({block:"nearest"});
-    entry.focus();
-  };
-  byId("cancelEdit").onclick = () => { entry.value = ""; start(here()); render(); };
-  entry.oninput = () => {
-    for (const b of list.querySelectorAll("section button:nth-child(2)")) b.disabled = !!entry.value;
-  };
   function record(separate) {
     const text = entry.value.trim();
     if (!text) return;
@@ -290,7 +281,7 @@
       info.textContent = "別のタブで改訂されました。入力内容は未保存です。最新版を確認してください。";
       return;
     }
-    if (!party()) return askWho("ここで、どちらの会社かを選ぶと、メモが保存されます。");
+    if (!party()) return editor.requestParty();
     const date = new Date().toISOString();
     const id = point.id && !separate ? point.id : Math.max(0,...timeline().map(n => n.id))+1;
     const item = {...point,id,text,date,party:party(),rev:separate ? 1 : point.rev};
@@ -299,20 +290,8 @@
     start(here());
     render();
     info.textContent = version(item)+"を保存しました。"+info.textContent;
-    // Saved: the keys belong to the video again, so that Space goes on.
-    document.activeElement?.blur();
+    return true;
   }
-  // Leaving the box has saved the note already when the button is pressed: the button must
-  // not keep the keys, or Space does not start the film again.
-  byId("record").onclick = () => { record(false); if (!entry.value) byId("record").blur(); };
-  entry.onblur = () => { if (document.activeElement !== entry) record(false); };
-  byId("saveSeparate").onclick = () => record(true);
-  entry.onkeydown = e => {
-    if (!e.isComposing && (e.ctrlKey || e.metaKey) && e.key === "Enter") {
-      e.preventDefault();
-      byId("record").click();
-    }
-  };
   function download(name, text, type) {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([text],{type}));
@@ -787,7 +766,7 @@
     hint.hidden = true;
     waiting = null;
     if (cell && party() === "vendor") editText(cell);
-    if (entry.value.trim() && document.activeElement !== entry) record(false);
+    if (entry.value.trim() && document.activeElement !== entry) editor.save(false);
   });
   // The steps are under 8 pt in print: the validator then reads them as our label, not as words
   // of the 仕様書.

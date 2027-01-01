@@ -141,3 +141,150 @@ def test_video_chapter_actions_update_tooltip_and_set_playback_speed(
         selected_title,
         video.evaluate("video => video.playbackRate"),
     ) == (shortcut_selected, selected_text, 1.5)
+
+
+def open_memo_page(job, draft, page, width):
+    open_chaptered_video(job, draft, page, width)
+    page.locator('label:has(input[name="party"][value="client"])').click()
+    movie = page.locator("#movie")
+    movie.scroll_into_view_if_needed()
+    movie.focus()
+    return movie
+
+
+def open_fullscreen_memo(job, draft, page, width):
+    movie = open_memo_page(job, draft, page, width)
+    movie.evaluate("movie => { movie.currentTime = 2; }")
+    page.wait_for_function("!document.querySelector('#movie').seeking")
+    page.keyboard.press("f")
+    page.wait_for_function("document.fullscreenElement?.matches('aside')")
+    page.keyboard.press("Control+m")
+    return page.locator("#entry")
+
+
+@pytest.mark.parametrize("width", [1_440, 390])
+def test_memo_shortcut_leaves_a_visible_movie_in_place(job, draft, browser_page, width):
+    # Arrange
+    page = browser_page
+    movie = open_memo_page(job, draft, page, width)
+    page.set_viewport_size({"width": width, "height": 1_080})
+    entry = page.locator("#entry")
+    entry.fill("The queue display was checked.\n" * 40)
+    page.keyboard.press("Control+Enter")
+    page.locator("#historyList section").wait_for(state="attached")
+    movie.evaluate("movie => { movie.parentElement.scrollTop = 0; movie.focus(); }")
+    before = movie.bounding_box()
+
+    # Act
+    page.keyboard.press("Control+m")
+    after = movie.bounding_box()
+    ready = entry.evaluate("""entry => {
+        const box = entry.getBoundingClientRect();
+        const panel = entry.closest('aside').getBoundingClientRect();
+        return document.activeElement === entry && box.top >= panel.top &&
+            box.bottom <= Math.min(innerHeight, panel.bottom) + 1;
+    }""")
+
+    # Assert
+    assert (after, ready) == (before, True)
+
+
+def test_mobile_memo_shortcut_scrolls_only_enough_to_fit_the_entry(
+    job, draft, browser_page
+):
+    # Arrange
+    page = browser_page
+    movie = open_memo_page(job, draft, page, 390)
+    entry = page.locator("#entry")
+    film_before = movie.bounding_box()
+    clipped = entry.evaluate("""el => {
+        const panel = el.closest('aside');
+        return Math.ceil(el.getBoundingClientRect().bottom -
+            (panel.getBoundingClientRect().top + panel.clientHeight));
+    }""")
+
+    # Act
+    page.keyboard.press("Control+m")
+    film_after = movie.bounding_box()
+    visible = entry.evaluate(
+        "el => document.elementFromPoint(el.getBoundingClientRect().x + 5, el.getBoundingClientRect().bottom - 2) === el"
+    )
+
+    # Assert
+    assert (clipped > 0, film_before["y"] - film_after["y"], visible) == (
+        True,
+        clipped,
+        True,
+    )
+
+
+@pytest.mark.parametrize("width", [1_440, 390])
+def test_fullscreen_memo_shows_time_and_entry_below_the_movie(
+    job, draft, browser_page, width
+):
+    # Arrange
+    page = browser_page
+
+    # Act
+    entry = open_fullscreen_memo(job, draft, page, width)
+    page.screenshot(path=job / f"memo-fullscreen-{width}.png")
+    state = entry.evaluate("""entry => {
+        const box = entry.getBoundingClientRect();
+        const movie = document.querySelector('#movie').getBoundingClientRect();
+        const point = document.querySelector('#point');
+        return [
+            document.fullscreenElement?.matches('aside'),
+            document.activeElement === entry,
+            point.innerText.includes('00:02') && !!point.getClientRects().length,
+            box.height > 20 && box.top >= movie.bottom && box.bottom <= innerHeight,
+            !!document.querySelector('#historyList').getClientRects().length,
+        ];
+    }""")
+
+    # Assert
+    assert state == [True, True, True, True, False]
+
+
+@pytest.mark.parametrize("width", [1_440, 390])
+def test_fullscreen_memo_saves_and_returns_space_to_playback(
+    job, draft, browser_page, width
+):
+    # Arrange
+    page = browser_page
+    entry = open_fullscreen_memo(job, draft, page, width)
+    entry.fill("Check the printed receipt.")
+
+    # Act
+    page.keyboard.press("Control+Enter")
+    page.keyboard.press("Space")
+    state = page.evaluate("""() => [
+        document.fullscreenElement?.matches('aside'),
+        !!document.querySelector('#entry').getClientRects().length,
+        document.querySelector('#movie').paused,
+        document.querySelector('#historyList section').textContent.includes('00:02'),
+        document.querySelector('#historyList section p').textContent,
+    ]""")
+
+    # Assert
+    assert state == [True, False, False, True, "Check the printed receipt."]
+
+
+@pytest.mark.parametrize("width", [1_440, 390])
+def test_escape_closes_a_fullscreen_memo_without_saving_its_draft(
+    job, draft, browser_page, width
+):
+    # Arrange
+    page = browser_page
+    entry = open_fullscreen_memo(job, draft, page, width)
+    entry.fill("Still checking.")
+
+    # Act
+    page.keyboard.press("Escape")
+    state = page.evaluate("""() => [
+        document.activeElement?.id,
+        document.querySelector('#entry').value,
+        document.querySelectorAll('#historyList section').length,
+    ]""")
+
+    # Assert
+    assert state == ["movie", "Still checking.", 0]

@@ -184,7 +184,11 @@ def page_file(name, lang):
                 text.count(old) == 1, f"{name}: download template not found: {old!r}"
             )
             text = text.replace(old, new)
-    return text if lang == "ja" else translate(name, text)
+    if lang != "ja":
+        text = translate(name, text)
+    if name == "memo.js":
+        text = page_file("memo-editor.js", lang) + "\n" + text
+    return text
 
 
 def outputs(case, rates, saved=(), was=None, client=False, src=None, check_ending="", *, excerpts=None, warn_lists=False):

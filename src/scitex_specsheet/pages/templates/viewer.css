@@ -181,7 +181,10 @@ main.sized .table:not(.collapsed)~aside{flex:0 0 min(var(--video),calc(100% - va
 #historyList button{margin-right:6px}
 article.again>div:first-child p,.same{color:#5D6B82;font-size:13px}
 article a{display:flex;width:max-content;margin:0 0 8px}
-aside:fullscreen #notebook{display:none}
+aside:fullscreen:not(.noting) #notebook,aside:fullscreen #historyList,
+aside:fullscreen .noteActions>:not(#saveSeparate),aside:fullscreen #storageInfo:empty{display:none}
+aside:fullscreen #notebook{flex:none;max-height:45%;overflow:auto}
+body.minimal-notes aside:fullscreen #storageInfo:not(:empty){display:block!important}
 #mailNotes{background:#142F49!important;color:white!important;border-color:#142F49!important}
 /* Play buttons stacked one per line inside the implementation cell. */
 ul.links{list-style:none;margin:0 0 6px;padding:0}

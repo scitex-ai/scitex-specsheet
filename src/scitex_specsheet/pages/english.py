@@ -430,6 +430,12 @@ FILES = {
     "task-signs.js": (),
     "marks.js": MARKS_JS,
     "memo.js": MEMO_JS,
+    "memo-editor.js": (
+        (
+            '"全画面を閉じて会社を選ぶと保存できます。入力した文は残ります。"',
+            '"Exit full screen and choose your company to save. Your draft stays here."',
+        ),
+    ),
     "viewer.css": VIEWER_CSS,
     "agreed.css": (),
     "column-print.css": (),

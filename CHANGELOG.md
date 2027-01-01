@@ -6,6 +6,7 @@
   and show proof in an optional column.
 - Keep excerpt labels and button text out of version diffs.
 - Show readable PDF cut-outs below the row on screen and in print when configured.
+- Keep the video in view with Ctrl+M and allow notes in full screen.
 
 ## [0.4.0]
 

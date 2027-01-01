@@ -126,4 +126,4 @@ def test_readability_accepts_list_fields_with_project_columns(tmp_path):
     hints = read(tmp_path)
 
     # Assert
-    assert any("Row 1" in hint for hint in hints)
+    assert any("Row Test A" in hint for hint in hints)

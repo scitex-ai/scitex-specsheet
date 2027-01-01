@@ -11,6 +11,7 @@ from ._case import read_object, require
 from ._matching_lists import prepare_lists
 from ._tick_hints import COMPLETED, tick_hints
 from .columns import configured_columns
+from .result_links import FILE_ENDINGS, words_only
 
 LIMITS = {
     "max_rows": 60,
@@ -171,18 +172,17 @@ def _entry_hints(entry, label, limits, forbidden_words, *, allow_open=False):
         require(isinstance(value, str), f"{label}.{key} must be text")
         text.append(value)
     proof = entry.get("proof", "")
-    if isinstance(proof, dict):
-        proof = proof.get("text", "")
-    elif isinstance(proof, list):
-        lines = [
-            item.get("text", "") if isinstance(item, dict) else item for item in proof
-        ]
-        require(
-            all(isinstance(line, str) for line in lines),
-            f"{label}.proof must contain text",
-        )
-        proof = "\n".join(lines)
-    require(isinstance(proof, str), f"{label}.proof must contain text")
+    items = proof if isinstance(proof, list) else [proof]
+    lines = [item.get("text", "") if isinstance(item, dict) else item for item in items]
+    require(
+        all(isinstance(line, str) for line in lines), f"{label}.proof must contain text"
+    )
+    for line in lines:
+        name = words_only(line).strip().strip("`").removeprefix("src/")
+        if storage.english_name(name) and name.lower().endswith(FILE_ENDINGS):
+            yield f"{label}: proof only names a file. Say what the file shows."
+            break
+    proof = "\n".join(lines)
     yield from (f"{label}: {hint}" for hint in _text_hints("\n".join([*text, proof])))
     checks = entry.get("checks", [])
     if isinstance(checks, list):

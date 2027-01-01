@@ -154,7 +154,8 @@ row cannot be redirected.
 Run `scitex-specsheet page read FOLDER` on a project root, built page or
 library entry. It reads the current case, or `src/case.json` for a standalone
 sheet. Hints flag long answers, repeated checks, plans under completed work, vague
-words, hashes and local paths. The point limit applies when `proof_check` is off.
+words, hashes and local paths. If a proof names only a file, say what the file
+shows. The point limit applies when `proof_check` is off.
 `--strict` exits 1 on hints. Defaults in `config.yaml`:
 ```yaml
 readability:

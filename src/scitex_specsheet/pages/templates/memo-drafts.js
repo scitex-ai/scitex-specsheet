@@ -5,13 +5,16 @@
   const ownedDrafts = new Set();
   const openKey = key => key + "/open/" + writer;
   const closedKey = key => key + "/closed/" + writer;
-  const copiedKey = key => key.replace(/\/(?:open|closed)\/([^/]+)$/, "/copied/$1");
+  const ownedKey = /\/(?:open|closed)\/([^/]+)$/;
+  const copiedKey = key => ownedKey.test(key)
+    ? key.replace(ownedKey, "/copied/$1") : key + "/copied/legacy";
   let revision = 0;
   function unreadDraft(key) {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
     const draft = JSON.parse(raw);
-    return draft?.revision && localStorage.getItem(copiedKey(key)) === draft.revision ? null : draft;
+    const version = draft.revision ?? raw;  // Older drafts have only their saved contents.
+    return localStorage.getItem(copiedKey(key)) === version ? null : {draft, version};
   }
   function readDraft(key) {
     try {
@@ -19,8 +22,9 @@
       if (own) return JSON.parse(own);
       const closed = Object.keys(localStorage).filter(k => k.startsWith(key + "/closed/"));
       for (const previous of [key, ...closed]) {
-        const draft = unreadDraft(previous);
-        if (!draft) continue;
+        const saved = unreadDraft(previous);
+        if (!saved) continue;
+        const {draft} = saved;
         if (writeDraft(key, draft)) localStorage.removeItem(previous);
         return draft;
       }
@@ -49,19 +53,24 @@
     try {
       for (const savedKey of Object.keys(localStorage)) {
         if (savedKey === openKey(key) || !savedKey.startsWith(key + "/open/")) continue;
-        const draft = unreadDraft(savedKey);
-        if (!draft?.text) continue;
+        const saved = unreadDraft(savedKey);
+        if (!saved?.draft.text) continue;
+        const {draft, version} = saved;
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = draft.text.length > 60 ? draft.text.slice(0, 57) + "…" : draft.text;
         button.onclick = () => {
-          // The other tab may still be open. Copy only on request and leave its draft intact.
-          if (!restore(draft)) return;
-          if (writeDraft(key, draft) && draft.revision) {
-            try { localStorage.setItem(copiedKey(savedKey), draft.revision); }
-            catch { temporary = true; }
-          }
-          picker.remove();
+          try {
+            // Another tab may have changed or recovered the draft since the button appeared.
+            if (unreadDraft(savedKey)?.version !== version) {
+              button.remove();
+              if (picker.childElementCount === 1) picker.remove();
+              return;
+            }
+            if (!restore(draft)) return;
+            if (writeDraft(key, draft)) localStorage.setItem(copiedKey(savedKey), version);
+            picker.remove();
+          } catch { temporary = true; }
         };
         picker.append(button);
       }

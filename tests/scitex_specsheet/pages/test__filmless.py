@@ -157,7 +157,8 @@ def test_saving_in_one_tab_keeps_the_other_tabs_draft(paper, browser_page):
     assert draft == "Compare the print"
 
 
-def test_can_copy_a_row_draft_left_by_an_interrupted_tab(paper, browser_page):
+@pytest.mark.parametrize("legacy", [False, True])
+def test_can_copy_a_row_draft_left_by_an_interrupted_tab(paper, browser_page, legacy):
     # Arrange
     folder, _ = paper
     page = browser_page
@@ -165,15 +166,24 @@ def test_can_copy_a_row_draft_left_by_an_interrupted_tab(paper, browser_page):
     page.goto(address)
     page.locator('.party label:has(input[value="client"])').click()
     open_memo(page).fill("Still checking the lamp")
-    key = page.evaluate("""() => {
+    key = page.evaluate(
+        r"""legacy => {
         const open = Object.keys(localStorage).find(
             key => key.startsWith("specsheet-note-draft/") && key.includes("/open/")
         );
         const interrupted = open.replace(/\/open\/[^/]+$/, "/open/interrupted");
-        localStorage.setItem(interrupted, localStorage.getItem(open));
+        const draft = JSON.parse(localStorage.getItem(open));
+        if (legacy) delete draft.revision;
+        localStorage.setItem(interrupted, JSON.stringify(draft));
         localStorage.removeItem(open);
         return interrupted;
-    }""")
+    }""",
+        legacy,
+    )
+    other = page.context.new_page()
+    other.goto(address)
+    stale = other.locator(".rowMemo details").first
+    stale.locator("summary").click()
 
     # Act
     page.reload()
@@ -187,14 +197,17 @@ def test_can_copy_a_row_draft_left_by_an_interrupted_tab(paper, browser_page):
     )
     page.locator(".rowMemo textarea:visible").press("Control+Enter")
     page.locator(".rowMemoHistory p").first.wait_for()
+    stale.get_by_role("button", name="Still checking the lamp").click()
+    stale_copy = other.locator(".rowMemo textarea:visible").count()
     page.reload()
     saved = page.locator(".rowMemoHistory p").first.text_content()
     still_offered = page.locator(".rowMemo details").count()
 
     # Assert
-    assert (state, saved, still_offered) == (
+    assert (state, saved, still_offered, stale_copy) == (
         ("Still checking the lamp", "Still checking the lamp", 0),
         "Still checking the lamp",
+        0,
         0,
     )
 

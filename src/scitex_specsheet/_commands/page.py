@@ -8,6 +8,8 @@ import click
 from .common import (
     FOLDER,
     _alias,
+    _json,
+    _json_option,
     _missing_file,
     _missing_module,
     _mutation_options,
@@ -163,7 +165,10 @@ def page_play(folder):
         click.echo(f"PASS {width}px: {clips} clips, {chapters} chapters")
 
 
-@page.command("find-quotes")
+@page.command(
+    "find-quotes",
+    epilog="\b\nExample:\n  $ scitex-specsheet page find-quotes reading-sheet --spec manual.pdf --json",
+)
 @click.argument("folder", type=FOLDER)
 @click.option(
     "--spec", multiple=True, help="Search this source PDF for specification text."
@@ -172,7 +177,8 @@ def page_play(folder):
     "--proposal", multiple=True, help="Search this source PDF for proposal text."
 )
 @click.option("--write", is_flag=True, help="Write the matches to case.json.")
-def page_find_quotes(folder, spec, proposal, write):
+@_json_option
+def page_find_quotes(folder, spec, proposal, write, as_json):
     """Find missing excerpts in local PDFs. Preview the matches by default."""
     from ..pages.finder import find
 
@@ -180,6 +186,9 @@ def page_find_quotes(folder, spec, proposal, write):
         count, findings = find(folder, write=write, spec=spec, proposal=proposal)
     except (OSError, ValueError) as error:
         raise click.ClickException(str(error)) from error
+    if as_json:
+        _json({"count": count, "findings": findings, "write": write})
+        return
     for finding in findings:
         click.echo(finding)
     click.echo(f"{'Added' if write else 'Would add'} {count} excerpts.")

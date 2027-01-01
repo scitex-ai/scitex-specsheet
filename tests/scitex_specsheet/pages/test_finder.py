@@ -2,10 +2,10 @@ import json
 
 import pytest
 from click.testing import CliRunner
-from scitex_specsheet._pdf import load_pymupdf
-from scitex_specsheet.pages.finder import find
 
 from scitex_specsheet._cli import main
+from scitex_specsheet._pdf import load_pymupdf
+from scitex_specsheet.pages.finder import find
 
 
 def make_case(folder, pages, *, documents=None):
@@ -37,6 +37,32 @@ def test_preview_does_not_write_case(tmp_path):
         0,
         "Would add 1 excerpts.",
         before,
+    )
+
+
+@pytest.mark.parametrize("flags,written", [([], False), (["--write"], True)])
+def test_json_reports_quote_count_and_findings(tmp_path, flags, written):
+    # Arrange
+    path = make_case(tmp_path, ["Open the green lid."])
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["rows"].append({"ref": "1.2", "spec": "Close the yellow lid."})
+    path.write_text(json.dumps(case), encoding="utf-8")
+
+    # Act
+    result = CliRunner().invoke(
+        main, ["page", "find-quotes", str(tmp_path), "--json", *flags]
+    )
+    saved = json.loads(path.read_text(encoding="utf-8"))
+
+    # Assert
+    assert (
+        result.exit_code,
+        json.loads(result.output),
+        "excerpts" in saved["rows"][0],
+    ) == (
+        0,
+        {"count": 1, "findings": ["Row 1.2 (spec): quote not found"], "write": written},
+        written,
     )
 
 

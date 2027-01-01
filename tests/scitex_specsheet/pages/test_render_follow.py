@@ -3,7 +3,8 @@
 import pytest
 import test_build
 import test_render_agreed
-from test_render_video_controls import open_chaptered_video
+
+from scitex_specsheet.pages import build
 
 job = test_build.job
 browser_page = test_render_agreed.browser_page
@@ -13,19 +14,28 @@ draft = test_render_agreed.draft
 def open_follow_page(job, draft, page, width):
     case = draft[1]
     case["lang"] = "en"
+    starts = [0, 1, 2, 2, 3, 3.5, 3.6, 3.8]
+    case["chapters"] = [
+        {"start": start, "title": f"Scene {index}"}
+        for index, start in enumerate(dict.fromkeys(starts), 1)
+    ]
     case["rows"] = [
         test_build.row(
             f"1.{index}",
             "\n".join([f"Check the sample display {index}."] * 18),
             seconds,
         )
-        for index, seconds in enumerate([0, 1, 2, 2, 3, 3.5, 3.6, 3.8], 1)
+        for index, seconds in enumerate(starts, 1)
     ]
     (job / "src/spec.md").write_text(
         "\n".join(row["spec"] for row in case["rows"]), encoding="utf-8"
     )
     page.emulate_media(reduced_motion="reduce")
-    open_chaptered_video(job, draft, page, width)
+    test_render_agreed.write_case(draft)
+    build.run(job, True)
+    page.set_viewport_size({"width": width, "height": 850})
+    page.goto((job / "index.html").as_uri())
+    page.locator("#player").wait_for(state="visible")
     page.wait_for_function("document.querySelector('#movie').readyState >= 1")
 
 
@@ -174,7 +184,7 @@ def test_follow_leaves_the_table_in_place_in_fullscreen_and_when_folded(
 
 
 def choose_chapter(page):
-    page.locator("#jump").select_option("4")
+    page.locator("#jump").select_option("1")
 
 
 def choose_memo_time(page):
@@ -201,7 +211,7 @@ def test_first_player_jump_respects_following(
     page.evaluate("""() => {
         const prefix = document.querySelector('#notebook').dataset.prefix;
         localStorage.setItem(prefix + 'sample', JSON.stringify({
-            time: 1.333, file: 'demo.mp4', id: 1, rev: 1, party: 'client',
+            time: 1.333, chapter: "Scene 2", file: 'demo.mp4', id: 1, rev: 1, party: 'client',
             date: '2030-01-01T09:00:00Z', text: 'Check the display.'
         }));
     }""")

@@ -1,3 +1,4 @@
+import pymupdf
 import pytest
 import test_render_agreed
 from test_columns import sheet
@@ -56,10 +57,13 @@ def test_credit_prints_once_as_plain_text(credit_page, tmp_path):
     address = "https://github.com/scitex-ai/scitex-specsheet"
 
     # Act
-    printed = test_render_agreed.print_text(credit_page, tmp_path / "credit.pdf")
+    pdf = tmp_path / "credit.pdf"
+    credit_page.pdf(path=str(pdf), prefer_css_page_size=True, print_background=True)
+    with pymupdf.open(pdf) as document:
+        printed = "\n".join(page.get_text(sort=True) for page in document)
 
     # Assert
     assert (
         printed.count("By SciTeX SpecSheet"),
         printed.rstrip().endswith(address),
-    ) == (1, True)
+    ) == (1, True), repr(printed[-300:])

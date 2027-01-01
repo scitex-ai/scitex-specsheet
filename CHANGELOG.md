@@ -11,6 +11,7 @@
 - Show PDF cut-outs below their row, on screen and in print, with
   `"cutout": "shown"`. On phones they open at paper size.
 - Ctrl+M keeps the video in view, and notes can be written in full screen.
+- Click the seek bar to play from that exact time. The hint shows the time and chapter.
 - `version diff` leaves out excerpt labels and button text. `page read` names rows
   by their number in the specification.
 - Name all wrong column settings in one message.

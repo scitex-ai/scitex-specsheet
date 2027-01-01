@@ -8,8 +8,8 @@ import sys
 import time
 
 import pytest
-from test_render_agreed import browser_page, draft, write_case
 from test_build import job
+from test_render_agreed import browser_page, draft, write_case
 
 from scitex_specsheet.pages import build
 
@@ -34,6 +34,48 @@ def open_chaptered_video(job, draft, page, width):
     page.goto((job / "index.html").as_uri())
     player = page.locator("#player")
     player.wait_for(state="visible")
+
+
+def tap_seek_bar(page, x, y):
+    session = page.context.new_cdp_session(page)
+    session.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
+    session.send(
+        "Input.dispatchTouchEvent",
+        {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]},
+    )
+    session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+
+@pytest.mark.parametrize("input_device", ["mouse", "touch"])
+def test_seek_bar_click_plays_from_pointer(job, draft, browser_page, input_device):
+    # Arrange
+    page = browser_page
+    open_chaptered_video(job, draft, page, 1_440)
+    bar = page.locator("#seek")
+    bar.scroll_into_view_if_needed()
+    point = bar.evaluate("""bar => {
+        const video = document.querySelector('#movie');
+        const rect = bar.getBoundingClientRect();
+        bar.addEventListener('pointerup', event => {
+            const expected = video.duration * (event.clientX - rect.left) / rect.width;
+            window.seekResult = [
+                event.pointerType, Math.abs(video.currentTime - expected) <= video.duration / rect.width,
+                !video.paused,
+            ];
+        }, {once: true});
+        return [Math.round(rect.left + rect.width * .5 / video.duration), Math.round(rect.top + rect.height / 2)];
+    }""")
+    # Act
+    actions = {
+        "mouse": page.mouse.click,
+        "touch": lambda x, y: tap_seek_bar(page, x, y),
+    }
+    actions[input_device](*point)
+    page.wait_for_function(
+        "window.seekResult && document.querySelector('#jump').selectedIndex === 1"
+    )
+    # Assert
+    assert page.evaluate("window.seekResult") == [input_device, True, True]
 
 
 def layout_problems(player):

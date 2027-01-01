@@ -4,7 +4,7 @@
 .rowExcerpts li{position:relative;padding:.2rem 0;overflow-wrap:anywhere}
 .rowExcerpts q{display:block;white-space:pre-wrap}
 .excerptPage{font-weight:600}
-.excerptCutout{position:absolute;top:100%;left:0;z-index:6;width:max-content;max-width:100%;padding:.4rem;color:#142f49;background:#fff;border:1px solid #8998a8;box-shadow:0 3px 8px #0003}
+.excerptCutout{width:max-content;margin-top:.25rem;max-width:100%;padding:.4rem;color:#142f49;background:#fff;border:1px solid #8998a8;box-shadow:0 3px 8px #0003}
 .excerptCutout:not([hidden]){display:grid;gap:.2rem}
 .excerptCutout img{max-width:100%;height:auto}
 @media print{.excerptCutout,.excerptToggle{display:none!important}.rowExcerpts{break-inside:avoid}}

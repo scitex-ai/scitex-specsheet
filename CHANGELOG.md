@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.0]
+
+- Set column order, labels and A4 printing per page or project.
+- Show PDF excerpts with page labels, verified source references and optional cut-outs.
+
 ## [0.2.0]
 
 - Inventory checks select the newest matching sheet, report scoped checks as partial,

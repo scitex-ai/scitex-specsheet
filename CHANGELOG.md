@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Check a scitex-kkj PDF cut-out record against its original PDFs, row text,
+  and delivered HTML. Report missing, changed, or misplaced highlights.
+
 - Retry shared records in order after a connection failure. Keep refused
   records in the browser with a warning and continue sending the rest.
   Polling pauses when the page is hidden and leaves unchanged lists in place.

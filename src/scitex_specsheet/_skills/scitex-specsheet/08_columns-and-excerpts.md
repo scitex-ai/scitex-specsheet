@@ -131,3 +131,26 @@ the duplicate excerpt text. Every affected quote must already appear in its own
 specification or proposal cell, ignoring whitespace. The document and page
 remain visible, along with the button if cut-outs are enabled.
 For quotes spanning several list points, write the quote with the same line breaks as the cell.
+
+## Check a cut-out record from scitex-kkj
+
+Install `scitex-specsheet[pdf]`. When a sheet comes with `cutouts.json`, check
+it against the case, original PDFs and the delivered HTML.
+
+```python
+from scitex_specsheet.pages.cutouts import check_cutouts
+
+findings = check_cutouts(
+    case,
+    "src/cuts",
+    {"spec": "src/specification.pdf", "proposal": "src/proposal.pdf"},
+    page="index.html",
+)
+for finding in findings:
+    print(finding)
+```
+
+`case` is the loaded case object. Its picture paths are relative to the parent
+of the cut-out folder by default. Set `source_root` if they use another base.
+An empty list means the check passed. If the record is absent, the check only
+reports that no check was possible.

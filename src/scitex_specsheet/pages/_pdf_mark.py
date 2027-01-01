@@ -87,36 +87,37 @@ def preview_image(page):
 
 def mark_buttons(excerpts, lang, column):
     """Place one button for each part in the head of its own column."""
+    parts = [
+        (part, excerpt["label"])
+        for excerpt in excerpts
+        if excerpt["column"] == column
+        for part in excerpt["parts"]
+        if "only" in part
+    ]
     buttons = []
-    for excerpt in excerpts:
-        if excerpt["column"] != column:
-            continue
-        name = excerpt["label"]
-        for part in excerpt["parts"]:
-            if "only" not in part:
-                continue
-            page = part["page"]
-            printed = part.get("printed_page", page)
-            alt = say(
-                lang, f"元の PDF（{name}）の {page} ページ", f"{name}, PDF page {page}"
-            )
-            data = {
-                "src": "data:image/png;base64," + part["picture"],
-                "name": name,
-                "page": page,
-                "only": part["only"],
-            }
-            if "marks" in part:
-                data["marks"] = part["marks"]
-            payload = escape(json.dumps([data], ensure_ascii=False), quote=True)
-            icon = (
-                '<svg viewBox="0 0 10 13" aria-hidden="true">'
-                '<path d="M1 1h5l3 3v8H1zM6 1v3h3M3 7h4M3 9h4"/></svg>'
-            )
-            buttons.append(
-                f'<button type="button" class="paperOpen" aria-label="{escape(alt)}" '
-                f'data-paper="{payload}">{icon}{escape(str(printed))}</button>'
-            )
+    for part, name in sorted(parts, key=lambda entry: entry[0]["page"]):
+        page = part["page"]
+        printed = part.get("printed_page", page)
+        alt = say(
+            lang, f"元の PDF（{name}）の {page} ページ", f"{name}, PDF page {page}"
+        )
+        data = {
+            "src": "data:image/png;base64," + part["picture"],
+            "name": name,
+            "page": page,
+            "only": part["only"],
+        }
+        if "marks" in part:
+            data["marks"] = part["marks"]
+        payload = escape(json.dumps([data], ensure_ascii=False), quote=True)
+        icon = (
+            '<svg viewBox="0 0 10 13" aria-hidden="true">'
+            '<path d="M1 1h5l3 3v8H1zM6 1v3h3M3 7h4M3 9h4"/></svg>'
+        )
+        buttons.append(
+            f'<button type="button" class="paperOpen" aria-label="{escape(alt)}" '
+            f'data-paper="{payload}">{icon}{escape(str(printed))}</button>'
+        )
     return "".join(buttons)
 
 

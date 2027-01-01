@@ -147,3 +147,21 @@ def test_private_mark_opens_only_the_cut(source, browser_page):
 
     # Assert
     assert height < 100
+
+
+def test_mark_buttons_follow_physical_page_order():
+    # Arrange
+    from scitex_specsheet.pages._pdf_mark import mark_buttons
+
+    excerpts = [
+        {"column": "spec", "label": "Manual", "parts": [
+            {"page": 2, "picture": "AA==", "only": True},
+            {"page": 1, "picture": "AA==", "only": True},
+        ]},
+    ]
+
+    # Act
+    html = mark_buttons(excerpts, "en", "spec")
+
+    # Assert
+    assert re.findall(r"PDF page (\d+)", html) == ["1", "2"]

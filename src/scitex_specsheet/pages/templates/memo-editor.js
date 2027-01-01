@@ -50,7 +50,7 @@ function setupMemoEditor({refresh, clear, record, askWho}) {
   function save(separate) {
     if (!record(separate)) return;
     // After a save, Space belongs to the video again.
-    if (fullscreenNote()) closeFullscreenNote();
+    if (fullscreenNote()) video.focus({preventScroll:true});
     else document.activeElement?.blur();
   }
   // A regular note may already have been saved when the box lost focus.

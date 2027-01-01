@@ -13,13 +13,19 @@ from tempfile import TemporaryDirectory
 FONT = "Noto Sans CJK JP"
 
 
-def arguments(description, *, still=False):
+def arguments(description, *, still=False, narration=False):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--lang", choices=["en", "ja"], required=True)
     if still:
         parser.add_argument(
             "--still", action="store_true", help="Save a README picture."
+        )
+    if narration:
+        parser.add_argument(
+            "--voice-dir",
+            type=Path,
+            help="Folder with one audio file per step and their durations in list.json.",
         )
     return parser.parse_args()
 
@@ -56,29 +62,36 @@ def launch_chromium(playwright):
     )
 
 
-def encode(frames, destination):
-    """Turn a list of numbered stills and durations into a silent movie."""
+def encode(frames, destination, *, speech=()):
+    """Turn numbered stills and optional timed speech into a movie."""
     manifest = frames[0][0].parent / "frames.txt"
     manifest.write_text(
         "".join(f"file '{path.name}'\nduration {seconds}\n" for path, seconds in frames)
         + f"file '{frames[-1][0].name}'\n",
         encoding="utf-8",
     )
-    subprocess.run(
+    duration = sum(seconds for _, seconds in frames)
+    command = [
+        "ffmpeg",
+        "-nostdin",
+        "-y",
+        "-loglevel",
+        "error",
+        "-f",
+        "concat",
+        "-safe",
+        "1",
+        "-i",
+        str(manifest),
+    ]
+    if speech:
+        command.extend(speech_options(speech))
+    else:
+        command.append("-an")
+    command.extend(
         [
-            "ffmpeg",
-            "-nostdin",
-            "-y",
-            "-loglevel",
-            "error",
-            "-f",
-            "concat",
-            "-safe",
-            "1",
-            "-i",
-            str(manifest),
             "-t",
-            str(sum(seconds for _, seconds in frames)),
+            str(duration),
             "-vf",
             "fps=25,format=yuv420p",
             "-c:v",
@@ -88,9 +101,38 @@ def encode(frames, destination):
             "-movflags",
             "+faststart",
             str(destination),
-        ],
-        check=True,
+        ]
     )
+    subprocess.run(command, check=True)
+
+
+def speech_options(speech):
+    inputs = []
+    filters = []
+    tracks = []
+    for index, (path, start) in enumerate(speech, 1):
+        inputs.extend(["-i", str(path)])
+        track = f"[voice{index}]"
+        filters.append(
+            f"[{index}:a]aresample=48000,aformat=channel_layouts=mono,"
+            f"adelay={round(start * 1000)}:all=1{track}"
+        )
+        tracks.append(track)
+    filters.append(f"{''.join(tracks)}amix=inputs={len(tracks)}:normalize=0,apad[a]")
+    return inputs + [
+        "-filter_complex_threads",
+        "1",
+        "-filter_complex",
+        ";".join(filters),
+        "-map",
+        "0:v",
+        "-map",
+        "[a]",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+    ]
 
 
 def labels(lang):

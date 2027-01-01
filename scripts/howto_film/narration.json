@@ -1,0 +1,109 @@
+{
+  "captions": [
+    [
+      "仕様書と、した事を、1 枚の表に",
+      "One table: what was asked, and what was done"
+    ],
+    [
+      "左の列は、仕様書の言葉そのまま",
+      "On the left: the specification, word for word"
+    ],
+    [
+      "右へ順に：提案、実装、その裏付け",
+      "Then: the proposal, the work, and the evidence"
+    ],
+    [
+      "✓ は、した事。空の □ は、まだの事",
+      "A tick is done. An empty box is still open"
+    ],
+    [
+      "自分の側を選んで、名前を入れました",
+      "Choose your side and enter your name"
+    ],
+    [
+      "確かめた所に ✓ を付けました",
+      "Tick what you have confirmed"
+    ],
+    [
+      "動画の列を開きました。茶色の枠は、製品を試した録画です",
+      "Open the video column. The brown frame is a recording of the product test"
+    ],
+    [
+      "「番号札を出す」を押すと、録画のその場面が始まりました",
+      "Press “Print a ticket”: the recording starts at that moment"
+    ],
+    [
+      "気づいた事を、録画の時刻と一緒にメモしました",
+      "Write a memo; it keeps the time in the recording"
+    ],
+    [
+      "「共有用に保存」で、✓ とメモを 1 つのファイルにしました",
+      "Press “Save to share”: ticks and memos go into one file"
+    ],
+    [
+      "相手の画面で読み込むと、図書館の ✓ の記録とメモが届きました",
+      "On the other side, load that file: the library’s tick and memo arrive"
+    ],
+    [
+      "作り方：仕様書の PDF から始めます",
+      "To make one: start from the PDF of the specification"
+    ]
+  ],
+  "read": {
+    "番号札": "バンゴウフダ"
+  },
+  "sentences": {
+    "ja": [
+      "スペックシートは、相手が頼んだ事と、自分がした事を、一枚の表にまとめる道具です。",
+      "いちばん左の列には、仕様書の言葉が、そのまま入っています。",
+      "その右に、提案と、実装と、それを裏付ける資料が並びます。",
+      "チェックの付いた物は、もう終わった事です。チェックのない物は、まだ残っている事です。",
+      "はじめに、自分の側を選んで、名前を入れました。",
+      "自分で確かめた所に、チェックを付けました。",
+      "動画の列を開きました。茶色の枠の中は、製品を試した時の録画です。",
+      "表の中の、番号札のボタンを押すと、録画の、その場面が始まりました。",
+      "気づいた事を、メモに書きました。録画の時刻も、一緒に残ります。",
+      "共有用に保存、を押して、チェックとメモを、一つのファイルにしました。",
+      "ここからは、相手の画面です。受け取ったファイルを読み込むと、図書館が付けたチェックの記録と、メモが届きました。",
+      "作る時は、仕様書のPDFから始めます。まず、インストールします。次に、仕様書を表に入れて、元のPDFと見比べます。最後に、提案と、実装と、録画を書き足して、ページを作ります。"
+    ],
+    "en": [
+      "SpecSheet puts what the client asked for, and what you did, into one table.",
+      "The column on the left holds the words of the specification, exactly as they were written.",
+      "To its right stand the proposal, the work, and the evidence for it.",
+      "A ticked line is finished. An empty box is still open.",
+      "First, choose your side, and enter your name.",
+      "Then tick what you have confirmed yourself.",
+      "Now open the video column. Inside the brown frame is a recording of the product test.",
+      "Press the ticket button in the table, and the recording starts at that moment.",
+      "Write down what you notice. The memo keeps the time in the recording.",
+      "Press save to share. Your ticks and memos go into one file.",
+      "This is now the screen of the other side. They load the file they received, and the library's tick and memo arrive.",
+      "To make your own sheet, start from the PDF of the specification. First, install the package. Next, put the specification into the table, and compare it with the PDF. Last, add the proposal, the work, and the recording, and build the page."
+    ]
+  },
+  "credits": {
+    "en": [
+      "Voice: synthesized with Kokoro-82M (Apache License 2.0).",
+      "Part of its training audio:",
+      "Koniwa \"tnc\" (Television Nishinippon Corporation, CC BY 3.0),",
+      "The SIWIS French Speech Synthesis Database (CC BY 4.0).",
+      "https://huggingface.co/hexgrad/Kokoro-82M",
+      "https://github.com/koniwa/koniwa",
+      "https://creativecommons.org/licenses/by/3.0/",
+      "https://hdl.handle.net/10283/2353",
+      "https://creativecommons.org/licenses/by/4.0/"
+    ],
+    "ja": [
+      "音声：Kokoro-82M（Apache License 2.0）による合成音声",
+      "学習に使われた音声の一部：",
+      "Koniwa「tnc」（テレビ西日本、CC BY 3.0）",
+      "The SIWIS French Speech Synthesis Database（CC BY 4.0）",
+      "https://huggingface.co/hexgrad/Kokoro-82M",
+      "https://github.com/koniwa/koniwa",
+      "https://creativecommons.org/licenses/by/3.0/",
+      "https://hdl.handle.net/10283/2353",
+      "https://creativecommons.org/licenses/by/4.0/"
+    ]
+  }
+}

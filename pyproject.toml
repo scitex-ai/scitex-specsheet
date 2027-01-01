@@ -46,7 +46,12 @@ scitex-specsheet = "scitex_specsheet._cli:main"
 packages = ["src/scitex_specsheet"]
 
 [tool.hatch.build.targets.sdist]
-exclude = ["/docs/scitex-icon-navy-inverted.png", "/docs/*.mp4", "/scripts/howto_film"]
+exclude = [
+    "/docs/scitex-icon-navy-inverted.png",
+    "/docs/*.mp4",
+    "/scripts/howto_film",
+    "/tests/examples/test_howto_film.py",
+]
 
 [tool.pytest.ini_options]
 addopts = "-rs"

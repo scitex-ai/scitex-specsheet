@@ -3,36 +3,39 @@
 const newMemoThread = () => crypto.getRandomValues(new Uint32Array(4)).join("-");
 const memoNumber = note => JSON.stringify([!!note.row, note.id]);
 const memoKey = note => note.thread || memoNumber(note);
-const legacyPlace = note => JSON.stringify([note.row || "", note.file, note.chapter, note.time]);
 const legacyThread = note =>
-  "legacy:" + JSON.stringify([memoNumber(note), legacyPlace(note), note.date, note.party, note.text]);
+  "legacy:" + JSON.stringify([memoNumber(note), note.date, note.text]);
 
-function groupMemos(notes, placed) {
-  const legacy = new Map();
+function groupMemos(notes) {
   const ordered = [...notes].sort((a, b) =>
     a.date.localeCompare(b.date) || (a.text < b.text ? -1 : Number(a.text > b.text)));
+  const first = new Map();
   const roots = new Map();
+  const linked = new Map();
   for (const note of ordered) {
-    if (note.thread || note.rev !== 1) continue;
+    if (note.thread && note.predecessor) {
+      if (!linked.has(note.predecessor)) linked.set(note.predecessor, new Set());
+      linked.get(note.predecessor).add(note.thread);
+    }
+    if (note.thread) continue;
     const number = memoNumber(note);
-    roots.set(number, roots.has(number) ? null : note);
+    if (!first.has(number)) first.set(number, note);
+    if (note.rev !== 1) continue;
+    if (!roots.has(number)) roots.set(number, new Set());
+    roots.get(number).add(legacyThread(note));
   }
   const grouped = ordered.map(note => {
     if (note.thread) return note;
     const number = memoNumber(note);
-    const root = roots.get(number);
-    if (root) return {...note, thread:legacyThread(root)};
-    if (!legacy.has(number)) legacy.set(number, new Map());
-    const branches = legacy.get(number);
-    const preceding = note.rev > 1 ? [...branches.values()].filter(previous =>
-      previous.rev + 1 === note.rev &&
-      legacyPlace(placed(previous)) === legacyPlace(placed(note))) : [];
-    // Old records did not name their predecessor. If the edit could belong
-    // to multiple memos, keep it visible on its own.
-    const thread = preceding.length === 1 ? preceding[0].thread : legacyThread(note);
-    const groupedNote = {...note, thread};
-    branches.set(thread, groupedNote);
-    return groupedNote;
+    const starts = roots.get(number);
+    if ((starts?.size ?? 0) < 2) {
+      const [root] = starts || [];
+      return {...note, thread:root || legacyThread(first.get(number)), oldKey:legacyThread(note)};
+    }
+    const oldKey = legacyThread(note);
+    const owners = linked.get(oldKey);
+    if (owners?.size === 1) return {...note, thread:[...owners][0], oldKey};
+    return {...note, thread:oldKey, oldKey, uncertain:note.rev !== 1};
   });
   const numbers = new Map();
   for (const note of grouped) {
@@ -46,7 +49,43 @@ function groupMemos(notes, placed) {
   });
 }
 
-function numberLabel(note, japanese) {
+function importedMemos(incoming, existing, currentRow) {
+  const recordKey = note => JSON.stringify([note.date, note.text, !!note.row, currentRow(note) || ""]);
+  const known = new Map();
+  const ids = new Map();
+  for (const note of existing) {
+    const record = recordKey(note);
+    if (!known.has(record)) known.set(record, new Set());
+    known.get(record).add(note.thread);
+    ids.set(note.thread, note.id);
+  }
+  const grouped = groupMemos(incoming);
+  const matches = new Map();
+  // 0.6.0 kept the words and time on import, but assigned its own number.
+  for (const note of grouped) {
+    if (!note.oldKey) continue;
+    const before = known.get(recordKey(note));
+    if (!before) continue;
+    if (!matches.has(note.thread)) matches.set(note.thread, new Set());
+    for (const thread of before) matches.get(note.thread).add(thread);
+  }
+  let next = Math.max(0, ...ids.values()) + 1;
+  const added = [];
+  for (const note of grouped) {
+    const record = recordKey(note);
+    const before = known.get(record);
+    const matchesForThread = matches.get(note.thread);
+    const thread = matchesForThread?.size === 1 ? [...matchesForThread][0] : note.thread;
+    if (before?.has(thread) || (note.oldKey && before?.size)) continue;
+    if (!ids.has(thread)) ids.set(thread, next++);
+    added.push({...note, id:ids.get(thread), thread});
+    if (!known.has(record)) known.set(record, new Set());
+    known.get(record).add(thread);
+  }
+  return added;
+}
+
+function numberLabel(note) {
   return String(note.id) + (note.occurrence ?
-    (japanese ? "（同じ番号の" + note.occurrence + "件目）" : " (entry " + note.occurrence + ")") : "");
+    "（同じ番号の" + note.occurrence + "件目）" : "");
 }

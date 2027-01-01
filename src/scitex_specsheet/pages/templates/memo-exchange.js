@@ -56,7 +56,7 @@
       if (timeline().some(o => o.date.slice(0,16) === n.date.slice(0,16) && bare(o.text) === bare(text))) { known++; continue; }
       const row = / \[row:([^\]]+)\]$/.exec(n.chapter);
       fresh.push({time:n.time,file:row ? "" : mainSource,row:row ? decodeURIComponent(row[1]) : undefined,
-        chapter:row ? n.chapter.slice(0, row.index) : n.chapter,rev:1,id:++id,text,date:n.date,
+        chapter:row ? n.chapter.slice(0, row.index) : n.chapter,rev:1,id:++id,thread:newMemoThread(),text,date:n.date,
         party:bare(n.who) === bare(client) ? "client" : "vendor"});
     }
     for (const {heading:name,entries} of groups) {
@@ -174,27 +174,12 @@
       if (data.format !== "specsheet-notes/v2" || !Array.isArray(data.notes)) throw 0;
       const sameFilm = data.video === mainSource;
       if (!sameFilm && !data.notes.some(n => n && isRowNote(n))) throw 0;
-      const importedKey = n => JSON.stringify([memoKey(n), n.date, n.text]);
       const existing = timeline();
-      const have = new Set(existing.map(importedKey));
-      // Older imports kept the words and timestamp but changed the number.
-      const oldImportKey = n => JSON.stringify([!!n.row, n.rev, n.party, n.date, n.text]);
-      const oldImports = new Map(existing.filter(n => memoKey(n).startsWith("legacy:"))
-        .map(n => [oldImportKey(n), n]));
-      // Imported notes are renumbered after ours; their own versions stay together.
-      let next = Math.max(0,...existing.map(n => n.id)) + 1;
-      const ids = new Map(existing.map(n => [memoKey(n), n.id]));
-      const incoming = data.notes.filter(valid);
-      const unthreaded = new Set(incoming.filter(n => !n.thread).map(legacyThread));
-      for (const n of groupMemos(incoming, placed)) {
-        if ((!sameFilm && !isRowNote(n)) || have.has(importedKey(n))) continue;
-        const key = memoKey(n);
-        if (unthreaded.has(legacyThread(n)) && oldImports.has(oldImportKey(n))) continue;
-        if (!ids.has(key)) ids.set(key, next++);
+      const incoming = data.notes.filter(n => valid(n) && (sameFilm || isRowNote(n)));
+      for (const n of importedMemos(incoming, existing, currentRow)) {
         const party = n.party === "client" ? "client" : "vendor";
-        store({time:n.time,file:n.file,row:n.row,version:n.version,chapter:String(n.chapter ?? ""),start:n.start,rev:n.rev,id:ids.get(key),thread:memoKey(n),
-               text:n.text,date:n.date,party});
-        have.add(importedKey(n));
+        store({time:n.time,file:n.file,row:n.row,version:n.version,chapter:String(n.chapter ?? ""),start:n.start,
+          rev:n.rev,id:n.id,thread:n.thread,predecessor:n.predecessor,uncertain:n.uncertain,text:n.text,date:n.date,party});
         added++;
       }
       if (sameFilm) added += addTicks(data);

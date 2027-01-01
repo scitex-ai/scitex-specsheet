@@ -168,7 +168,7 @@
     return {...n, start, time:Math.min(end, was === start ? n.time : start+inside)};
   }
   function timeline() {
-    return groupMemos(notes(), placed).map(placed);
+    return groupMemos(notes()).map(placed);
   }
   function readChoices(key) {
     try { return new Set(JSON.parse(localStorage.getItem(key) || "[]")); }
@@ -201,7 +201,9 @@
     } catch { /* kept until the page closes */ }
   }
   const label = n => stamp(n.time)+"　"+(isRowNote(n) ? refOf(n.row) : n.chapter)+(n.gone ? "（動画が変わりました）" : "");
-  const version = n => "メモ "+numberLabel(n, document.documentElement.lang === "ja")+"　第"+n.rev+"版";
+  const memoWords = n => n.text || (n.uncertain ? "削除の記録" : "");
+  const version = n => "メモ "+numberLabel(n)+"　第"+n.rev+"版"+
+    (n.uncertain ? "（元のメモを特定できません）" : "");
   function here() {
     const time = video.currentTime;
     const chapter = chapters[chapterIndex(time)];
@@ -228,7 +230,8 @@
   function keepNote(item, text) {
     read();
     const last = Math.max(...timeline().filter(n => memoKey(n) === memoKey(item)).map(n => n.rev));
-    store({time:item.time,file:item.file,row:item.row,version:item.version,chapter:item.chapter,start:item.start,id:item.id,thread:memoKey(item),text,date:new Date().toISOString(),party:party(),rev:last+1});
+    store({time:item.time,file:item.file,row:item.row,version:item.version,chapter:item.chapter,start:item.start,id:item.id,thread:memoKey(item),
+      predecessor:item.oldKey,text,date:new Date().toISOString(),party:party(),rev:last+1});
     render();
   }
   function render() {
@@ -237,7 +240,7 @@
     const latest = new Map();
     for (const item of timeline()) latest.set(memoKey(item), item);
 
-    const shown = [...latest.values()].filter(n => n.text || dropped.has(memoKey(n))).sort((a,b) =>
+    const shown = [...latest.values()].filter(n => n.text || n.uncertain || dropped.has(memoKey(n))).sort((a,b) =>
       (a.file === mainSource ? 0 : 1) - (b.file === mainSource ? 0 : 1) || a.time-b.time || a.id-b.id);
     for (const item of shown) {
       const section = document.createElement("section");
@@ -247,7 +250,7 @@
       const jumpTo = isRowNote(item)
         ? document.createTextNode("行 "+refOf(item.row)+"　")
         : button("▶ "+label(item), "この時刻から再生", () => play(item.file,item.time));
-      if (!item.text) {
+      if (!item.text && !item.uncertain) {
         // Taken away just now, in this window: one press brings it back.
         section.append(jumpTo, "　削除しました　", button("元に戻す", "削除したメモを戻す", () => {
           const old = dropped.get(key);
@@ -260,7 +263,7 @@
       const meta = document.createElement("small");
       meta.textContent = who(item.party)+"　"+version(item)+"　"+new Date(item.date).toLocaleString("ja-JP");
       const body = document.createElement("p");
-      body.textContent = item.text;
+      body.textContent = memoWords(item);
       const edit = () => {
         if (String(getSelection()).trim() || section.querySelector("textarea")) return;
         if (!party()) return askWho("ここで、どちらの会社かを選ぶと、編集できます。");
@@ -343,7 +346,7 @@
     read();
     const lines = [parties, project, "会議メモ　記録順（日時はUTC）"];
     for (const n of timeline().filter(chosen)) lines.push("",version(n)+"　"+n.date+"　"+who(n.party),
-      n.file+"　"+label(n)+"　("+n.time.toFixed(3)+"秒)",n.text);
+      n.file+"　"+label(n)+"　("+n.time.toFixed(3)+"秒)",memoWords(n));
     if (history().length) lines.push("","確認事項　記録順（日時はUTC）",...history().map(c => c.date+"　"+historyLine(c)));
     download(base+"-会議メモ-"+records.size+".txt", lines.join("\n")+"\n", "text/plain;charset=utf-8");
   };
@@ -353,21 +356,21 @@
   const mail = byId("notebook").dataset.mail;
   if (mail) {
     byId("mailNotes").hidden = false;
-    byId("mailNotes").onclick = () => {
+    byId("mailNotes").onclick = event => {
       read();
       const lines = [parties, project, ""];
       for (const n of timeline().filter(chosen).sort((a,b) => a.time-b.time))
-        lines.push("▶ "+label(n)+"　"+who(n.party)+"　"+version(n), n.text, "");
+        lines.push("▶ "+label(n)+"　"+who(n.party)+"　"+version(n), memoWords(n), "");
       const done = lists.flatMap(l => itemsOf(l)).flatMap(i => i.done);
       if (done.length) lines.push("確認事項", ...done.map(c => when(c.date)+"　"+historyLine(c)));
       const subject = byId("notebook").dataset.subject || (project+" 読み合わせメモ");
-      location.href = "mailto:"+encodeURIComponent(mail)+"?subject="+encodeURIComponent(subject)+
+      event.currentTarget.href = "mailto:"+encodeURIComponent(mail)+"?subject="+encodeURIComponent(subject)+
         "&body="+encodeURIComponent(lines.join("\n"));
     };
   }
   byId("shareNotes").onclick = () => {
     read();
-    const data = {format:"specsheet-notes/v2", parties, project, video:mainSource, notes:timeline().filter(chosen).map(({occurrence, ...note}) => note), checks:history().map(plain)};
+    const data = {format:"specsheet-notes/v2", parties, project, video:mainSource, notes:timeline().filter(chosen).map(({occurrence, oldKey, ...note}) => note), checks:history().map(plain)};
     download(base+"-会議メモ-共有用.json", JSON.stringify(data,null,1)+"\n", "application/json");
   };
   function addTicks(data) {

@@ -6,6 +6,7 @@ import socket
 import subprocess
 import sys
 import time
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from test_render_agreed import browser_page, print_text
@@ -13,9 +14,95 @@ from test_render_agreed import browser_page, print_text
 from scitex_specsheet.pages import build
 from scitex_specsheet.pages._table import row_keys
 from scitex_specsheet.pages.readability import read
+from scitex_specsheet.pages.render import page_file
 from scitex_specsheet.versions import Store
 
 MEMO = "The display was easy to read."
+
+
+@pytest.mark.parametrize("edited", ["Corrected memo", ""])
+def test_legacy_film_memo_stays_one_thread_after_chapter_moves(browser_page, edited):
+    # Arrange
+    page = browser_page
+    page.add_script_tag(content=page_file("memo-threads.js", "en"))
+    first = {
+        "id": 1,
+        "rev": 1,
+        "date": "2026-01-01T00:00:00Z",
+        "file": "kiosk.mp4",
+        "chapter": "Display",
+        "time": 12,
+        "text": "First memo",
+    }
+    second = dict(first, rev=2, date="2026-01-01T00:01:00Z", time=22, text=edited)
+
+    # Act
+    visible = page.evaluate(
+        "notes => [...new Map(groupMemos(notes).map(n => [n.thread, n.text])).values()]",
+        [first, second],
+    )
+
+    # Assert
+    assert visible == [edited]
+
+
+def test_cross_party_legacy_edit_after_collision_keeps_both_originals(browser_page):
+    # Arrange
+    page = browser_page
+    page.add_script_tag(content=page_file("memo-threads.js", "en"))
+    first = {
+        "id": 1,
+        "rev": 1,
+        "date": "2026-01-01T00:00:00Z",
+        "row": "example",
+        "time": 0,
+        "party": "client",
+        "text": "Check display",
+    }
+    other = dict(first, date="2026-01-01T00:00:01Z", party="vendor", text="Check print")
+    edit = dict(other, date="2026-01-01T00:00:02Z", rev=2, text="Display confirmed")
+
+    # Act
+    grouped = page.evaluate(
+        "notes => groupMemos(notes).map(n => [n.text, !!n.uncertain])",
+        [first, other, edit],
+    )
+
+    # Assert
+    assert grouped == [
+        ["Check display", False],
+        ["Check print", False],
+        ["Display confirmed", True],
+    ]
+
+
+def test_legacy_import_uses_the_number_assigned_by_an_older_browser(browser_page):
+    # Arrange
+    page = browser_page
+    page.add_script_tag(content=page_file("memo-threads.js", "en"))
+    first = {
+        "id": 1,
+        "rev": 1,
+        "row": "example",
+        "date": "2026-01-01T00:00:00Z",
+        "text": "Check display",
+    }
+    edit = dict(first, rev=2, date="2026-01-01T00:01:00Z", text="")
+
+    # Act
+    result = page.evaluate(
+        """([first, existing, edit]) => {
+          const before = groupMemos([existing]);
+          const added = importedMemos([first, edit], before, n => n.row);
+          const repeat = importedMemos([first, edit], [...before, ...added], n => n.row);
+          const latest = [...new Map([...before, ...added].map(n => [n.thread, n])).values()];
+          return [latest.map(n => [n.id, n.text]), repeat.length];
+        }""",
+        [first, dict(first, id=10), edit],
+    )
+
+    # Assert
+    assert result == [[[10, ""]], 0]
 
 
 @pytest.fixture(params=["en", "ja"])
@@ -494,3 +581,44 @@ def test_legacy_memos_with_the_same_number_can_be_edited_independently(
 
     # Assert
     assert memos == {"Display confirmed", "Check print"}
+
+
+
+def test_memo_mail_honors_the_checkbox_for_each_duplicate_number(paper, browser_page):
+    # Arrange
+    folder, _ = paper
+    write_case(folder, notes_mail="notes@example.com")
+    add_test_film(folder)
+    page = browser_page
+    page.goto((folder / "index.html").as_uri())
+    first = {
+        "id": 1,
+        "rev": 1,
+        "time": 0,
+        "file": "kiosk.mp4",
+        "chapter": "Read the display",
+        "date": "2026-01-01T00:00:00Z",
+        "party": "client",
+        "text": "Check display",
+    }
+    other = dict(first, date="2026-01-01T00:00:01Z", text="Check print")
+    page.evaluate(
+        """records => {
+          const prefix = document.querySelector("#notebook").dataset.prefix;
+          records.forEach((record, index) =>
+            localStorage.setItem(prefix + index, JSON.stringify(record)));
+        }""",
+        [first, other],
+    )
+    page.reload()
+    mail = page.locator("#mailNotes")
+    mail.evaluate("el => el.addEventListener('click', event => event.preventDefault())")
+
+    # Act
+    paper_notes = page.locator("#historyList section")
+    paper_notes.filter(has_text="Check print").locator(".inExport input").uncheck()
+    mail.click()
+    body = parse_qs(urlsplit(mail.get_attribute("href")).query)["body"][0]
+
+    # Assert
+    assert ("Check display" in body, "Check print" in body) == (True, False)

@@ -235,8 +235,7 @@ def read_part(
         scale = min(2, 1400 / max(clip.width, clip.height))
         image = page.get_pixmap(matrix=pdf.Matrix(scale, scale), clip=clip)
         result["picture"] = b64encode(image.tobytes("png")).decode("ascii")
-        if cutout == "shown":
-            result["paper_size"] = (clip.width, clip.height)
+        result["paper_size"] = (clip.width, clip.height)
     return result, {
         "kind": "spatial",
         "page": part["page"],

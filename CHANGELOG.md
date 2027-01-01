@@ -13,6 +13,8 @@
 
 - Keep PDF list markers out of cell matching, label proof sources, and use row references in readability hints.
 
+- Open cut-outs at paper size on phones, with sideways scrolling for wide pictures.
+
 ## [0.4.0]
 
 - Stop a repository build when an excerpted PDF changed since the last build.

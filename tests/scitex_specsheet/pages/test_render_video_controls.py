@@ -1,5 +1,12 @@
 """Exercise the movie controls with an invented chapter list."""
 
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+
 import pytest
 from test_render_agreed import browser_page, draft, write_case
 from test_build import job
@@ -288,3 +295,72 @@ def test_escape_closes_a_fullscreen_memo_without_saving_its_draft(
 
     # Assert
     assert state == ["movie", "Still checking.", 0]
+
+
+@pytest.fixture
+def served_memo_url(job, draft):
+    write_case(draft)
+    build.run(job, True)
+    key = job / "access.key"
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    with (
+        (job / "server.log").open("w+") as log,
+        subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "scitex_specsheet",
+                "gui",
+                "serve",
+                str(job),
+                "--port",
+                str(port),
+            ],
+            env={**os.environ, "SCITEX_SPECSHEET_KEY_FILE": str(key)},
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        ) as server,
+    ):
+        try:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and server.poll() is None:
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=0.1):
+                        break
+                except OSError:
+                    time.sleep(0.05)
+            else:
+                log.seek(0)
+                pytest.fail(log.read())
+            token = key.read_text(encoding="utf-8")
+            yield f"http://127.0.0.1:{port}/reading/index.html?key={token}"
+        finally:
+            server.terminate()
+            server.wait(timeout=10)
+
+
+def test_served_page_saves_memo_in_notes_log(job, served_memo_url, browser_page):
+    # Arrange
+    page = browser_page
+    page.goto(served_memo_url)
+    page.locator('label:has(input[name="party"][value="client"])').click()
+    page.locator("#entry").fill("The test receipt was legible.")
+    notes = job / ".scitex/specsheet/notes.jsonl"
+
+    # Act
+    with page.expect_response(
+        lambda response: (
+            response.url.endswith("/api/notes") and response.request.method == "POST"
+        )
+    ):
+        page.keyboard.press("Control+Enter")
+    entries = [
+        json.loads(line) for line in notes.read_text(encoding="utf-8").splitlines()
+    ]
+
+    # Assert
+    assert [entry["item"]["text"] for entry in entries] == [
+        "The test receipt was legible."
+    ]

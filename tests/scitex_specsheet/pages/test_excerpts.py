@@ -4,6 +4,8 @@ import json
 import shutil
 import zipfile
 from base64 import b64decode
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 import pytest
 import test_build
@@ -717,8 +719,9 @@ def test_print_retains_both_shown_pictures_without_splitting(shown_page):
 
 
 @pytest.fixture
-def wide_shown_page(shown_case, browser_page):
+def wide_shown_page(shown_case, browser_page, request):
     case, src = shown_case
+    case["documents"]["manual.pdf"]["cutout"] = getattr(request, "param", "shown")
     case["columns"].extend(
         [
             choice("capability", "Capability"),
@@ -771,7 +774,7 @@ def test_a_folded_strip_cannot_cover_the_shown_pictures(wide_shown_page):
     page.set_viewport_size({"width": 1440, "height": 800})
     capability = page.locator('.columns > [data-column="capability"]')
     capability.locator("[data-fold]").first.click()
-    picture = page.locator(".shownSide").last.locator("img[style]")
+    picture = page.locator(".shownSide").last.locator(".excerptShown img")
 
     # Act
     unobstructed = picture.evaluate("""image => {
@@ -1366,9 +1369,11 @@ def wide_cutout(source):
     yield src.parent / "index.html"
 
 
-@pytest.mark.parametrize("width", [1_600, 390], ids=["desktop", "phone"])
+@pytest.mark.parametrize(
+    "width,gesture", [(1_600, "hover"), (390, "click")], ids=["desktop", "phone"]
+)
 def test_wide_cutout_overlays_folded_strip_within_screen(
-    wide_cutout, browser_page, width
+    wide_cutout, browser_page, width, gesture
 ):
     # Arrange
     browser_page.set_viewport_size({"width": width, "height": 800})
@@ -1379,7 +1384,7 @@ def test_wide_cutout_overlays_folded_strip_within_screen(
     control = browser_page.locator(".excerptToggle").first
 
     # Act
-    control.hover()
+    getattr(control, gesture)()
     fits = browser_page.locator(".excerptCutout").first.evaluate("""panel => {
       const rect = panel.getBoundingClientRect();
       const image = panel.querySelector("img");
@@ -1388,7 +1393,9 @@ def test_wide_cutout_overlays_folded_strip_within_screen(
       ).getBoundingClientRect();
       const x = Math.max(rect.left, strip.left) + 1;
       const y = Math.max(rect.top, strip.top) + 1;
-      const overlay = x < Math.min(rect.right, strip.right) &&
+      const overlay = innerWidth === 390
+        ? panel.contains(document.elementFromPoint(rect.left + 2, rect.top + 2))
+        : x < Math.min(rect.right, strip.right) &&
         y < Math.min(rect.bottom, strip.bottom) &&
         panel.contains(document.elementFromPoint(x, y));
       const widthFits = innerWidth === 390 ? rect.width === 390
@@ -1513,3 +1520,45 @@ def test_hidden_quote_may_include_a_rendered_list_marker(hidden_quote, marker):
 
     # Assert
     assert parts[row_keys(case["rows"])[0]][0]["parts"][0]["checked"]
+
+
+@pytest.mark.parametrize("wide_shown_page", ["shown", True], indirect=True)
+def test_phone_cutout_opens_at_paper_size_and_scrolls(wide_shown_page):
+    # Arrange
+    page = wide_shown_page
+    page.set_viewport_size({"width": 390, "height": 800})
+    control = page.locator(".excerptOpen, .excerptToggle").last
+    panel = control.locator("xpath=following-sibling::*[1]")
+    scroll = panel.locator(".cutoutScroll")
+
+    # Act
+    control.click()
+    panel.locator("img").evaluate("image => image.decode()")
+    initial = scroll.evaluate("""box => {
+        const image = box.querySelector('img');
+        const pt = parseFloat(image.style.getPropertyValue('--paper-width'));
+        return [box.scrollLeft, image.offsetWidth >= pt * 4 / 3 - 1,
+                image.getBoundingClientRect().left <= 1];
+    }""")
+    scroll.press("ArrowRight")
+    step = scroll.evaluate("box => box.scrollLeft")
+    scroll.hover()
+    page.mouse.wheel(2000, 0)
+    page.wait_for_function("""() => {
+        const box = document.querySelector('.excerptCutout:popover-open .cutoutScroll');
+        return box.scrollLeft === box.scrollWidth - box.clientWidth;
+    }""")
+    page.screenshot(
+        path=Path(unquote(urlsplit(page.url).path)).parent / "phone-cutout.png"
+    )
+    close = panel.get_by_role("button", name="Close")
+    width = close.bounding_box()["width"]
+    close.click()
+
+    # Assert
+    assert (initial, step > 0, width, panel.is_visible()) == (
+        [0, True, True],
+        True,
+        44,
+        False,
+    )

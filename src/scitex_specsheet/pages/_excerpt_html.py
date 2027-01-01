@@ -34,14 +34,16 @@ def excerpt_part(
             f'<img alt="{alt}" style="--paper-width:{width:.4f}pt;'
             f'--paper-aspect:{width / height:.6f}" src="data:image/png;base64,{part["picture"]}">'
             f'</a><span class="excerptCutout" hidden><span>{label}</span>'
-            f'<img alt="{alt}"></span>'
+            f'<img alt="{alt}" style="--paper-width:{width:.4f}pt"></span>'
         )
     elif "picture" in part:
         button = say(lang, "PDF の切り抜きを表示", "Show PDF cut-out")
+        size = part.get("paper_size")
+        style = f' style="--paper-width:{size[0]:.4f}pt"' if size else ""
         cutout = (
             f' <button type="button" class="excerptToggle" aria-expanded="false">{button}</button>'
             f'<span class="excerptCutout" hidden><span>{label}</span>'
-            f'<img alt="" src="data:image/png;base64,{part["picture"]}"></span>'
+            f'<img alt=""{style} src="data:image/png;base64,{part["picture"]}"></span>'
         )
     return f'<li><span class="excerptPage">{heading}</span>{status}{quote}{cutout}</li>'
 

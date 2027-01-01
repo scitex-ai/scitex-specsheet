@@ -9,6 +9,7 @@ from string import Template
 
 from ._case import column_labels, japanese, read_object, require, say
 from ._excerpt_html import render_excerpts
+from ._filmless import layout as filmless_layout
 from ._matching_lists import prepare_lists
 from ._pdf_mark import has_pdf_marks
 from ._table import (
@@ -70,15 +71,15 @@ def table_rows(case):
     table can be read alongside the video; supplementary files come after the
     main recording and rows without a clip come last.
     """
-    main = case["video"]
+    main = case.get("video", "")
     keys = row_keys(case["rows"])
     if case.get("order") == "stacked":
         for i, row in enumerate(case["rows"]):
-            yield row, list(row["clips"]), True, keys[i]
+            yield row, list(row.get("clips", [])), True, keys[i]
         return
     items = []
     for i, row in enumerate(case["rows"]):
-        for k, clip in enumerate(row["clips"] or [None]):
+        for k, clip in enumerate(row.get("clips") or [None]):
             items.append((i, k, row, clip))
     if case.get("order") == "video":
         items.sort(
@@ -196,7 +197,11 @@ def page_file(name, lang):
 
 
 def outputs(case, rates, saved=(), was=None, client=False, src=None, check_ending="", *, excerpts=None, warn_lists=False):
+    video = case.get("video", "")
     columns = configured_columns(case, Path(src) if src is not None else None)
+    filmless = not video and not case.get("draft", False)
+    if filmless and columns:
+        columns = [column for column in columns if column["key"] != "video"]
     case, matching = prepare_lists(case, columns, warn=warn_lists)
     if matching:
         matching = {
@@ -264,7 +269,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
             f'\n<h2 class="agreementPrintTitle">{toggle}</h2>' if agreements else ""
         ),
         standalone_agreements=(
-            "\n" + render_agreements(standalone, case["video"], lang)
+            "\n" + render_agreements(standalone, video, lang)
             if standalone
             else ""
         ),
@@ -301,7 +306,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         **{
             k: escape(case[k]) for k in ("client", "vendor", "project", "title", "date")
         },
-        video_source=f' src="src/{escape(case["video"])}"' if case["video"] else "",
+        video_source=f' src="src/{escape(video)}"' if video else "",
         rates=escape(json.dumps(rates)),
         # Playback speed the video starts at.
         default_rate=escape(str(case.get("default_rate", 1))),
@@ -309,7 +314,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         rows="\n".join(
             render_row(
                 r,
-                case["video"],
+                video,
                 c,
                 f,
                 k,
@@ -337,7 +342,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
                 else ""
             )
             + (
-                "\n" + render_agreements(r["agreed"], case["video"], lang, r["ref"])
+                "\n" + render_agreements(r["agreed"], video, lang, r["ref"])
                 if f and r.get("agreed")
                 else ""
             )
@@ -434,7 +439,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
             f'<script type="application/json" id="itemWords">{words}</script>\n{section}',
         )
     files = {"src/" + n: page_file(n, lang).encode() for n in assets}
-    if not case["video"]:
+    if not video:
         html = html.replace(
             "</head>",
             "<style>aside,#split,#memo{display:none!important}</style></head>",
@@ -461,6 +466,8 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         files["src/viewer.js"] = files["src/viewer.js"].replace(
             b"article a", b"article a[data-time]"
         )
+    if filmless:
+        html = filmless_layout(html, files, TEMPLATE, lang)
     if client:  # a client's copy carries no comments
         files = {name: bare(name, data) for name, data in files.items()}
     # Over http a browser may keep an old script beside the new page: the address changes

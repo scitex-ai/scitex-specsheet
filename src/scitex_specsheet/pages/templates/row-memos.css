@@ -1,0 +1,29 @@
+body[data-filmless] aside,
+body[data-filmless] #split,
+body[data-filmless] #memo,
+body[data-filmless] #entry,
+body[data-filmless] .noteHead,
+body[data-filmless] .keepMemo { display:none!important }
+body[data-filmless] main { flex:1; min-height:0 }
+body[data-filmless] > #notebook { flex:none; padding:6px 8px }
+body[data-filmless] > #notebook .noteActions { display:flex; flex-wrap:wrap }
+.rowMemo { grid-column:1/-1; padding:6px 12px; background:#f2f6fb }
+.rowMemo form { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.rowMemo textarea { flex:1 1 14em; min-width:0 }
+@media screen and (max-width:600px) {
+  .rowMemo { position:sticky; left:44px; box-sizing:border-box; max-width:calc(100vw - 56px) }
+}
+.rowMemo p { white-space:pre-wrap }
+.rowMemo .saveFault, #markSaveStatus { color:#934700; background:#fff0d5 }
+@media print {
+  body[data-filmless] > #notebook, .rowMemo form, #markSaveStatus { display:none!important }
+  .rowMemo { background:white }
+  .rowMemo button, .rowMemo label { display:none!important }
+}
+.rowMemoHistory section { margin:6px 0; padding:4px 8px; border-left:4px solid #142f49 }
+.rowMemoHistory section[data-party=client] { border-color:#b8956a }
+.rowMemoHistory button { margin-inline:4px }
+@media print {
+  .rowMemo:not(:has(.rowMemoHistory p)) { display:none!important }
+  .rowMemo p { margin-block:2px }
+}

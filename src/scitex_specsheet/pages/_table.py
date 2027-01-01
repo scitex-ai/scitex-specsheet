@@ -48,7 +48,7 @@ def has_checks(case):
 def render_checks(row, key, every=False, lang="en", words=None):
     """The checklist of one row. A tick is recorded under the item's own text: when
     the text changes it has to be ticked again, and moving an item keeps its tick."""
-    alone = "" if row["clips"] else " data-alone"  # had no clip: memo.js carry()
+    alone = "" if row.get("clips") else " data-alone"  # had no clip: memo.js carry()
     # Records keep the Japanese words of the two added items; only what is shown differs.
     if words is None:
         words = ITEM_WORDS if lang == "en" else {}

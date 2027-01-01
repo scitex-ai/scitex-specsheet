@@ -250,7 +250,7 @@ def check(folder):
     case = read_object(src / "case.json")
     files = validate(case, src, check_ending=checkitems.ending_for(folder))
     require(
-        case["video"], "Add a video to the draft and rebuild before checking playback."
+        case.get("video"), "This sheet has no video to check."
     )
     clips = {
         clip["id"]: clip for _, _, group in implementation_parts(case) for clip in group

@@ -107,7 +107,9 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
     fields(case, "client vendor project title date", "case")
     draft = case.get("draft", False)
     require(type(draft) is bool, "case.draft must be true or false")
-    if not draft or case.get("video") != "":
+    video = case.get("video", "")
+    require(isinstance(video, str), "case.video must be text")
+    if video:
         fields(case, "video", "case")
     column_labels(case)
     columns = configured_columns(case, src)
@@ -187,8 +189,8 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
             )
             lengths[name] = media_info(path)
 
-    if case["video"]:
-        check_video(case["video"])
+    if video:
+        check_video(video)
     check_agreements(case, "case", standalone=True)
     ids = set()
     for i, row in enumerate(case["rows"]):
@@ -213,7 +215,7 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
             capability_file(row, src, case.get("documents"))
         if row.get("capability"):
             fields(row, "capability capability_source", f"row {i}")
-        require(isinstance(row.get("clips"), list), f"row {i}.clips must be a list")
+        require(isinstance(row.get("clips", [] if not video else None), list), f"row {i}.clips must be a list")
         checks = row.get("checks", [])
         done = (
             r"\S(.*\S)?[ただ]" if japanese(case) and not check_ending else r"\S(.*\S)?"
@@ -242,7 +244,7 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
         check_pictures(text, src, where)
         for clip in clips:
             require(
-                case["video"], f"{where}.clips: set the main video before adding clips"
+                video, f"{where}.clips: set the main video before adding clips"
             )
             fields(clip, "id title", f"{where}.clip")
             key = clip["id"]
@@ -256,14 +258,14 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
                     is_jpeg_uri(clip["thumb"]),
                     f"clip thumb must be a data:image/jpeg URI: {key}",
                 )
-            name = clip.get("video", case["video"])
+            name = clip.get("video", video)
             check_video(name)
             t = clip.get("start")
             require(
                 type(t) in (int, float) and 0 <= t < lengths[name][0],
                 f"clip {key}: set start to a time in seconds within {name}",
             )
-    require(ids or draft and not case["video"], "at least one clip is required")
+    require(ids or not video, "at least one clip is required")
     # Switched on by each case once its texts are in the form.
     require(
         case.get("implementation_form") in (None, "state"),
@@ -272,7 +274,7 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
     if case.get("implementation_form"):
         check_form(case["rows"])
     if "chapters" in case:
-        require(case["video"], "case.chapters: set the main video first")
+        require(video, "case.chapters: set the main video first")
         chapters = case["chapters"]
         require(isinstance(chapters, list) and chapters, "chapters")
         previous = -1
@@ -281,7 +283,7 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
             t = chapter.get("start")
             require(
                 type(t) in (int, float)
-                and previous < t < lengths[case["video"]][0]
+                and previous < t < lengths[video][0]
                 and (i > 0 or t == 0),
                 f"chapter time: {i}",
             )
@@ -289,7 +291,7 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
         starts = {item["start"] for item in chapters}
         for _, _, clips in implementation_parts(case):
             for clip in clips:
-                if clip.get("video", case["video"]) == case["video"]:
+                if clip.get("video", video) == video:
                     require(
                         clip["start"] in starts, f"chapter missing for {clip['id']}"
                     )

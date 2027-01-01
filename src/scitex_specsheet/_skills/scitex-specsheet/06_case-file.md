@@ -14,7 +14,11 @@ prints the path to `index.html`. Rebuild after edits or new stills.
 `scitex-specsheet sheet create FOLDER ORIGINAL.pdf` uses the PDF's headings
 or one row per readable page, then verifies the draft against the PDF.
 `"draft": true` permits empty answers and no video. Before export, fill in
-the answers, add the MP4 and clips, set `"draft": false`, rebuild and lint.
+the answers, set `"draft": false`, rebuild and lint. If the sheet has a film,
+add the MP4 and at least one clip. For a sheet without a film, omit `video`
+or use `"video": ""` and leave out clips and chapters. Each row then has its
+own memo box. The checkbox beside each saved memo controls whether it is
+included when you export the memos.
 
 ## Example (invented)
 
@@ -72,10 +76,11 @@ scitex-specsheet page export "$demo" --zip "$demo-sheet.zip"
 
 ## Required
 
-- Top level: `client`, `vendor`, `project`, `title`, `date`, `video`, `rows`.
-- Row: `group`, `ref`, `source`, `spec`, `status`, `implementation`, `clips`.
+- Top level: `client`, `vendor`, `project`, `title`, `date`, `rows`.
+- Row: `group`, `ref`, `source`, `spec`, `status`, `implementation`.
   Fill both `proposal` and `proposal_source` or use `""` for both if unanswered.
-- Outside drafts, put an MP4 in `src/` and add at least one clip. Each clip
+- If a sheet has a film, put the MP4 in `src/` and add at least one clip
+  before finishing the draft. Each clip
   needs a unique `id`, a `title` and a `start` in seconds. Use `video` to override its MP4.
 
 `status` is a working marker, hidden unless `show_status` is true.

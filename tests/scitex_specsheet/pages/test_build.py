@@ -266,3 +266,39 @@ def test_an_english_page_shows_no_other_japanese(job):
     )
     # Assert
     assert left == []
+
+
+@pytest.mark.parametrize("video", [{}, {"video": ""}])
+def test_completed_sheet_without_video_builds_and_exports(tmp_path, video):
+    # Arrange
+    folder = tmp_path
+    src = folder / "src"
+    src.mkdir()
+    rows = [
+        row(str(i), f"The kiosk shall show number {i}.", 0)
+        for i in range(1, 25)
+    ]
+    for item in rows:
+        item.pop("clips")
+    (src / "spec.md").write_text("\n\n".join(item["spec"] for item in rows))
+    case = {
+        "spec_text": "spec.md",
+        "client": "Example Library",
+        "vendor": "Sample Maker",
+        "project": "Queue kiosk",
+        "title": "Reading sheet",
+        "date": "Reading meeting",
+        "draft": False,
+        "rows": rows,
+        **video,
+    }
+    (src / "case.json").write_text(json.dumps(case))
+    archive = folder / "sheet.zip"
+
+    # Act
+    result = build.run(folder, True), build.run(folder), build.export(folder, archive)
+    with zipfile.ZipFile(archive) as exported:
+        assets = [name for name in exported.namelist() if name.endswith(".mp4")]
+
+    # Assert
+    assert (result, assets) == ((24, 24, 24), [])

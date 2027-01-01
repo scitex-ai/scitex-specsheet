@@ -3,9 +3,15 @@
 import json
 
 import pymupdf
+import pytest
+import test_render_agreed
 from click.testing import CliRunner
 
 from scitex_specsheet._cli import main
+from scitex_specsheet.pages.columns import form_columns
+from scitex_specsheet.pages.render import outputs
+
+browser_page = test_render_agreed.browser_page
 
 
 def make_pdf(path, pages, font="helv", table=False):
@@ -237,3 +243,84 @@ def test_export_refuses_an_unfinished_draft(tmp_path):
         "Finish the draft" in result.output,
         archive.exists(),
     ) == (1, True, False), result.output
+
+
+@pytest.mark.parametrize(
+    "lang, labels",
+    [
+        ("ja", ["仕様書", "提案仕様", "技術裏付け等", "実装等", "確認事項", "動画"]),
+        ("en", ["Specification", "Proposal", "Technical basis", "Implementation", "Checks", "Video"]),
+    ],
+)
+def test_standard_form_labels(lang, labels):
+    # Arrange
+    expected = list(zip(("spec", "proposal", "proof", "implementation", "checks", "video"), labels))
+
+    # Act
+    columns = form_columns(lang)
+
+    # Assert
+    assert [(col["key"], col["label"]) for col in columns] == expected
+
+
+@pytest.fixture
+def technical_proposal_print(tmp_path, browser_page):
+    case = {
+        "client": "Example library",
+        "vendor": "Example workshop",
+        "project": "Desk lamp",
+        "title": "Desk lamp technical proposal",
+        "date": "2030-01-01",
+        "version": "1",
+        "columns": form_columns("en", "technical-proposal"),
+        "rows": [
+            {
+                "ref": "Desk lamp",
+                "group": "Lighting",
+                "source": "Lamp requirements",
+                "spec": "The lamp shall illuminate the reading desk.",
+                "proposal": "Use a low-voltage desk lamp.",
+                "proposal_source": "Lamp proposal",
+                "implementation": "- [x] Installed the lamp.\n![Lamp](src/diagram.png)\n- [Wiring](https://example.org/wiring)",
+                "proof": "Low-voltage lighting module.\n![Module](src/diagram.png)\n- [Module guide](https://example.org/module)",
+                "clips": [],
+            }
+        ],
+    }
+    for name, data in outputs(case, {}).items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+    with pymupdf.open() as diagram:
+        sheet = diagram.new_page(width=120, height=50)
+        sheet.draw_rect(pymupdf.Rect(10, 10, 110, 40), fill=(1, 0.95, 0.6))
+        sheet.get_pixmap().save(tmp_path / "src/diagram.png")
+    browser_page.goto((tmp_path / "index.html").as_uri())
+    pdf = browser_page.pdf(prefer_css_page_size=True, print_background=True)
+    with pymupdf.open(stream=pdf) as document:
+        yield document
+
+
+def test_technical_proposal_print_fits_one_landscape_page(technical_proposal_print):
+    # Arrange
+    expected = [(842, 595)]
+
+    # Act
+    sizes = [(round(page.rect.width), round(page.rect.height)) for page in technical_proposal_print]
+
+    # Assert
+    assert sizes == expected
+
+
+def test_technical_proposal_keeps_four_cells_on_one_page(technical_proposal_print):
+    # Arrange
+    words = ("The lamp shall illuminate", "Use a low-voltage", "Low-voltage lighting", "Installed the lamp")
+
+    # Act
+    locations = [
+        [page.number for page in technical_proposal_print if page.search_for(text)]
+        for text in words
+    ]
+
+    # Assert
+    assert locations == [[0], [0], [0], [0]]

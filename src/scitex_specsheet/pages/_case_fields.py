@@ -2,6 +2,8 @@
 
 from difflib import get_close_matches
 
+from ._case import require
+
 CASE = frozenset(
     """
     agreed capability_label capability_open capability_text chapters client column_labels
@@ -13,13 +15,33 @@ CASE = frozenset(
 ROW = frozenset(
     """
     accept agreed capability capability_link capability_source checks clips excerpts
-    group implementation proof proof_files proposal proposal_source read_exception ref
+    group implementation item proof proof_files proposal proposal_source read_exception ref
     remaining result show_quote source spec statements status
     """.split()
 )
 CLIP = frozenset(("id", "start", "thumb", "title", "video"))
 PROOF = frozenset(("clips", "files", "text"))
 FILE = frozenset(("caption", "file", "page", "sha256"))
+
+
+def required_text(obj, names, where):
+    require(isinstance(obj, dict), f"{where} must be a JSON object")
+    for name in names.split():
+        value = obj.get(name)
+        require(
+            isinstance(value, str) and value.strip(),
+            f"{where}.{name} must be non-empty text",
+        )
+
+
+def row_item(row, where):
+    """Validate and return the optional local item number."""
+    item = row.get("item")
+    if "item" in row:
+        require(
+            type(item) is int and item >= 1, f"{where}.item must be an integer from 1"
+        )
+    return item
 
 
 def _records(value, where):

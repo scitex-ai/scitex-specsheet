@@ -5,10 +5,65 @@ from html import escape
 
 from ..storage import PROJECT_DIR, english_name
 from . import project
-from ._case import japanese, require, say
+from ._case import column_labels, japanese, require, say
 
 KEYS = ("spec", "proposal", "capability", "implementation", "proof", "checks", "video")
 
+TECHNICAL_PROPOSAL = "technical-proposal"
+_STANDARD_FORM = (
+    ("spec", "仕様書", "Specification"),
+    ("proposal", "提案仕様", "Proposal"),
+    ("proof", "技術裏付け等", "Technical basis"),
+    ("implementation", "実装等", "Implementation"),
+    ("checks", "確認事項", "Checks"),
+    ("video", "動画", "Video"),
+)
+
+
+def form_columns(lang, form=None):
+    """Make explicit column settings for a new sheet or technical proposal."""
+    entries = _STANDARD_FORM[:4] if form == TECHNICAL_PROPOSAL else _STANDARD_FORM
+    return [
+        {"key": key, "label": say(lang, ja, en), "print": True, "folded": False}
+        for key, ja, en in entries
+    ]
+
+
+def technical_columns(case, src):
+    """Keep the sheet's headings when preparing a technical proposal copy."""
+    chosen = form_columns("ja" if japanese(case) else "en", TECHNICAL_PROPOSAL)
+    labels = dict(column_labels(case))
+    labels.update(
+        (column["key"], column["label"])
+        for column in configured_columns(case, src) or ()
+    )
+    return [
+        {**column, "label": labels.get(column["key"], column["label"])}
+        for column in chosen
+    ]
+
+
+def technical_proposal(case, src):
+    """Project the case onto the four columns before rendering the client copy."""
+    header = ("client", "vendor", "project", "title", "date", "lang", "version")
+    fields = (
+        "ref", "group", "item", "source", "spec", "proposal_source", "proposal",
+        "implementation", "proof", "proof_files", "statements",
+    )
+    proposal = {key: case[key] for key in header if key in case}
+    proposal["columns"] = technical_columns(case, src)
+    proposal["documents"] = case.get("documents", {})
+    proposal["results"] = case.get("results", {})
+    proposal["rows"] = []
+    for row in case["rows"]:
+        visible = {key: row[key] for key in fields if key in row}
+        if isinstance(visible.get("proof"), dict):
+            visible["proof"] = {
+                key: value for key, value in visible["proof"].items()
+                if key in ("text", "files")
+            }
+        proposal["rows"].append(visible)
+    return proposal
 
 
 def default_heading(key, lang):

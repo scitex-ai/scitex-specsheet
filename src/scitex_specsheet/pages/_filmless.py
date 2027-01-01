@@ -5,12 +5,11 @@ import re
 from .columns import replace_anchor
 
 
-def layout(html, files, template, lang):
+def layout(html, files, template):
     notebook = re.compile(r'(<section id="notebook".*?</section>\n)</aside>', re.DOTALL)
     moved = notebook.findall(html)
     html = replace_anchor(html, notebook, "</aside>")
-    status = '<small id="markSaveStatus" role="status" hidden></small>'
-    html = replace_anchor(html, "</main>", "</main>\n" + moved[0] + status)
+    html = replace_anchor(html, "</main>", "</main>\n" + moved[0])
     html = replace_anchor(
         html, re.compile(r"<body([^>]*)>"), lambda m: f"<body{m[1]} data-filmless>"
     )
@@ -36,7 +35,6 @@ def layout(html, files, template, lang):
     files["src/memo.js"] = memo(
         files["src/memo.js"], (template / "row-memos.js").read_bytes()
     )
-    files["src/marks.js"] = marks(files["src/marks.js"], lang)
     if "src/column-print.js" in files:
         files["src/column-print.js"] = replace_anchor(
             files["src/column-print.js"],
@@ -99,16 +97,8 @@ def memo(script, fragment):
     edits = (
         (b"  read();\n  start(here());", fragment + b"  read();\n  start(here());"),
         (
-            b"  function store(item) {",
-            b"  let saveRequest = 0;\n  function store(item) {\n    const sent = ++saveRequest;\n    if (item.row && !item.kind) pendingRowSaves.set(item.row, sent);",
-        ),
-        (
-            b".then(r => { shared =",
-            b".then(r => { reportRowSave(item, r.ok, sent); shared =",
-        ),
-        (
-            b".catch(() => { shared =",
-            b".catch(() => { reportRowSave(item, false, sent); shared =",
+            b"    renderStatus(deliveryWarnings.size > 0);\n    const marks",
+            b"    renderStatus(deliveryWarnings.size > 0);\n    reportRowSaves();\n    const marks",
         ),
         (
             b'    if (list.querySelector("textarea")) return confirms();\n    list.replaceChildren();',
@@ -122,31 +112,4 @@ def memo(script, fragment):
         b"list.append(section);",
         b"memoHistory(item).append(section);",
         expected=2,
-    )
-
-
-def marks(script, lang):
-    message = (
-        "印を共有先に保存できませんでした。"
-        if lang == "ja"
-        else "The mark could not be saved to the server."
-    )
-    script = replace_anchor(
-        script,
-        b"  function store(r, undoing) {",
-        f'''  let saveRequest = 0;
-  function showSave(ok, sent) {{
-    if (sent !== saveRequest) return;
-    const info = document.querySelector("#markSaveStatus");
-    info.textContent = ok ? "" : "{message}";
-    info.hidden = ok;
-  }}
-  function store(r, undoing) {{
-    const sent = ++saveRequest;'''.encode(),
-    )
-    return replace_anchor(
-        script,
-        b"body: JSON.stringify({scope, item: r})}).catch(() => {});",
-        b"body: JSON.stringify({scope, item: r})})\n"
-        b"      .then(result => showSave(result.ok, sent), () => showSave(false, sent));",
     )

@@ -7,6 +7,38 @@ tags: [scitex-specsheet-columns-and-excerpts]
 
 # Columns, print and PDF excerpts
 
+New sheets start with Specification, Proposal, Technical basis, Implementation,
+Checks and Video. Without a film, the page leaves out Video.
+
+Use `sheet create FOLDER ORIGINAL.pdf --form technical-proposal` to start with
+the first four columns. For an existing sheet run
+`page export FOLDER --zip proposal.zip --form technical-proposal`. This copy uses the original four columns
+and their supporting figures and links. It leaves out the film, excerpts from
+source PDFs, checks and saved review records. Unpack the
+copy, open its page and use Print for A4 landscape.
+
+- Technical basis: related technology, published modules and research experience.
+- Implementation: work done for this case, one completed item per `- [x] ...` line.
+- Both columns can use short lists, figures, tables as images, and links.
+
+For example, a desk lamp proposal could have this row. Put the two pictures in
+`src/` beside the case file using the same filenames.
+
+```json
+{
+  "ref": "Desk lamp",
+  "group": "Lighting",
+  "source": "Lamp requirements",
+  "spec": "The lamp shall illuminate the reading desk.",
+  "proposal": "Use a low-voltage desk lamp.",
+  "proposal_source": "Lamp proposal",
+  "status": "shown",
+  "proof": "Low-voltage lighting module.\n![Module](src/module.png)\n- [Module guide](https://example.org/module)",
+  "implementation": "- [x] Installed the lamp.\n![Lamp](src/lamp.png)\n- [Wiring](https://example.org/wiring)",
+  "clips": []
+}
+```
+
 ## Column layout and print
 
 Set `columns` to an ordered list of objects with `key`, `label` and boolean

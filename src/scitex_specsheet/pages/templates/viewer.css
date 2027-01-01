@@ -34,6 +34,8 @@ article .cellHead{background:#E9EEF3;margin:-13px -13px 9px;padding:5px 13px}.ce
 .cellBody>ul.checks>li:first-child{padding-top:0}.cellBody>ul.checks>li:first-child input{margin-top:3px}
 article.active{background:#EAF1F7;box-shadow:inset 6px 0 #142F49,inset 0 0 0 2px #142F49}
 body.minimal-notes #exportNotes,body.minimal-notes #shareNotes,body.minimal-notes .importNotes,body.minimal-notes #storageInfo,body.minimal-notes .noteActions{display:none!important}
+@media screen{#storageInfo.saveFault,#markSaveStatus:not([hidden]){display:block!important;color:#934700;background:#fff0d5}}
+@media print{#markSaveStatus{display:none!important}}
 article small{display:block;font-size:12px;margin-bottom:6px}
 strong{color:#142F49}
 em{font:600 12px/1.8 system-ui;color:#142F49;background:#F5F9FB;border:1px solid #D3DCE4;border-radius:5px;padding:3px 8px}
@@ -282,7 +284,7 @@ ul.checks li{position:relative}
  header small{font-size:8pt}header .version{color:#000;font-size:7.5pt}
  header .date{display:block!important;margin-left:auto}
  header .party,header button,#finder,nav,.rail,#empty,.reopen,
- video,#player,#back,.videoHead,#split,.itemTools,.addItem,.editText,#whoHint,.ownTools,.own textarea,.clash,.todo textarea,#error,.noteHead,#entry,.noteActions,#storageInfo,#checkShare,#checkPaste{display:none!important}
+ video,#player,#back,.videoHead,#split,.itemTools,.addItem,.editText,#whoHint,.ownTools,.own textarea,.clash,.todo textarea,#error,.noteHead,#entry,#historyList textarea,.rowMemoHistory textarea,.noteActions,#storageInfo,#checkShare,#checkPaste{display:none!important}
  main,.sheet,aside{display:block;height:auto;position:static;border:0;overflow:visible;max-height:none;background:none;color:#000;border-radius:0;flex:none}
  aside[hidden],#notebook{display:block!important}
  /* A table header group is what a browser repeats: the column titles stand on every printed page. */

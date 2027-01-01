@@ -434,8 +434,12 @@ def render_row(
     spec_excerpts = render_excerpts(excerpts, lang, column="spec") if columns else ""
     spec_marks = mark_buttons(excerpts, lang, "spec")
     spec_source = source_label(r["source"], excerpts, shared, "spec")
+    ref = f"<strong>{r['ref']}</strong>"
+    if "item" in row:
+        item = row["item"]
+        ref += f" <sup>{say(lang, f'{item} つ目', f'item {item}')}</sup>"
     spec = (
-        f'<div><div class="cellHead"><small>{spec_source}</small><strong>{r["ref"]}</strong>{spec_marks}</div>'
+        f'<div><div class="cellHead"><small>{spec_source}</small>{ref}{spec_marks}</div>'
         f'<div class="cellBody"><p>{r["spec"]}</p>{spec_excerpts}</div></div>'
     )
     # The explanation comes first and the play buttons after it.

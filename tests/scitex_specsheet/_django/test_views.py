@@ -161,6 +161,26 @@ def test_a_memo_is_given_back(library):
     assert response.json() == [{"text": "confirm next time"}]
 
 
+def test_retry_after_lost_acknowledgement_does_not_duplicate_memo(library):
+    # Arrange
+    client = Client()
+    address = "/s/case-a/api/notes"
+    scope = "a"
+    first = {"scope": scope, "item": {"text": "First memo"}, "delivery": "first"}
+    second = {"scope": scope, "item": {"text": "Second memo"}, "delivery": "second"}
+    client.post(address, first, content_type="application/json")
+
+    # Act
+    retry = client.post(address, first, content_type="application/json")
+    saved = client.post(address, second, content_type="application/json")
+    received = client.get(address, {"scope": scope})
+
+    # Assert
+    assert (retry.status_code, saved.status_code, received.json()) == (
+        200, 200, [first["item"], second["item"]]
+    )
+
+
 def test_a_memo_from_another_site_is_refused(library):
     # Arrange
     client = Client()

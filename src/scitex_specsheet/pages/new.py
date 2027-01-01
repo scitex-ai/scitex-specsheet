@@ -13,6 +13,7 @@ from .._pdf import load_pymupdf
 from .. import source, storage, verify
 from . import build
 from ._case import require, say
+from .columns import form_columns
 
 NUMBERED = re.compile(
     r"^(?:\d+(?:\.\d+)+\s+\S|\d+[.)．、][ \t]*\S|第\s*[一二三四五六七八九十百\d]+\s*[章節条項])"
@@ -151,7 +152,7 @@ def _rows(original):
     return rows, found, lang
 
 
-def create(folder, original):
+def create(folder, original, *, form=None):
     """Render and verify the draft before storing it in a fresh sheet directory."""
     folder = Path(folder).resolve()
     original = Path(original).resolve()
@@ -181,6 +182,7 @@ def create(folder, original):
         "date": stamp,
         "version": f"version v0.1 {stamp}",
         "video": "",
+        "columns": form_columns(lang, form),
         "spec_text": {"file": "original.pdf", "raw": True},
         "rows": rows,
     }

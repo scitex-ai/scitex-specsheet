@@ -3,12 +3,12 @@
 import hashlib
 import json
 import re
-import zipfile
 
 import click
 
 from ..storage import english_name
 from . import checkitems
+from ._archive import export_proposal, write_archive
 from ._case import (
     AGREEMENT_KINDS,
     AGREEMENT_STATES,
@@ -20,7 +20,8 @@ from ._case import (
     read_object,
     require,
 )
-from ._case_fields import unknown_fields
+from ._case_fields import required_text as fields
+from ._case_fields import row_item, unknown_fields
 from ._credit import check_credit_icon
 from ._excerpt_html import shared_source_pdfs
 from ._matching_lists import prepare_lists, report_statements
@@ -28,23 +29,17 @@ from ._media import STILL_OFFSET, check_picture, grab_still, is_jpeg_uri, media_
 from ._records import saved_records
 from ._table import LAST_CHECK, TOGETHER, pictures
 from ._wording import check_wording
-from .columns import capability_file, configured_columns
+from .columns import (
+    TECHNICAL_PROPOSAL,
+    capability_file,
+    configured_columns,
+)
 from .excerpts import prepare_excerpts
 from .proofs import check_proof_file_wording, check_proofs, export_names
 from .quotes import check_verbatim, picture_entries, quote_report
 from .result_links import result_files, wording_text
 from .render import WALKTHROUGH, outputs, row_was
 from .results import render_results
-
-
-def fields(obj, names, where):
-    require(isinstance(obj, dict), f"{where} must be a JSON object")
-    for name in names.split():
-        value = obj.get(name)
-        require(
-            isinstance(value, str) and value.strip(),
-            f"{where}.{name} must be non-empty text",
-        )
 
 
 def check_proof(entry, where):
@@ -181,6 +176,7 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
     ids = set()
     for i, row in enumerate(case["rows"]):
         fields(row, "group ref source spec status", f"row {i}")
+        row_item(row, f"row {i}")
         if draft or row.get("statements"):
             require(
                 isinstance(row.get("implementation"), str),
@@ -348,7 +344,7 @@ def run(folder, build=False, *, strict_fields=False, warn_links=True):
             case,
             rates,
             saved_records(src),
-            row_was(src, case["rows"]),
+            row_was(src, case["rows"], case.get("version", "")),
             src=src,
             check_ending=ending,
             excerpts=excerpts,
@@ -434,7 +430,7 @@ def lint(folder, internal=False):
     return count
 
 
-def export(folder, archive, attachments=()):
+def export(folder, archive, attachments=(), form=None):
     """Package a linted viewer locally without drafts, generator inputs or the element selector."""
     src = folder / "src"
     attachments = tuple(attachments)
@@ -455,6 +451,12 @@ def export(folder, archive, attachments=()):
         "Finish the draft answers and video, set draft to false in case.json, and rebuild before exporting.",
     )
     count = run(folder, warn_links=False)
+    if form == TECHNICAL_PROPOSAL:
+        require(
+            not attachments, "Subtitles cannot be included in a technical proposal."
+        )
+        export_proposal(case, src, archive)
+        return count
     ending = checkitems.ending_for(folder)
     rates = validate(case, src, check_ending=ending)
     linked = result_files(case, src, sharing=True, warn=True)
@@ -464,7 +466,7 @@ def export(folder, archive, attachments=()):
         rendered,
         rates,
         saved_records(src),
-        was=row_was(src, case["rows"]),
+        was=row_was(src, case["rows"], case.get("version", "")),
         client=True,
         src=src,
         check_ending=ending,
@@ -500,23 +502,7 @@ def export(folder, archive, attachments=()):
     shown.extend(linked)
     if "credit_icon" in case:
         shown.append(case["credit_icon"])
-    names = [
-        *(name.removeprefix("src/") for name in built if name.startswith("src/")),
-        *media,
-        *dict.fromkeys([*shown, *proof_shown]),
-        *attachments,
-    ]
-    for name in sorted(proof_private.intersection(names)):
-        raise ValueError(
-            f"{name}: used elsewhere in the sheet; set documents share: true to export it"
-        )
-    for name in names:
-        require(english_name(name), f"{name}: use an English file name in the ZIP")
-    with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED) as package:
-        package.writestr(WALKTHROUGH, html)
-        for name in names:
-            if "src/" + name in built:  # without our comments
-                package.writestr("src/" + name, built["src/" + name])
-            else:
-                package.write(src / name, "src/" + name)
+    write_archive(
+        archive, src, built, [*media, *shown, *proof_shown, *attachments], proof_private
+    )
     return count

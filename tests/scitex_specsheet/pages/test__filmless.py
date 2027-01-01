@@ -1,16 +1,19 @@
 """A finished 24-row reading sheet can hold memos without a film."""
 
+import fcntl
 import json
 import os
 import socket
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 
 import pytest
 from test_render_agreed import browser_page, print_text
 
 from scitex_specsheet.pages import build
+from scitex_specsheet.pages._table import row_keys
 from scitex_specsheet.pages.readability import read
 from scitex_specsheet.versions import Store
 
@@ -51,7 +54,7 @@ def paper(tmp_path, request):
         "rows": rows,
     }
     (src / "spec.md").write_text(
-        "\n\n".join(row["spec"] for row in rows), encoding="utf-8"
+        "\n\n".join(f"{row['ref']} {row['spec']}" for row in rows), encoding="utf-8"
     )
     (src / "case.json").write_text(json.dumps(case), encoding="utf-8")
     build.run(tmp_path, True)
@@ -106,6 +109,29 @@ def test_24_row_sheet_has_a_memo_editor_in_each_row(paper, browser_page, width):
         [],
         0,
     )
+
+
+def test_reopening_restores_a_row_draft_only_in_its_box(paper, browser_page):
+    # Arrange
+    folder, _ = paper
+    page = browser_page
+    address = (folder / "index.html").as_uri()
+    page.goto(address)
+    page.locator('.party label:has(input[value="client"])').click()
+    open_memo(page).fill("Still checking the lamp")
+    context = page.context
+
+    # Act
+    page.close()
+    reopened = context.new_page()
+    reopened.goto(address)
+    state = (
+        reopened.locator(".rowMemo textarea:visible").input_value(),
+        reopened.locator(".rowMemoHistory p").count(),
+    )
+
+    # Assert
+    assert state == ("Still checking the lamp", 0)
 
 
 def test_row_memo_prints_with_its_row(paper, browser_page):
@@ -195,8 +221,17 @@ def served_paper(paper):
             server.wait(timeout=10)
 
 
-def test_shared_memo_reports_a_failed_save_and_recovers(
-    paper, served_paper, browser_page
+def reopen_for_notes(page):
+    page.reload()
+
+
+def wait_for_notes_poll(page):
+    page.locator(".rowMemo .saveFault").first.wait_for(state="hidden", timeout=15_000)
+
+
+@pytest.mark.parametrize("recover", [reopen_for_notes, wait_for_notes_poll])
+def test_shared_memos_retry_in_order_after_a_failed_save(
+    paper, served_paper, browser_page, recover
 ):
     # Arrange
     folder, _ = paper
@@ -205,19 +240,25 @@ def test_shared_memo_reports_a_failed_save_and_recovers(
     notes = folder / ".scitex/specsheet/notes.jsonl"
     notes.mkdir(parents=True, exist_ok=True)
     warning = page.locator(".rowMemo .saveFault").first
+    first = "The lamp needs another check."
+    save(page, first)
+    warning.wait_for(state="visible")
+    save(page, MEMO)
+    page.locator(".rowMemoHistory p").get_by_text(MEMO).wait_for(state="visible")
+    color = warning.evaluate("node => getComputedStyle(node).color")
 
     # Act
-    save(page, "The first save cannot reach the notes log.")
-    warning.wait_for(state="visible")
     notes.rename(notes.with_suffix(".blocked"))
-    save(page, MEMO)
+    recover(page)
+    page.wait_for_function("""() => !Object.keys(localStorage).some(
+        key => key.startsWith('specsheet-note-outbox/'))""")
     warning.wait_for(state="hidden")
     stored = [
         json.loads(line)["item"]["text"] for line in notes.read_text().splitlines()
     ]
 
     # Assert
-    assert stored == [MEMO]
+    assert (stored, color) == ([first, MEMO], "rgb(147, 71, 0)")
 
 
 def write_case(folder, **updates):
@@ -326,3 +367,309 @@ def test_row_memo_can_be_edited_with_film_then_return_to_row(paper, browser_page
         [MEMO, updated],
         updated,
     )
+
+
+def test_saved_review_stays_with_a_renumbered_row(paper, browser_page):
+    # Arrange
+    folder, _ = paper
+    src = folder / "src"
+    case_path = src / "case.json"
+    case = json.loads(case_path.read_text(encoding="utf-8"))
+    case["version"] = "Version v1.0 2030-01-01 09:00"
+    check = "表示した"
+    for row in case["rows"]:
+        row["checks"] = [check]
+    first = case["rows"][0]
+    case_path.write_text(json.dumps(case), encoding="utf-8")
+    build.run(folder, True)
+    page = browser_page
+    address = (folder / "index.html").as_uri()
+    page.goto(address)
+    old = page.locator("article[data-row]").first.get_attribute("data-row")
+    page.locator('.party label:has(input[value="vendor"])').click()
+    page.evaluate(
+        """({row, check, original}) => {
+          const prefix = document.querySelector('#notebook').dataset.prefix;
+          const records = [
+            {kind: "confirm", item: check, on: true},
+            {kind: "text", from: original, text: "Display tested."},
+            {id: 1, rev: 1, time: 0, file: "", chapter: "1", text: "Memo from first reading."},
+          ];
+          for (const [i, record] of records.entries()) {
+            localStorage.setItem(prefix + i, JSON.stringify({
+              row, date: "2030-01-01T10:00:00Z", party: "vendor", ...record
+            }));
+          }
+        }""",
+        {"row": old, "check": check, "original": first["implementation"]},
+    )
+    case["version"] = "Version v1.1 2030-01-02 09:00"
+    first.update(ref="1(1)", item=1)
+    new = row_keys([first])[0]
+    (src / "row_was.json").write_text(json.dumps({old: new}), encoding="utf-8")
+    source = src / "spec.md"
+    original = source.read_text(encoding="utf-8")
+    source.write_text(original.replace("1 ", "1\n(1)\n• ", 1), encoding="utf-8")
+    case_path.write_text(json.dumps(case), encoding="utf-8")
+
+    # Act
+    build.run(folder, True)
+    count = build.lint(folder)
+    page.reload()
+    renumbered = page.locator(f'article[data-row="{new}"]')
+    result = (
+        count,
+        renumbered.locator("ul.checks input").first.is_checked(),
+        renumbered.locator(".rowMemoHistory p").inner_text(),
+        renumbered.locator(".own p").first.inner_text(),
+        renumbered.locator(".cellHead sup").inner_text(),
+    )
+
+    # Assert
+    assert result == (
+        24,
+        True,
+        "Memo from first reading.",
+        "Display tested.",
+        {"ja": "1 つ目", "en": "item 1"}[case["lang"]],
+    )
+
+
+def click_empty_space(page):
+    page.locator("header h1").click()
+
+
+def tab_out(page):
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+
+
+def switch_window(page):
+    other = page.context.new_page()
+    other.bring_to_front()
+    page.bring_to_front()
+
+
+def reload_page(page):
+    page.reload()
+
+
+@pytest.mark.parametrize(
+    "leave, expected",
+    [
+        (click_empty_space, (1, "")),
+        (tab_out, (1, "")),
+        (switch_window, (0, MEMO)),
+        (reload_page, (0, MEMO)),
+    ],
+)
+def test_row_memo_exit_only_saves_inside_the_page(paper, browser_page, leave, expected):
+    # Arrange
+    folder, _ = paper
+    page = browser_page
+    page.goto((folder / "index.html").as_uri())
+    page.locator('.party label:has(input[value="client"])').click()
+    open_memo(page).fill(MEMO)
+
+    # Act
+    leave(page)
+    state = (
+        page.locator(".rowMemoHistory p").count(),
+        page.locator(".rowMemo textarea").first.input_value(),
+    )
+
+    # Assert
+    assert state == expected
+
+
+def test_rejected_delivery_stays_local_and_does_not_stop_the_queue(
+    paper, served_paper, browser_page
+):
+    # Arrange
+    folder, _ = paper
+    page = browser_page
+    page.goto(served_paper)
+    notes = folder / ".scitex/specsheet/notes.jsonl"
+    notes.mkdir(parents=True, exist_ok=True)
+    save(page, "A note that conflicts with a saved delivery.")
+    warning = page.locator(".rowMemo .saveFault").first
+    warning.wait_for(state="visible")
+    queued = page.evaluate("""() => JSON.parse(localStorage.getItem(
+        Object.keys(localStorage).find(key => key.startsWith('specsheet-note-outbox/'))))""")
+    save(page, MEMO)
+    notes.rename(notes.with_suffix(".blocked"))
+    conflict = {**queued, "item": {**queued["item"], "text": "Already received."}}
+    notes.write_text(json.dumps(conflict) + "\n", encoding="utf-8")
+
+    # Act
+    page.reload()
+    page.wait_for_function("""() => Object.keys(localStorage).some(key =>
+        key.startsWith('specsheet-note-outbox/') && JSON.parse(localStorage.getItem(key)).refused)""")
+    page.wait_for_function("""() => Object.keys(localStorage).filter(key =>
+        key.startsWith('specsheet-note-outbox/')).length === 1""")
+    stored = [
+        json.loads(line)["item"]["text"] for line in notes.read_text().splitlines()
+    ]
+
+    # Assert
+    assert (stored, warning.is_visible()) == (["Already received.", MEMO], True)
+
+
+def test_shared_tick_and_memo_retry_together_in_order(
+    paper, served_paper, browser_page
+):
+    # Arrange
+    folder, lang = paper
+    path = folder / "src/case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["version"] = "version v1.0 2030-01-01 09:00"
+    check = {
+        "en": "Confirmed the number was shown on the screen.",
+        "ja": "画面に番号が出たことを確認した",
+    }[lang]
+    for row in case["rows"]:
+        row["checks"] = [check]
+    path.write_text(json.dumps(case), encoding="utf-8")
+    build.run(folder, True)
+    page = browser_page
+    page.goto(served_paper)
+    page.locator('.party label:has(input[value="client"])').click()
+    notes = folder / ".scitex/specsheet/notes.jsonl"
+    notes.mkdir(parents=True, exist_ok=True)
+    tick = page.locator("ul.checks input").first
+    tick.check()
+    save(page, MEMO)
+    page.locator(".rowMemo .saveFault").first.wait_for(state="visible")
+
+    # Act
+    notes.rename(notes.with_suffix(".blocked"))
+    page.reload()
+    page.locator(".rowMemo .saveFault").first.wait_for(state="hidden")
+    page.wait_for_function("""() => !Object.keys(localStorage).some(
+        key => key.startsWith('specsheet-note-outbox/'))""")
+    stored = [json.loads(line) for line in notes.read_text().splitlines()]
+    kinds = [record["item"].get("kind") for record in stored]
+    scopes = {record["scope"] for record in stored}
+
+    # Assert
+    assert (kinds, len(scopes)) == (["confirm", None], 1)
+
+
+def test_unchanged_poll_keeps_the_focused_memo_button(
+    paper, served_paper, browser_page
+):
+    # Arrange
+    folder, _ = paper
+    page = browser_page
+    page.goto(served_paper)
+    save(page, MEMO)
+    notes = folder / ".scitex/specsheet/notes.jsonl"
+    page.wait_for_function("""() => !Object.keys(localStorage).some(
+        key => key.startsWith('specsheet-note-outbox/'))""")
+    original = page.locator(".rowMemoHistory section button").first
+    original.focus()
+
+    # Act
+    with page.expect_response(
+        lambda r: "/api/notes?scope=" in r.url and r.request.method == "GET",
+        timeout=10_000,
+    ) as poll:
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+    poll.value.finished()
+    focused = original.evaluate("""async button => {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        return document.activeElement === button;
+    }""")
+
+    # Assert
+    assert (notes.is_file(), focused) == (True, True)
+
+
+def is_memo_poll(request):
+    return (
+        request.method == "GET"
+        and "/api/notes?scope=" in request.url
+        and ("%22marks%22" not in request.url)
+    )
+
+
+def test_memo_poll_resumes_after_a_stalled_read(paper, served_paper, browser_page):
+    # Arrange
+    folder, _ = paper
+    page = browser_page
+    notes = folder / ".scitex/specsheet/notes.jsonl"
+    notes.parent.mkdir(parents=True, exist_ok=True)
+
+    # Act
+    with notes.open("a", encoding="utf-8") as log:
+        fcntl.flock(log, fcntl.LOCK_EX)
+        with page.expect_event("requestfailed", is_memo_poll, timeout=15_000):
+            page.goto(served_paper, wait_until="domcontentloaded")
+    with page.expect_response(lambda response: is_memo_poll(response.request)) as retry:
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+
+    # Assert
+    assert retry.value.ok
+
+
+def is_note_delivery(request):
+    return request.method == "POST" and request.url.endswith("/api/notes")
+
+
+@contextmanager
+def wait_for_memo_lock(page):
+    yield
+    page.wait_for_function("""async () => (await navigator.locks.query()).pending.some(
+        lock => lock.name.startsWith('specsheet-note-outbox/'))""")
+
+
+@pytest.mark.parametrize("has_locks", [True, False], ids=["web-locks", "without-locks"])
+def test_tabs_take_turns_delivering_memos(paper, served_paper, browser_page, has_locks):
+    # Arrange
+    folder, _ = paper
+    first = browser_page
+    # Loopback HTTP exposes Web Locks, unlike an ordinary HTTP host.
+    first.context.add_init_script(
+        "Object.defineProperty(navigator, 'locks', {value: "
+        + {True: "navigator.locks", False: "undefined"}[has_locks]
+        + "})"
+    )
+    second = first.context.new_page()
+    for page in (first, second):
+        with page.expect_response(lambda response: is_memo_poll(response.request)):
+            page.goto(served_paper)
+    notes = folder / ".scitex/specsheet/notes.jsonl"
+    notes.parent.mkdir(parents=True, exist_ok=True)
+    first_text = "Look at the power light again."
+    requests = []
+    first.context.on("request", requests.append)
+    second_started = {
+        True: wait_for_memo_lock,
+        False: lambda page: page.expect_request(is_note_delivery),
+    }[has_locks]
+
+    # Act
+    with notes.open("a", encoding="utf-8") as log:
+        fcntl.flock(log, fcntl.LOCK_EX)
+        with first.expect_request(is_note_delivery):
+            save(first, first_text)
+        second.wait_for_function("""() => Object.keys(localStorage).some(
+            key => key.startsWith('specsheet-note-outbox/'))""")
+        with second_started(second):
+            save(second, MEMO)
+    second.wait_for_function("""() => !Object.keys(localStorage).some(
+        key => key.startsWith('specsheet-note-outbox/'))""")
+    delivered = [
+        request.post_data_json for request in requests if is_note_delivery(request)
+    ]
+    stored = [json.loads(line) for line in notes.read_text().splitlines()]
+    attempts = [(record["item"]["text"], record["delivery"]) for record in delivered]
+    persisted = [(record["item"]["text"], record["delivery"]) for record in stored]
+
+    # Assert
+    assert (
+        [words for words, _ in persisted],
+        len({delivery for _, delivery in persisted if delivery}),
+        set(attempts),
+        has_locks or sum(words == first_text for words, _ in attempts) >= 2,
+    ) == ([first_text, MEMO], 2, set(persisted), True)

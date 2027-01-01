@@ -7,7 +7,7 @@ import test_build
 from click.testing import CliRunner
 
 from scitex_specsheet._cli import main
-from scitex_specsheet.pages._table import quote_line
+from scitex_specsheet.pages._table import quote_line, row_keys
 
 job = test_build.job
 
@@ -73,3 +73,14 @@ def test_the_build_reports_the_quotation_check_and_the_page_does_not(job):
         True,
         False,
     ), result.output
+
+
+def test_row_keys_keep_their_old_values_and_count_equal_rows():
+    # Arrange
+    row = {"ref": "1", "spec": "Show the number."}
+
+    # Act
+    keys = row_keys([row, {**row, "item": 3}, row])
+
+    # Assert
+    assert keys == ["spec-2565cdfc89df", "spec-2565cdfc89df-2", "spec-2565cdfc89df-3"]

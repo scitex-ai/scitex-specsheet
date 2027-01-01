@@ -48,6 +48,8 @@ from typing import NoReturn
 import click
 
 from .. import source
+from ._case_fields import row_item
+from ._row_numbers import RowNumbers, number_parts
 
 SPACE = re.compile(r"\s+")
 NAME = re.compile(r"[\w-][\w.-]*\.(pdf|md)")
@@ -107,6 +109,23 @@ def _entry(item):
 
 def sources(case, src, key):
     """The documents named by case[key], normalized for comparison, by file name."""
+    return {name: text for name, (text, _) in _documents(case, src, key).items()}
+
+
+def _lines_from(raw, offset):
+    """Keep original line and word boundaries after the configured start."""
+    for line in raw.splitlines():
+        if offset == 0:
+            yield line
+            continue
+        for match in re.finditer(r"\S", line):
+            if offset == 0:
+                yield line[match.start() :]
+                break
+            offset -= 1
+
+
+def _documents(case, src, key):
     items = case.get(key)
     items = items if isinstance(items, list) else [items] if items else []
     entries = [_entry(i) for i in items]
@@ -126,11 +145,15 @@ def sources(case, src, key):
             raise UnicodeError(f"{path}: the Markdown source is not valid UTF-8") from error
         text = _clean(raw)
         # "from": the first words of the specification in a PDF that also holds bid rules or a contract.
+        offset = 0
         if start := _clean(item.get("from", "")) if isinstance(item, dict) else "":
             if text.count(start) != 1:
                 _fail(f"{key}: \"from\" must stand exactly once in {name}, found {text.count(start)}: {start}")
-            text = text[text.index(start) :]
-        texts[f"{name}#{column}" if column else name] = text
+            offset = text.index(start)
+        texts[f"{name}#{column}" if column else name] = (
+            text[offset:],
+            list(_lines_from(raw.translate(source.BULLETS), offset)),
+        )
     return texts
 
 
@@ -260,7 +283,7 @@ def first_difference(part, text):
     return k
 
 
-def check_column(case, src, field, key, label):
+def check_column(case, src, field, key, label, *, check_numbers=False):
     """Each row's field must occur in the case[key] documents, in row order.
 
     A row may repeat an earlier item (one row per clip). Returns, per row, the
@@ -273,7 +296,16 @@ def check_column(case, src, field, key, label):
                 f"{key}: rows quote {label}; name our PDF that says it"
             )
         return [None] * len(rows)
-    texts = sources(case, src, key)
+    documents = _documents(case, src, key)
+    texts = {name: text for name, (text, _) in documents.items()}
+    numbers = (
+        {
+            name: RowNumbers(text, lines, _clean)
+            for name, (text, lines) in documents.items()
+        }
+        if check_numbers
+        else {}
+    )
     if field == "spec":
         texts.update(_footnotes(case, src))
         for name, page, words in picture_entries(case):
@@ -289,14 +321,25 @@ def check_column(case, src, field, key, label):
             found_in.append(None)
             continue
         found = None
+        errors = []
         for name, text in texts.items():
             at = text.find(part, cursor[name])
             if at < 0:
                 at = text.find(part)  # the same item quoted again
-            if at >= 0:
-                found = (name, at)
-                break
+            if at < 0:
+                continue
+            if check_numbers:
+                match, error = _numbered_quote(row, part, name, text, numbers)
+                if error:
+                    errors.append(error)
+                    continue
+                if match is not None:
+                    at = match
+            found = (name, at)
+            break
         if found is None:
+            if errors:
+                _fail(errors[0])
             k, name = max((first_difference(part, t), n) for n, t in texts.items())
             _fail(
                 f"row {row.get('ref')}: {label} differs from {name} at character {k + 1}: "
@@ -308,27 +351,52 @@ def check_column(case, src, field, key, label):
     return found_in
 
 
+def _numbered_quote(row, part, name, text, numbers):
+    ref = _clean(str(row.get("ref", "")))
+    item = row_item(row, f"row {row.get('ref')}")
+    hint = False
+    at = None
+    if name not in numbers or ref in UNNUMBERED:
+        hint = item is not None
+    else:
+        at, error, hint = numbers[name].match(ref, part, item)
+        if error:
+            message = {
+                "item": f"spec does not match list item {item}",
+                "order": "continued spec is out of order or outside its section",
+                "number": (
+                    "ref is not a number used with this spec"
+                    if number_parts(ref)
+                    else "ref is not a number used"
+                ),
+            }[error]
+            message = f"row {row.get('ref')}: {message} in {name}"
+            if error == "item" or not ref or ref not in text:
+                return None, message
+            click.echo(
+                f"Hint: {message}; the ref and quote both appear in the source",
+                err=True,
+            )
+            at, hint = None, item is not None
+    if hint:
+        click.echo(
+            f"Hint: row {row['ref']}: could not read a list for item {item} in {name}",
+            err=True,
+        )
+    return at, ""
+
+
 def check_verbatim(case, src):
     """Both columns verbatim; the 仕様 row number must be the document's own."""
     from ._matching_lists import prepare_lists
     from .columns import configured_columns
 
     case, _ = prepare_lists(case, configured_columns(case, src))
-    specs = check_column(case, src, *COLUMNS[0])
+    check_column(case, src, *COLUMNS[0], check_numbers=True)
     check_column(case, src, *COLUMNS[1])
     quoted = [{**r, "capability": MARKS.sub("", r.get("capability") or "")} for r in case["rows"]]
     check_column({**case, "rows": quoted}, src, *CAPABILITY)
     check_pictures(case)
-    for row, found in zip(case["rows"], specs):
-        assert found is not None  # an empty spec has already failed
-        name, text = found
-        ref = _clean(str(row.get("ref", "")))
-        if " picture " in name or " footnote " in name or ref in UNNUMBERED:
-            continue  # these carry no number of their own
-        # The number shown beside the text must be the specification's own
-        # (e.g. "3.1"), not a label of ours.
-        if not ref or ref not in text:
-            _fail(f"row {row.get('ref')}: ref is not a number used in {name}")
     return len(case["rows"])
 
 

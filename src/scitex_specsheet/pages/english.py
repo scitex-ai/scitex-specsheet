@@ -215,20 +215,16 @@ MARKS_JS = [
 MEMO_JS = [
     ('"行 "+refOf(item.row)', '"Row "+refOf(item.row)'),
     (
+        'const sendFailed = "共有先に保存できませんでした。";',
+        'const sendFailed = "Could not save to the shared place.";',
+    ),
+    (
         'const ROW_MEMOS = "行のメモ", ROW_MEMOS_END = "行のメモ / END";',
         'const ROW_MEMOS = "Row memos", ROW_MEMOS_END = "Row memos / END";',
     ),
     (
         '"上の「あなたは」を選ぶと使えます"',
         '"Choose \\"You are\\" at the top to use this"',
-    ),
-    (
-        '"共有先に保存しました。" : "共有先に保存できませんでした。"',
-        '"Saved to the shared place." : "Could not save to the shared place."',
-    ),
-    (
-        'shared = "共有先に保存できませんでした。"',
-        'shared = "Could not save to the shared place."',
     ),
     (
         '"共有先に接続できません。このブラウザだけに記録しています。"',
@@ -451,7 +447,10 @@ FILES = {
     "excerpts.css": (),
     "paper.css": (),
     "paper.js": (
-        ("`元の PDF（${p.name}）の ${p.page} ページ`", "`${p.name}, PDF page ${p.page}`"),
+        (
+            "`元の PDF（${p.name}）の ${p.page} ページ`",
+            "`${p.name}, PDF page ${p.page}`",
+        ),
         ('"（押すとページを開く）"', '" (press to open the page)"'),
         ('"閉じる"', '"Close"'),
         ("`（全 ${p.pages} ページ）`", "` (${p.pages} pages)`"),

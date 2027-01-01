@@ -197,12 +197,12 @@ def _result_file(target, src, documents, *, sharing, wording, checked):
     return name
 
 
-def result_files(case, src, *, sharing=False, wording=False, strict=True, warn=False):
+def result_files(case, src, *, sharing=False, wording=False, strict=True, warn=False, include_saved=True):
     """Return approved local files. Saved edits never make link checks fatal."""
     texts = [(where, text, strict) for where, text in _case_texts(case)]
     texts.extend(
         (f"records.json row {record['row']}", record["text"], False)
-        for record in latest_text_edits(saved_records(src))
+        for record in (latest_text_edits(saved_records(src)) if include_saved else ())
         if isinstance(record.get("text"), str)
     )
     names = set()

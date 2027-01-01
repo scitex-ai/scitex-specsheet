@@ -518,10 +518,16 @@ def test_shared_tick_and_memo_retry_together_in_order(
     paper, served_paper, browser_page
 ):
     # Arrange
-    folder, _ = paper
+    folder, lang = paper
     path = folder / "src/case.json"
     case = json.loads(path.read_text(encoding="utf-8"))
-    case["rows"][0]["checks"] = ["The screen shows the number."]
+    case["version"] = "version v1.0 2030-01-01 09:00"
+    check = {
+        "en": "Confirmed the number was shown on the screen.",
+        "ja": "画面に番号が出たことを確認した",
+    }[lang]
+    for row in case["rows"]:
+        row["checks"] = [check]
     path.write_text(json.dumps(case), encoding="utf-8")
     build.run(folder, True)
     page = browser_page

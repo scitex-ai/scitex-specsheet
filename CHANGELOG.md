@@ -2,8 +2,8 @@
 
 ## [0.4.0]
 
-- Organize the CLI by command group and use structured help when the development extra is installed.
-- Report each excerpt PDF without a saved reference once during `page build`.
+- `page build` names each excerpt PDF that it uses without a saved reference.
+- Organize the command line by command group. Commands and options are unchanged.
 
 ## [0.3.1]
 

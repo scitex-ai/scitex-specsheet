@@ -37,14 +37,14 @@ def _version(store, action, *args):
         raise click.ClickException(str(error)) from error
 
 
-@version.command("keep", epilog="\b\nExample:\n  $ scitex-specsheet version keep sample reading-sheet/.scitex/specsheet/page --why 'Initial example'")
+@version.command("keep", epilog="\b\nExample:\n  $ scitex-specsheet version keep sample reading-sheet --why 'Initial example'")
 @click.argument("name")
 @click.argument("folder", type=FOLDER)
 @click.option("--why", required=True, help="Reason for keeping this version.")
 @click.option("--only", multiple=True, metavar="FILE", help="Keep this relative file along with index.html. Repeat for more files.")
 @click.pass_obj
 def version_keep(store, name, folder, why, only):
-    """Keep a snapshot of FOLDER."""
+    """Keep a snapshot of the built page for FOLDER."""
     revision, changed = _version(store, "keep", name, folder, why, only)
     click.echo(f"{'Kept' if changed else 'Already kept'} {revision[:12]}")
 

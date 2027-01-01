@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 
 from ._times import parse_iso_time
 from .pages._case import require
+from .pages.project import page_for
 from .verify import printed_version
 
 SERIES = re.compile(r"[a-z0-9][a-z0-9-]*")
@@ -177,6 +178,8 @@ class Store:
             folder.is_dir() and folder.resolve() == folder,
             "Use a real page folder without links.",
         )
+        folder = page_for(folder)
+        require(folder.resolve() == folder, "Use a real page folder without links.")
         require(
             not self.path.is_relative_to(folder),
             "Put the version store outside the folder being kept.",
@@ -207,13 +210,12 @@ class Store:
                     )
                     files[name_in_tree] = [mode, self.object(handle.read())]
 
+        require("index.html" in files, "No index.html. Run `page build` first.")
         inventory = {"files": files, "videos": videos, "directories": directories}
         prior = self._metadata(previous) if previous else {}
         if all(prior.get(key) == data for key, data in inventory.items()):
             return previous, False
-        stamp = (
-            printed_version(folder / "index.html") if "index.html" in files else None
-        )
+        stamp = printed_version(folder / "index.html")
         label = (
             " ".join(value for value in (stamp.get("number"), stamp["stamp"]) if value)
             if stamp

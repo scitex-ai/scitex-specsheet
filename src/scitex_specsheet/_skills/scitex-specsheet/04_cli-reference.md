@@ -87,9 +87,10 @@ Set `--store DIR` before the subcommand to use a different bare local
 store. The default is `versions` under the SpecSheet home. Use lowercase
 letters, digits and hyphens for the version series name.
 
-- `version keep NAME FOLDER --why REASON` keeps the specified folder.
-  Repeat `--only FILE` to keep selected files alongside `index.html`. Paths are
-  relative to the folder. Include every asset needed for a selective restore.
+- `version keep NAME FOLDER --why REASON` keeps the built page. Pass the
+  project root or the built page folder. Run `page build` first.
+  Repeat `--only FILE` to keep selected files alongside `index.html`.
+  Paths are relative to the built page. Include every asset needed for a restore.
 - `version page NAME OUTPUT.html` writes kept versions, recipient labels, and row
   changes to a new standalone HTML file.
 - `version list NAME` shows IDs, printed labels, local keep times, reasons, and local handover marks.

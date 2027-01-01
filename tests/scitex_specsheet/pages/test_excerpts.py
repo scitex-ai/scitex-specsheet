@@ -7,13 +7,13 @@ from base64 import b64decode
 import pytest
 import test_build
 import test_render_agreed
+from scitex_specsheet._pdf import load_pymupdf
+from scitex_specsheet.pages._excerpt_html import render_excerpts
+from scitex_specsheet.pages.excerpts import prepare_excerpts, read_part
 from test_columns import choice, sheet
 
-from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages import build, checkitems
-from scitex_specsheet.pages._excerpt_html import render_excerpts
 from scitex_specsheet.pages._table import row_keys
-from scitex_specsheet.pages.excerpts import prepare_excerpts, read_part
 from scitex_specsheet.pages.quotes import check_verbatim
 from scitex_specsheet.pages.render import outputs
 from scitex_specsheet.verify import validate
@@ -154,6 +154,63 @@ def text_page():
     pdf = load_pymupdf()
     with pdf.open() as document:
         yield pdf, document.new_page()
+
+
+@pytest.mark.parametrize("bounds", [[30, 40, 140, 80], [0, 0, 140, 80]])
+def test_cutout_adds_margin_inside_page_without_changing_bbox(text_page, bounds):
+    # Arrange
+    pdf, page = text_page
+    part = {"page": 1, "bbox": bounds, "quote": "Hand read"}
+    left, top, right, bottom = bounds
+
+    # Act
+    shown, selector = read_part(page, pdf, part, "source", True)
+    image = pdf.Pixmap(b64decode(shown["picture"]))
+
+    # Assert
+    assert (selector["bbox"], image.width, image.height) == (
+        bounds,
+        2 * (right + 3 - max(0, left - 3)),
+        2 * (bottom + 3 - max(0, top - 3)),
+    )
+
+
+@pytest.fixture(params=[90, 180, 270])
+def rotated_page(request, text_page):
+    """Three lines that the rotation of the page sets upright, as on a wide table."""
+    pdf, page = text_page
+    page.set_rotation(request.param)
+    for row, words in enumerate(("Green light on", "and the dial turns", "one notch.")):
+        spot = pdf.Point(40, 60 + 22 * row) * page.derotation_matrix
+        page.insert_text(spot, words, fontsize=14, rotate=request.param)
+    seen = pdf.Rect(30, 40, 200, 115) * page.derotation_matrix
+    return pdf, page, list(seen.normalize())
+
+
+@pytest.mark.parametrize("keys", [(), ("bbox",)], ids=["quote", "bbox"])
+def test_rotated_page_is_read_and_shown_as_the_reader_sees_it(rotated_page, keys):
+    # Arrange
+    pdf, page, bounds = rotated_page
+    part = {"page": 1, "quote": "Green light on and the dial turns one notch."}
+    part.update(dict.fromkeys(keys, bounds))
+
+    # Act
+    shown, _ = read_part(page, pdf, part, "source", True)
+    image = pdf.Pixmap(b64decode(shown["picture"]))
+
+    # Assert
+    assert (shown["checked"], image.width > 1.5 * image.height) == (True, True)
+
+
+def test_box_on_a_rotated_page_refuses_other_words(rotated_page):
+    # Arrange
+    pdf, page, bounds = rotated_page
+    part = {"page": 1, "quote": "Green light on", "bbox": bounds}
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="does not equal the quote"):
+        read_part(page, pdf, part, "source", False)
 
 
 @pytest.mark.parametrize(
@@ -458,7 +515,7 @@ def test_printed_excerpt_contains_no_cutout_element(printed_excerpt):
 
 
 @pytest.fixture
-def excerpt_export(job):
+def excerpt_job(job):
     src = job / "src"
     with load_pymupdf().open() as pdf:
         pdf.new_page().insert_text((40, 60), "Green light")
@@ -478,11 +535,80 @@ def excerpt_export(job):
         },
     ]
     path.write_text(json.dumps(case))
+    yield job, case
+
+
+@pytest.fixture
+def excerpt_export(excerpt_job):
+    job, _ = excerpt_job
     archive = job / "sheet.zip"
     build.run(job, build=True)
     build.export(job, archive)
     with zipfile.ZipFile(archive) as exported:
-        yield src, exported
+        yield job / "src", exported
+
+
+@pytest.mark.parametrize("records", ["[]", "{}", "null", "[{}]", "[", "[1]"])
+def test_build_refuses_empty_or_malformed_saved_references(excerpt_job, records):
+    # Arrange
+    job, _ = excerpt_job
+    build.run(job, build=True)
+
+    # Act
+    (job / "src/excerpts.references.json").write_text(records)
+
+    # Assert
+    with pytest.raises(
+        ValueError, match=r"(missing|expected).*Delete .*excerpts\.references\.json"
+    ):
+        build.run(job, build=True)
+
+
+@pytest.fixture
+def second_excerpt(excerpt_job):
+    job, case = excerpt_job
+    src = job / "src"
+    (src / "second.pdf").write_bytes((src / "manual.pdf").read_bytes())
+    added = {**case["rows"][0]["excerpts"][0], "document": "second.pdf"}
+    return job, case, added
+
+
+def test_build_accepts_a_new_document_with_existing_references(second_excerpt):
+    # Arrange
+    job, case, added = second_excerpt
+    src = job / "src"
+    build.run(job, build=True)
+
+    # Act
+    case["rows"][0]["excerpts"].append(added)
+    (src / "case.json").write_text(json.dumps(case))
+    build.run(job, build=True)
+    records = json.loads((src / "excerpts.references.json").read_text())
+
+    # Assert
+    assert [record["artifact"]["path"] for record in records] == [
+        "manual.pdf",
+        "second.pdf",
+    ]
+
+
+def test_deleting_saved_references_accepts_the_reviewed_change(excerpt_job):
+    # Arrange
+    job, _ = excerpt_job
+    build.run(job, build=True)
+    src = job / "src"
+    manifest = src / "excerpts.references.json"
+    previous = manifest.read_text()
+    with load_pymupdf().open(src / "manual.pdf") as pdf:
+        pdf[0].insert_text((40, 120), "A reviewed change")
+        pdf.saveIncr()
+
+    # Act
+    manifest.unlink()
+    build.run(job, build=True)
+
+    # Assert
+    assert manifest.read_text() != previous
 
 
 @pytest.fixture

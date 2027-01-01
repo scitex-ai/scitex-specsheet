@@ -4,6 +4,8 @@ import json
 import math
 import re
 from base64 import b64encode
+from contextlib import ExitStack
+from functools import lru_cache
 
 from .._pdf import load_pymupdf
 from ..source import BULLETS, SPACE
@@ -64,24 +66,52 @@ def digit_gaps(text):
     }
 
 
+def page_lines(page, pdf):
+    """Return the characters of each line, in the order a reader sees the page."""
+    flags = pdf.TEXTFLAGS_RAWDICT & ~pdf.TEXT_PRESERVE_IMAGES
+    blocks = page.get_text("rawdict", flags=flags, sort=True)["blocks"]
+    if page.rotation:
+        # PyMuPDF sorts by the coordinates of the page before its rotation.
+        seen = [pdf.Rect(block["bbox"]) * page.rotation_matrix for block in blocks]
+        order = sorted(range(len(blocks)), key=lambda i: (seen[i].y1, seen[i].x0))
+        blocks = [blocks[i] for i in order]
+    return [
+        [char for span in line["spans"] for char in span["chars"]]
+        for block in blocks
+        for line in block.get("lines", ())
+    ]
+
+
 def page_characters(page, pdf):
     """Return non-whitespace text, a rectangle for each character, and digit gaps."""
-    flags = pdf.TEXTFLAGS_RAWDICT & ~pdf.TEXT_PRESERVE_IMAGES
-    stream = page.get_text("rawdict", flags=flags, sort=True)
     characters, boxes, raw = [], [], []
-    for block in stream["blocks"]:
-        for line in block.get("lines", ()):
-            for span in line["spans"]:
-                for char in span["chars"]:
-                    raw.append(char["c"])
-                    letters = SPACE.sub("", char["c"])
-                    characters.append(letters)
-                    boxes.extend([char["bbox"]] * len(letters))
-            raw.append("\n")
+    for line in page_lines(page, pdf):
+        for char in line:
+            raw.append(char["c"])
+            letters = SPACE.sub("", char["c"])
+            characters.append(letters)
+            boxes.extend([char["bbox"]] * len(letters))
+        raw.append("\n")
     return "".join(characters), boxes, digit_gaps("".join(raw))
 
 
-def locate_box(page, pdf, part, where):
+def box_text(page, pdf, bounds):
+    """Return the text inside a box given in points of the unrotated page."""
+    if not page.rotation:
+        return page.get_text("text", clip=bounds, sort=True)
+    left, top, right, bottom = bounds
+    return "\n".join(
+        "".join(
+            char["c"]
+            for char in line
+            if left <= (char["bbox"][0] + char["bbox"][2]) / 2 <= right
+            and top <= (char["bbox"][1] + char["bbox"][3]) / 2 <= bottom
+        )
+        for line in page_lines(page, pdf)
+    )
+
+
+def locate_box(page, pdf, part, where, read_page, read_box):
     quote = part.get("quote")
     require(isinstance(quote, str) and quote.strip(), f"{where}: quote must be text")
     gaps = digit_gaps(quote)
@@ -97,7 +127,7 @@ def locate_box(page, pdf, part, where):
         not ("bbox" in part and "occurrence" in part),
         f"{where}: choose either occurrence or bbox",
     )
-    text, boxes, page_gaps = page_characters(page, pdf)
+    text, boxes, page_gaps = read_page(page, pdf)
     if "bbox" in part:
         bounds = part["bbox"]
         require(
@@ -111,10 +141,9 @@ def locate_box(page, pdf, part, where):
             not rect.is_empty and rect in (page.rect * page.derotation_matrix),
             f"{where}: bbox must be inside the PDF page",
         )
-        inside = page.get_text("text", clip=rect, sort=True)
+        inside = read_box(page, pdf, tuple(bounds))
         require(
-            not text
-            or (SPACE.sub("", inside) == quote and digit_gaps(inside) == gaps),
+            not text or (SPACE.sub("", inside) == quote and digit_gaps(inside) == gaps),
             f"{where}: text inside bbox does not equal the quote",
         )
         return rect, bool(text)
@@ -147,26 +176,61 @@ def verify_previous(src, contexts, verify):
     require(not path.is_symlink(), f"linked source: {REFERENCES}")
     if not path.exists():
         return {}
-    records = json.loads(path.read_text(encoding="utf-8"))
+    recovery = f"Delete {path} to accept a change, then build again."
+    try:
+        records = json.loads(path.read_text(encoding="utf-8"))
+    except (UnicodeError, ValueError) as error:
+        raise ValueError(
+            f"{path}: expected a list of PDF references. {recovery}"
+        ) from error
+    require(
+        isinstance(records, list) and all(is_reference(record) for record in records),
+        f"{path}: expected a list of PDF reference records. {recovery}",
+    )
+    require(records, f"{path}: missing previous PDF references. {recovery}")
     active = [r for r in records if r["artifact"]["path"] in contexts]
+    try:
+        verified = verify(active, root=src)
+    except ValueError as error:
+        raise ValueError(f"{path}: {error} {recovery}") from error
     digests = {}
-    for record in verify(active, root=src):
+    for record in verified:
         artifact = record["artifact"]
         name = artifact["path"]
         require(
             record["status"] == "verified",
-            f"{contexts[name]}: source PDF changed or is missing since the previous build",
+            f"{contexts[name]}: source PDF changed or is missing since the previous build. {recovery}",
         )
         digests[name] = artifact["sha256"]
     return digests
 
 
-def read_part(page, pdf, part, where, cutout):
-    box, checked = locate_box(page, pdf, part, where)
+def is_reference(record):
+    if not isinstance(record, dict) or set(record) != {"artifact", "selector"}:
+        return False
+    artifact, selector = record["artifact"], record["selector"]
+    return (
+        isinstance(artifact, dict)
+        and set(artifact) == {"path", "sha256"}
+        and isinstance(artifact["path"], str)
+        and english_name(artifact["path"])
+        and artifact["path"].lower().endswith(".pdf")
+        and isinstance(artifact["sha256"], str)
+        and re.fullmatch(r"[0-9a-fA-F]{64}", artifact["sha256"]) is not None
+        and isinstance(selector, dict)
+        and set(selector) == {"kind", "page", "bbox", "unit", "origin"}
+    )
+
+
+def read_part(
+    page, pdf, part, where, cutout, *, read_page=page_characters, read_box=box_text
+):
+    box, checked = locate_box(page, pdf, part, where, read_page, read_box)
     result = {k: part[k] for k in ("page", "printed_page", "quote") if k in part}
     result["checked"] = checked
     if cutout:
-        clip = box * page.rotation_matrix
+        padding = pdf.Rect(-3, -3, 3, 3)
+        clip = ((box + padding) * page.rotation_matrix) & page.rect
         scale = min(2, 1400 / max(clip.width, clip.height))
         image = page.get_pixmap(matrix=pdf.Matrix(scale, scale), clip=clip)
         result["picture"] = b64encode(image.tobytes("png")).decode("ascii")
@@ -227,6 +291,25 @@ def prepare_excerpts(case, src):
             zip(row_keys(normalized["rows"]), normalized["rows"])
         )
     }
+    with ExitStack() as stack:
+        opened = {name: stack.enter_context(pdf.open(src / name)) for name in contexts}
+        rendered, references, images = render_parts(
+            entries, rows, documents, previous, opened, pdf
+        )
+    try:
+        captured = capture(references, root=src)
+    except (OSError, ValueError) as error:
+        raise ValueError(f"{'; '.join(contexts.values())}: {error}") from error
+    return rendered, captured, images
+
+
+def render_parts(entries, rows, documents, previous, opened, pdf):
+    @lru_cache(maxsize=32)
+    def load_page(name, number):
+        return opened[name][number - 1]
+
+    read_page = lru_cache(maxsize=32)(page_characters)
+    read_box = lru_cache(maxsize=128)(box_text)
     rendered, references, images = {}, [], set()
     for key, ref, excerpt in entries:
         name = excerpt["document"]
@@ -253,23 +336,28 @@ def prepare_excerpts(case, src):
         if name in previous:
             artifact["sha256"] = previous[name]
         parts = []
-        with pdf.open(src / name) as document:
-            for part in excerpt["parts"]:
-                page = part["page"]
-                where = f"{ref}, {name}, page {page}"
+        for part in excerpt["parts"]:
+            page = part["page"]
+            where = f"{ref}, {name}, page {page}"
+            require(
+                page <= opened[name].page_count, f"{where}: page is outside this PDF"
+            )
+            display, selector = read_part(
+                load_page(name, page),
+                pdf,
+                part,
+                where,
+                cutout,
+                read_page=read_page,
+                read_box=read_box,
+            )
+            if not show_quote:
                 require(
-                    page <= document.page_count, f"{where}: page is outside this PDF"
+                    SPACE.sub("", display["quote"]) in cell,
+                    f"{where}: show_quote is false but the quote is missing from the {column} cell",
                 )
-                display, selector = read_part(
-                    document[page - 1], pdf, part, where, cutout
-                )
-                if not show_quote:
-                    require(
-                        SPACE.sub("", display["quote"]) in cell,
-                        f"{where}: show_quote is false but the quote is missing from the {column} cell",
-                    )
-                parts.append(display)
-                references.append({"artifact": artifact, "selector": selector})
+            parts.append(display)
+            references.append({"artifact": artifact, "selector": selector})
         rendered.setdefault(key, []).append(
             {
                 **excerpt,
@@ -278,8 +366,4 @@ def prepare_excerpts(case, src):
                 "parts": parts,
             }
         )
-    try:
-        captured = capture(references, root=src)
-    except (OSError, ValueError) as error:
-        raise ValueError(f"{'; '.join(contexts.values())}: {error}") from error
-    return rendered, captured, images
+    return rendered, references, images

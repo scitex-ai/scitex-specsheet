@@ -517,6 +517,202 @@ def test_printed_excerpt_contains_no_cutout_element(printed_excerpt):
     assert count == 0
 
 
+@pytest.mark.parametrize("cutout", [None, 1, "true", "always", [], {}])
+def test_cutout_mode_rejects_values_outside_the_document_choices(source, cutout):
+    # Arrange
+    case, src = source
+    case["documents"] = {"manual.pdf": {"cutout": cutout}}
+    choices = r"(?=.*manual\.pdf)(?=.*\btrue\b)(?=.*\bfalse\b)(?=.*\bshown\b)"
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=choices):
+        prepare_excerpts(case, src)
+
+
+@pytest.fixture
+def shown_case(source):
+    case, src = source
+    case["documents"] = {"manual.pdf": {"cutout": "shown"}}
+    words = "A long line across the original page, with room to read every word."
+    with load_pymupdf().open(src / "manual.pdf") as pdf:
+        pdf[1].insert_text((40, 110), words)
+        pdf.saveIncr()
+    case["rows"][0]["excerpts"][0]["parts"][1]["quote"] = words
+    yield case, src
+
+
+@pytest.fixture
+def shown_excerpts(shown_case):
+    case, src = shown_case
+    parts, _, _ = prepare_excerpts(case, src)
+    for name, data in outputs(case, {}, excerpts=parts).items():
+        (src.parent / name).write_bytes(data)
+    return src.parent / "index.html"
+
+
+@pytest.fixture
+def shown_page(shown_excerpts, browser_page):
+    browser_page.emulate_media(reduced_motion="reduce")
+    browser_page.goto(shown_excerpts.as_uri())
+    return browser_page
+
+
+def test_shown_cutout_places_each_picture_below_its_page_and_words(shown_page):
+    # Arrange
+    parts = shown_page.locator(".rowExcerpts li")
+
+    # Act
+    labels_and_order = parts.evaluate_all("""parts => parts.map(part => {
+      const picture = part.querySelector('.excerptShown img');
+      return [part.querySelector('.excerptPage').textContent,
+        part.querySelector('q').compareDocumentPosition(picture),
+        picture.alt];
+    })""")
+
+    # Assert
+    assert labels_and_order == [
+        ["PDF page 1", 4, "manual.pdf, PDF page 1"],
+        ["page 8", 4, "manual.pdf, page 8"],
+    ]
+
+
+def test_shown_picture_stands_in_the_legacy_spec_cell(shown_case, browser_page):
+    # Arrange
+    case, src = shown_case
+    case.pop("columns")
+    parts, _, _ = prepare_excerpts(case, src)
+    for name, data in outputs(case, {}, excerpts=parts).items():
+        (src.parent / name).write_bytes(data)
+
+    # Act
+    browser_page.goto((src.parent / "index.html").as_uri())
+    spec = browser_page.locator("article > div:first-child > .cellBody").first
+    images = spec.locator(".excerptShown img").count()
+
+    # Assert
+    assert images == 2
+
+
+def test_false_cutout_mode_keeps_the_quote_without_a_picture(source):
+    # Arrange
+    case, src = source
+    case["documents"] = {"manual.pdf": {"cutout": False}}
+
+    # Act
+    parts, _, _ = prepare_excerpts(case, src)
+    html = outputs(case, {}, excerpts=parts)["index.html"]
+
+    # Assert
+    assert (b"Turn the dial" in html, b"data:image" in html) == (True, False)
+
+
+def test_shown_cutout_has_no_show_button(shown_page):
+    # Arrange
+    excerpts = shown_page.locator(".rowExcerpts")
+
+    # Act
+    buttons = excerpts.get_by_role("button", name="Show PDF cut-out").count()
+
+    # Assert
+    assert buttons == 0
+
+
+@pytest.mark.parametrize("width", [1_440, 390], ids=["desktop", "phone"])
+def test_shown_picture_fits_its_column_after_reopening(shown_page, width):
+    # Arrange
+    shown_page.set_viewport_size({"width": width, "height": 800})
+    header = shown_page.locator('.columns > [data-column="spec"]')
+    header.locator("[data-fold]").click()
+
+    # Act
+    header.locator(".reopen").click()
+    fits = shown_page.locator(".excerptShown img").last.evaluate("""image => {
+      const picture = image.getBoundingClientRect();
+      const column = image.closest('[data-column]').getBoundingClientRect();
+      return picture.width > 0 && picture.width <= image.naturalWidth &&
+        picture.left >= Math.max(column.left, 0) &&
+        picture.right <= Math.min(column.right, innerWidth);
+    }""")
+
+    # Assert
+    assert fits
+
+
+@pytest.fixture
+def touch_shown_page(shown_excerpts, browser_page):
+    context = browser_page.context.browser.new_context(has_touch=True)
+    try:
+        page = context.new_page()
+        page.goto(shown_excerpts.as_uri())
+        yield page
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("gesture", ["click", "tap"])
+def test_shown_cutout_opens_the_overlay(touch_shown_page, gesture):
+    # Arrange
+    control = touch_shown_page.locator(".excerptOpen").first
+
+    # Act
+    getattr(control, gesture)()
+    expanded = control.get_attribute("aria-expanded")
+    visible = touch_shown_page.locator(".excerptCutout").first.is_visible()
+
+    # Assert
+    assert (expanded, visible) == ("true", True)
+
+
+def test_phone_spec_navigation_keeps_the_picture_clear_of_sticky_steps(
+    touch_shown_page,
+):
+    # Arrange
+    page = touch_shown_page
+    page.set_viewport_size({"width": 390, "height": 800})
+    spec = page.locator("nav").get_by_role("button", name="Requirements")
+
+    # Act
+    spec.tap()
+    clear_of_steps = page.locator(".excerptShown img").last.evaluate("""image =>
+      image.getBoundingClientRect().left >=
+        document.querySelector('#steps').getBoundingClientRect().right
+    """)
+
+    # Assert
+    assert clear_of_steps
+
+
+def test_escape_closes_the_shown_cutout_overlay(shown_page):
+    # Arrange
+    control = shown_page.locator(".excerptOpen").first
+    control.click()
+
+    # Act
+    shown_page.keyboard.press("Escape")
+    expanded = control.get_attribute("aria-expanded")
+    inline_visible = shown_page.locator(".excerptShown img").first.is_visible()
+    overlay_visible = shown_page.locator(".excerptCutout").first.is_visible()
+
+    # Assert
+    assert (expanded, inline_visible, overlay_visible) == ("false", True, False)
+
+
+def test_print_retains_both_shown_pictures_without_splitting(shown_page):
+    # Arrange
+    shown_page.emulate_media(media="print")
+
+    # Act
+    shown_page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+    pictures = shown_page.locator(".columnPrint .excerptShown img").evaluate_all(
+        """images => images.map(image => [image.getBoundingClientRect().width > 0,
+          getComputedStyle(image.closest('.excerptShown')).breakInside])"""
+    )
+
+    # Assert
+    assert pictures == [[True, "avoid"], [True, "avoid"]]
+
+
 @pytest.fixture
 def excerpt_job(job):
     src = job / "src"

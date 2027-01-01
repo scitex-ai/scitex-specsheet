@@ -271,9 +271,10 @@ def prepare_excerpts(case, src, *, on_new_source=None):
             f"{where}: missing or linked source PDF",
         )
         settings = documents.get(name, {})
+        cutout = settings.get("cutout", False) if isinstance(settings, dict) else None
         require(
-            isinstance(settings, dict) and type(settings.get("cutout", False)) is bool,
-            f"{where}: cutout must be true or false",
+            type(cutout) is bool or cutout == "shown",
+            f'{where}: cutout must be true, false or "shown"',
         )
         require(
             type(settings.get("show_quote", True)) is bool,
@@ -366,6 +367,7 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
                 **excerpt,
                 "label": settings.get("label", name),
                 "show_quote": show_quote,
+                "cutout_shown": cutout == "shown",
                 "parts": parts,
             }
         )

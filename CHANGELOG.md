@@ -5,6 +5,7 @@
 - Match proof to proposal and implementation points, check supporting files,
   and show proof in an optional column.
 - Keep excerpt labels and button text out of version diffs.
+- Show PDF cut-outs directly in the column on screen and in print when configured.
 
 ## [0.4.0]
 

@@ -432,6 +432,8 @@ FILES = {
     "memo.js": MEMO_JS,
     "viewer.css": VIEWER_CSS,
     "agreed.css": (),
+    "column-print.css": (),
+    "column-print.js": (),
 }
 
 

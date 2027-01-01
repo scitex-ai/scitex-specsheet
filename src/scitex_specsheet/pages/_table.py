@@ -428,6 +428,8 @@ def render_row(
             for column in columns
             if column["key"] != "video"
         )
+    if columns and columns[-1]["key"] == "video":
+        body += f'\n<template class="videoPrint">{link}</template>'
     return f"<article {attributes}>\n{body}\n</article>"
 
 

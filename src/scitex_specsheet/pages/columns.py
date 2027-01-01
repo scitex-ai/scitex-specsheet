@@ -84,7 +84,7 @@ def column_headers(html, columns, lang, open_capability):
     heads = []
     for index, column in enumerate(text_columns):
         key, label = column["key"], column["label"]
-        attributes = f'data-column="{key}"'
+        attributes = print_attributes(column)
         if key == "capability":
             attributes += f' class="cap" data-open="{"1" if open_capability else ""}"'
         if key == "checks":
@@ -93,14 +93,15 @@ def column_headers(html, columns, lang, open_capability):
             f"<div {attributes}>{fold(index, 'left', label, lang)}{escape(label)}</div>"
         )
     start = html.index('<div class="columns">') + len('<div class="columns">')
-    end = html.index("</div></div>\n", start) + len("</div>")
+    end = html.index("</div></div>\n", start)
     html = html[:start] + "".join(heads) + html[end:]
     if columns[-1]["key"] == "video":
         label = columns[-1]["label"]
         video = escape(label) + fold(len(text_columns), "right", label, lang)
+        attributes = print_attributes(columns[-1])
         html = re.sub(
-            r'(<div class="videoHead">).*?(</div>)',
-            lambda m: m[1] + video + m[2],
+            r'<div class="videoHead">.*?</div>',
+            lambda _: f'<div class="videoHead" {attributes}>{video}</div>',
             html,
             count=1,
         )
@@ -125,6 +126,12 @@ def fold(index, side, label, lang):
         f'<button type="button" data-fold="{index}" data-side="{side}" '
         f'aria-label="{escape(action)}">{"‹" if side == "left" else "›"}</button>'
     )
+
+
+def print_attributes(column):
+    key, label = column["key"], escape(column["label"])
+    printed = "yes" if column["print"] else "no"
+    return f'data-column="{key}" data-label="{label}" data-print="{printed}"'
 
 
 def column_viewer(script, folds):

@@ -1,0 +1,17 @@
+.columnPrint{display:none}
+@media print{
+ @page{size:A4 landscape;margin:10mm}
+ .columnPrintReady .sheet>.table{display:none!important}
+ .columnPrintReady .columnPrint{display:block}
+ .columnPrint>ul{list-style:none;margin:0 0 3mm;padding:0}
+ .columnPrint>ul:empty{display:none}
+ .columnPrint table{width:100%;table-layout:fixed;border-collapse:collapse}
+ .columnPrint thead{display:table-header-group;break-inside:avoid}
+ .columnPrint tr{break-inside:avoid}
+ .columnPrint th,.columnPrint td{vertical-align:top;padding:2pt 5pt;border:1px solid #888;overflow-wrap:anywhere}
+ .columnPrint th{color:white;background:#142f49;text-align:left;print-color-adjust:exact}
+ .columnPrint .cellHead,.columnPrint .cellBody{padding:0}
+ .columnPrint :is(small,.by,.togetherNote){font-size:8pt!important}
+ .columnPrint img{max-width:100%;height:auto}
+ .columnPrintReady header .version,.columnPrintReady #historyList small{font-size:8pt}
+}

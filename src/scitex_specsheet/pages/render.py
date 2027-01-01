@@ -310,6 +310,13 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
     )
     if columns:
         html = column_headers(html, columns, lang, capability_open(case))
+        assets.extend(("column-print.css", "column-print.js"))
+        html = html.replace(
+            "</head>", '<link rel="stylesheet" href="src/column-print.css"></head>', 1
+        )
+        html = html.replace(
+            "</body>", '<script src="src/column-print.js"></script></body>', 1
+        )
     was_film = (
         film_was(Path(src).parent / WALKTHROUGH, case.get("chapters", []))
         if src is not None

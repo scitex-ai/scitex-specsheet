@@ -134,3 +134,31 @@ def test_build_prints_uncertain_wording_together(job, capsys):
         "1.1: proposal[1] '確認です' → implementation[1] '確認した'",
         "1.2: proposal[1] '異常がない' → implementation[1] '異常が出ていない'",
     ]
+
+
+@pytest.mark.parametrize(
+    "promise,tick",
+    [
+        ("品（甲：乙）を使う", "品（甲：乙）を使った"),
+        ("品（箱（甲：乙）入り）を使う：青", "品（箱（甲：乙）入り）を使った：青"),
+        ("品を使う：青（箱（甲：乙）入り）", "品を使った：青（箱（甲：乙）入り）"),
+    ],
+)
+def test_colons_inside_brackets_are_part_of_the_text(tmp_path, promise, tick):
+    # Arrange
+    case = wording_case(promise, tick)
+    # Act
+    result = check_proofs(case, tmp_path)
+    # Assert
+    assert result is None
+
+
+def test_colon_outside_nested_brackets_still_starts_detail(tmp_path):
+    # Arrange
+    case = wording_case(
+        "品（箱（甲：乙）入り）を使う：青", "品（箱（甲：乙）入り）を使った：赤"
+    )
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="does not match implementation"):
+        check_proofs(case, tmp_path)

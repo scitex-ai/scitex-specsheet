@@ -255,10 +255,21 @@ def _without_note(text, notes):
 
 def _wording_parts(text):
     text = re.sub(r"\s+", "", text).removesuffix("。")
-    bracket = re.search(r"（[^（）]*）$", text)
-    note = bracket[0] if bracket else ""
-    stem, separator, detail = text.removesuffix(note).partition("：")
-    return stem.removesuffix("。"), separator + detail, note
+    separator = note_start = len(text)
+    depth = opening = 0
+    for index, char in enumerate(text):
+        if char == "（":
+            if depth == 0:
+                opening = index
+            depth += 1
+        elif char == "）" and depth:
+            depth -= 1
+            if depth == 0 and index == len(text) - 1:
+                note_start = opening
+        elif char == "：" and depth == 0 and separator == len(text):
+            separator = index
+    body = text[:note_start]
+    return body[:separator].removesuffix("。"), body[separator:], text[note_start:]
 
 
 def _same_wording(promise, tick):

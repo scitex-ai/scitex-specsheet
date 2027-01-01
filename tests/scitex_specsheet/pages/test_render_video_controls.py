@@ -244,6 +244,8 @@ def test_mobile_memo_shortcut_scrolls_only_enough_to_fit_the_entry(
     # Arrange
     page = browser_page
     movie = open_memo_page(job, draft, page, 390)
+    # A low window, so that the end of the entry is cut off.
+    page.set_viewport_size({"width": 390, "height": 740})
     entry = page.locator("#entry")
     film_before = movie.bounding_box()
     clipped = entry.evaluate("""el => {

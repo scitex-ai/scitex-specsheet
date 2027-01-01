@@ -22,6 +22,7 @@ from ._case import (
 )
 from ._case_fields import unknown_fields
 from ._credit import check_credit_icon
+from ._excerpt_html import shared_source_pdfs
 from ._matching_lists import prepare_lists, report_statements
 from ._media import STILL_OFFSET, check_picture, grab_still, is_jpeg_uri, media_info
 from ._records import saved_records
@@ -483,6 +484,7 @@ def export(folder, archive, attachments=()):
             if "capability_link" in row
         )
     proof_shown, proof_private = export_names(case)
+    shown.extend(shared_source_pdfs(excerpts, case.get("documents")))
     if "credit_icon" in case:
         shown.append(case["credit_icon"])
     names = [

@@ -6,7 +6,7 @@ from html import escape
 
 from ..source import BULLETS
 from ._case import AGREEMENT_KINDS, PICTURE, TASK, proof_parts, say
-from ._excerpt_html import render_excerpts
+from ._excerpt_html import render_excerpts, source_label
 from ._pdf_mark import mark_buttons
 from .english import ITEM_WORDS
 from .proofs import is_text_file, render_sources, text_file_link
@@ -415,8 +415,9 @@ def render_row(
     # columns starts at one height, also where the head is empty.
     spec_excerpts = render_excerpts(excerpts, lang, column="spec") if columns else ""
     spec_marks = mark_buttons(excerpts, lang, "spec")
+    spec_source = source_label(r["source"], excerpts, shared, "spec")
     spec = (
-        f'<div><div class="cellHead"><small>{r["source"]}</small><strong>{r["ref"]}</strong>{spec_marks}</div>'
+        f'<div><div class="cellHead"><small>{spec_source}</small><strong>{r["ref"]}</strong>{spec_marks}</div>'
         f'<div class="cellBody"><p>{r["spec"]}</p>{spec_excerpts}</div></div>'
     )
     # The explanation comes first and the play buttons after it.
@@ -464,8 +465,9 @@ def render_row(
         attributes = f'data-group="{r["group"]}" data-row="{escape(key)}" class="again"'
     proposal_excerpts = render_excerpts(excerpts, lang, column="proposal") if columns else ""
     proposal_marks = mark_buttons(excerpts, lang, "proposal")
+    proposal_source = source_label(r["proposal_source"], excerpts, shared, "proposal")
     proposal = (
-        f'<div><div class="cellHead"><small>{r["proposal_source"]}</small>{proposal_marks}</div>'
+        f'<div><div class="cellHead"><small>{proposal_source}</small>{proposal_marks}</div>'
         f'<div class="cellBody">{proposal}{proposal_excerpts}</div></div>'
     )
     implementation = f'<div><div class="cellHead"></div><div class="cellBody">{implementation}</div></div>'

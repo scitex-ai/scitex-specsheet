@@ -465,6 +465,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
     if "proof" in keys or statements:
         proof_assets(files, matching, proof_column="proof" in keys, statements=statements)
     if not columns and (
+        'class="sourcePdf"' in html or
         'class="proofFile"' in html or (shared and 'class="proofSources"' in html)
     ):
         files["src/viewer.js"] = files["src/viewer.js"].replace(

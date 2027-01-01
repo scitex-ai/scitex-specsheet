@@ -12,14 +12,14 @@ import pytest
 import test_build
 import test_render_agreed
 from click.testing import CliRunner
+from scitex_specsheet._pdf import load_pymupdf
+from scitex_specsheet.pages._excerpt_html import render_excerpts
+from scitex_specsheet.pages.excerpts import prepare_excerpts, read_part
 from test_columns import choice, sheet
 
 from scitex_specsheet._cli import main
-from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages import build, checkitems
-from scitex_specsheet.pages._excerpt_html import render_excerpts
 from scitex_specsheet.pages._table import row_keys
-from scitex_specsheet.pages.excerpts import prepare_excerpts, read_part
 from scitex_specsheet.pages.quotes import check_verbatim
 from scitex_specsheet.pages.render import outputs
 from scitex_specsheet.verify import validate
@@ -979,6 +979,27 @@ def test_export_excludes_unmarked_pdf_and_image_files(excerpt_export):
     assert private_files == []
 
 
+@pytest.mark.parametrize("shared", [True, False])
+def test_export_links_to_the_pdf_only_when_shared(excerpt_job, shared):
+    # Arrange
+    job, case = excerpt_job
+    case["documents"] = {"manual.pdf": {"share": shared}}
+    (job / "src/case.json").write_text(json.dumps(case), encoding="utf-8")
+    archive = job / "source.zip"
+    build.run(job, build=True)
+
+    # Act
+    build.export(job, archive)
+    with zipfile.ZipFile(archive) as output:
+        actual = (
+            b'href="src/manual.pdf#page=1"' in output.read("index.html"),
+            "src/manual.pdf" in output.namelist(),
+        )
+
+    # Assert
+    assert actual == (shared, shared)
+
+
 def test_long_excerpt_stays_inside_its_cell_when_another_column_folds(
     source, browser_page
 ):
@@ -994,9 +1015,7 @@ def test_long_excerpt_stays_inside_its_cell_when_another_column_folds(
         (src.parent / name).write_bytes(data)
     browser_page.set_viewport_size({"width": 900, "height": 750})
     browser_page.goto((src.parent / "index.html").as_uri())
-    browser_page.locator(
-        '.columns > [data-column="proposal"] [data-fold]'
-    ).first.click()
+    browser_page.locator('.columns > [data-column="proposal"] [data-side=left]').click()
 
     # Act
     fits = browser_page.locator(".rowExcerpts q").evaluate("""quote => {
@@ -1140,9 +1159,7 @@ def test_wide_cutout_overlays_folded_strip_within_screen(
     # Arrange
     browser_page.set_viewport_size({"width": width, "height": 800})
     browser_page.goto(wide_cutout.as_uri())
-    browser_page.locator(
-        '.columns > [data-column="proposal"] [data-fold]'
-    ).first.click()
+    browser_page.locator('.columns > [data-column="proposal"] [data-side=left]').click()
     control = browser_page.locator(".excerptToggle").first
 
     # Act

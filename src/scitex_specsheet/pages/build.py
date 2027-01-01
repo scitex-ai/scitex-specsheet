@@ -25,7 +25,7 @@ from ._media import STILL_OFFSET, grab_still, is_jpeg_uri, media_info
 from ._records import saved_records
 from ._table import LAST_CHECK, TOGETHER, pictures
 from .columns import capability_file, configured_columns
-from .excerpts import REFERENCE_SOURCES, REFERENCES, prepare_excerpts
+from .excerpts import REFERENCES, prepare_excerpts
 from .quotes import check_verbatim, picture_entries
 from .render import WALKTHROUGH, outputs, row_was
 from .results import render_results
@@ -342,10 +342,6 @@ def run(folder, build=False):
     files = {"src/media.sha256.json": media_manifest(src, rates)}
     if references:
         files[f"src/{REFERENCES}"] = (json.dumps(references, indent=2) + "\n").encode()
-        source_names = sorted({record["artifact"]["path"] for record in references})
-        files[f"src/{REFERENCE_SOURCES}"] = (
-            json.dumps(source_names, indent=2) + "\n"
-        ).encode()
     if build and references:
         click.echo("PDF cut-outs: " + (", ".join(sorted(cutouts)) or "none"))
     files.update(

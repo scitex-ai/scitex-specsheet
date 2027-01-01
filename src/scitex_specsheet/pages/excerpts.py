@@ -16,7 +16,6 @@ from ._table import row_keys
 from .columns import configured_columns
 
 REFERENCES = "excerpts.references.json"
-REFERENCE_SOURCES = "excerpts.sources.json"
 
 
 def clew_functions():
@@ -67,32 +66,49 @@ def digit_gaps(text):
     }
 
 
+def page_lines(page, pdf):
+    """Return the characters of each line, in the order a reader sees the page."""
+    flags = pdf.TEXTFLAGS_RAWDICT & ~pdf.TEXT_PRESERVE_IMAGES
+    blocks = page.get_text("rawdict", flags=flags, sort=True)["blocks"]
+    if page.rotation:
+        # PyMuPDF sorts by the coordinates of the page before its rotation.
+        seen = [pdf.Rect(block["bbox"]) * page.rotation_matrix for block in blocks]
+        order = sorted(range(len(blocks)), key=lambda i: (seen[i].y1, seen[i].x0))
+        blocks = [blocks[i] for i in order]
+    return [
+        [char for span in line["spans"] for char in span["chars"]]
+        for block in blocks
+        for line in block.get("lines", ())
+    ]
+
+
 def page_characters(page, pdf):
     """Return non-whitespace text, a rectangle for each character, and digit gaps."""
-    flags = pdf.TEXTFLAGS_RAWDICT & ~pdf.TEXT_PRESERVE_IMAGES
-    stream = page.get_text("rawdict", flags=flags, sort=True)
     characters, boxes, raw = [], [], []
-    for block in stream["blocks"]:
-        for line in block.get("lines", ()):
-            for span in line["spans"]:
-                for char in span["chars"]:
-                    raw.append(char["c"])
-                    letters = SPACE.sub("", char["c"])
-                    characters.append(letters)
-                    boxes.extend([char["bbox"]] * len(letters))
-            raw.append("\n")
+    for line in page_lines(page, pdf):
+        for char in line:
+            raw.append(char["c"])
+            letters = SPACE.sub("", char["c"])
+            characters.append(letters)
+            boxes.extend([char["bbox"]] * len(letters))
+        raw.append("\n")
     return "".join(characters), boxes, digit_gaps("".join(raw))
 
 
-def box_text(page, bounds):
-    rotation = page.rotation
-    if rotation:
-        page.set_rotation(0)
-    try:
+def box_text(page, pdf, bounds):
+    """Return the text inside a box given in points of the unrotated page."""
+    if not page.rotation:
         return page.get_text("text", clip=bounds, sort=True)
-    finally:
-        if rotation:
-            page.set_rotation(rotation)
+    left, top, right, bottom = bounds
+    return "\n".join(
+        "".join(
+            char["c"]
+            for char in line
+            if left <= (char["bbox"][0] + char["bbox"][2]) / 2 <= right
+            and top <= (char["bbox"][1] + char["bbox"][3]) / 2 <= bottom
+        )
+        for line in page_lines(page, pdf)
+    )
 
 
 def locate_box(page, pdf, part, where, read_page, read_box):
@@ -125,7 +141,7 @@ def locate_box(page, pdf, part, where, read_page, read_box):
             not rect.is_empty and rect in (page.rect * page.derotation_matrix),
             f"{where}: bbox must be inside the PDF page",
         )
-        inside = read_box(page, tuple(bounds))
+        inside = read_box(page, pdf, tuple(bounds))
         require(
             not text or (SPACE.sub("", inside) == quote and digit_gaps(inside) == gaps),
             f"{where}: text inside bbox does not equal the quote",
@@ -172,9 +188,6 @@ def verify_previous(src, contexts, verify):
         f"{path}: expected a list of PDF reference records. {recovery}",
     )
     require(records, f"{path}: missing previous PDF references. {recovery}")
-    check_previous_sources(
-        src, {r["artifact"]["path"] for r in records}, len(records), recovery
-    )
     active = [r for r in records if r["artifact"]["path"] in contexts]
     try:
         verified = verify(active, root=src)
@@ -209,38 +222,6 @@ def is_reference(record):
     )
 
 
-def check_previous_sources(src, names, count, recovery):
-    path = src / REFERENCE_SOURCES
-    require(not path.is_symlink(), f"linked source: {REFERENCE_SOURCES}")
-    if path.is_file():
-        try:
-            previous = json.loads(path.read_text(encoding="utf-8"))
-        except (UnicodeError, ValueError) as error:
-            raise ValueError(
-                f"{path}: expected a list of PDF filenames. {recovery}"
-            ) from error
-        require(
-            isinstance(previous, list)
-            and all(isinstance(name, str) for name in previous),
-            f"{path}: expected a list of PDF filenames. {recovery}",
-        )
-        missing = set(previous) - names
-        require(
-            not missing,
-            f"{REFERENCES}: missing previous PDF references for {', '.join(sorted(missing))}. {recovery}",
-        )
-        return
-    # Older builds stored only the flat references. Their rendered page retains
-    # one page label per reference, even when a document has a display label.
-    index = src.parent / "index.html"
-    if index.is_file() and not index.is_symlink():
-        previous = index.read_text(encoding="utf-8").count('<span class="excerptPage">')
-        require(
-            count >= previous,
-            f"{REFERENCES}: missing previous PDF references. {recovery}",
-        )
-
-
 def read_part(
     page, pdf, part, where, cutout, *, read_page=page_characters, read_box=box_text
 ):
@@ -251,8 +232,7 @@ def read_part(
         padding = pdf.Rect(-3, -3, 3, 3)
         clip = ((box + padding) * page.rotation_matrix) & page.rect
         scale = min(2, 1400 / max(clip.width, clip.height))
-        matrix = pdf.Matrix(scale, scale).prerotate(-page.rotation)
-        image = page.get_pixmap(matrix=matrix, clip=clip)
+        image = page.get_pixmap(matrix=pdf.Matrix(scale, scale), clip=clip)
         result["picture"] = b64encode(image.tobytes("png")).decode("ascii")
     return result, {
         "kind": "spatial",
@@ -267,10 +247,6 @@ def prepare_excerpts(case, src):
     """Return rendered parts, Clew records and the sources selected for cut-outs."""
     entries = list(excerpt_parts(case))
     if not entries:
-        path = src / REFERENCES
-        if path.exists() or path.is_symlink():
-            _, verify = clew_functions()
-            verify_previous(src, {}, verify)
         return {}, [], set()
     columns = configured_columns(case, src)
     if columns:

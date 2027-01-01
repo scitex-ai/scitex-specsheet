@@ -2,9 +2,9 @@
 
 ## [0.3.1]
 
-- Pad PDF cut-outs without changing reference boxes, and show excerpts from rotated pages upright.
+- Pad PDF cut-outs without changing reference boxes, and find quotes on rotated pages in reading order.
 - Reuse PDF page text across excerpts to speed up large sheets.
-- Stop builds when saved PDF references are missing or malformed. New source documents can be added.
+- Stop builds when the saved PDF references are empty or malformed. New source documents can be added.
 
 ## [0.3.0]
 

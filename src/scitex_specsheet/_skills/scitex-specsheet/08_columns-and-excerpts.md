@@ -63,10 +63,9 @@ breaks over two lines with a space at the break. If a scan has a text layer,
 the program compares the quote with that layer, not with the picture.
 The viewer shows the quote as written in the case file.
 
-Keep `src/excerpts.references.json` and `src/excerpts.sources.json` with the case.
-They record the source fingerprints and the PDFs used in the previous build.
-The build stops if a saved reference is missing or malformed, or if a
-referenced PDF changes. Adding a new PDF and quoting it is allowed. After
+Keep `src/excerpts.references.json` with the case. It records the source
+fingerprints of the previous build. The build stops if that file is empty or
+malformed, or if a referenced PDF changes. Adding a new PDF and quoting it is allowed. After
 checking each affected quote against an intended change, delete
 `src/excerpts.references.json` and build again. To include cut-outs in a
 shareable page, set `"documents": {"manual.pdf": {"cutout": true}}` in the case.
@@ -74,7 +73,7 @@ The words and printed page label (or PDF page number) appear on screen and in
 print. Set `documents["manual.pdf"].label` to show a readable name in both places.
 Cut-outs open over the sheet on hover, focus or tap and close with Escape.
 They add about 3 points of margin within the page, leave the saved box at its
-exact coordinates, and show the words upright on pages saved with rotation.
+exact coordinates, and show a rotated page as a PDF reader shows it.
 
 Set `"show_quote": false` on a row or under `documents["manual.pdf"]` to omit
 the duplicate excerpt text. Every affected quote must already appear in its own

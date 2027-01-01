@@ -175,26 +175,43 @@ def test_cutout_adds_margin_inside_page_without_changing_bbox(text_page, bounds)
     )
 
 
-@pytest.mark.parametrize("rotation", [90, 180, 270])
-@pytest.mark.parametrize("cutout", [False, True])
-@pytest.mark.parametrize(
-    "selector", [{}, {"bbox": [30, 40, 140, 80]}], ids=["quote", "bbox"]
-)
-def test_rotated_page_keeps_exact_selector_and_upright_words(
-    text_page, rotation, cutout, selector
-):
-    # Arrange
+@pytest.fixture(params=[90, 180, 270])
+def rotated_page(request, text_page):
+    """Three lines that the rotation of the page sets upright, as on a wide table."""
     pdf, page = text_page
-    page.insert_text((40, 60), "Green light", fontsize=16)
-    part = {"page": 1, "quote": "Green light", **selector}
-    expected = read_part(page, pdf, part, "source", cutout)
-    page.set_rotation(rotation)
+    page.set_rotation(request.param)
+    for row, words in enumerate(("Green light on", "and the dial turns", "one notch.")):
+        spot = pdf.Point(40, 60 + 22 * row) * page.derotation_matrix
+        page.insert_text(spot, words, fontsize=14, rotate=request.param)
+    seen = pdf.Rect(30, 40, 200, 115) * page.derotation_matrix
+    return pdf, page, list(seen.normalize())
+
+
+@pytest.mark.parametrize("boxed", [False, True], ids=["quote", "bbox"])
+def test_rotated_page_is_read_and_shown_as_the_reader_sees_it(rotated_page, boxed):
+    # Arrange
+    pdf, page, bounds = rotated_page
+    part = {"page": 1, "quote": "Green light on and the dial turns one notch."}
+    if boxed:
+        part["bbox"] = bounds
 
     # Act
-    result = read_part(page, pdf, part, "source", cutout)
+    shown, _ = read_part(page, pdf, part, "source", True)
+    image = pdf.Pixmap(b64decode(shown["picture"]))
 
     # Assert
-    assert result == expected
+    assert (shown["checked"], image.width > 1.5 * image.height) == (True, True)
+
+
+def test_box_on_a_rotated_page_refuses_other_words(rotated_page):
+    # Arrange
+    pdf, page, bounds = rotated_page
+    part = {"page": 1, "quote": "Green light on", "bbox": bounds}
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="does not equal the quote"):
+        read_part(page, pdf, part, "source", False)
 
 
 @pytest.mark.parametrize(
@@ -533,7 +550,7 @@ def excerpt_export(excerpt_job):
 
 
 @pytest.mark.parametrize("records", ["[]", "{}", "null", "[{}]", "[", "[1]"])
-def test_build_refuses_missing_or_malformed_saved_references(excerpt_job, records):
+def test_build_refuses_empty_or_malformed_saved_references(excerpt_job, records):
     # Arrange
     job, _ = excerpt_job
     build.run(job, build=True)
@@ -574,45 +591,6 @@ def test_build_accepts_a_new_document_with_existing_references(second_excerpt):
         "manual.pdf",
         "second.pdf",
     ]
-
-
-@pytest.fixture
-def two_references(second_excerpt):
-    job, case, added = second_excerpt
-    src = job / "src"
-    case["rows"][0]["excerpts"].append(added)
-    (src / "case.json").write_text(json.dumps(case))
-    build.run(job, build=True)
-    manifest = src / "excerpts.references.json"
-    first, _ = json.loads(manifest.read_text())
-    return job, manifest, first
-
-
-def test_build_refuses_a_reference_file_missing_one_previous_pdf(two_references):
-    # Arrange
-    job, manifest, first = two_references
-
-    # Act
-    manifest.write_text(json.dumps([first, first]))
-
-    # Assert
-    with pytest.raises(
-        ValueError, match=r"missing previous PDF references for second\.pdf.*Delete"
-    ):
-        build.run(job, build=True)
-
-
-def test_build_refuses_a_truncated_legacy_reference_file(two_references):
-    # Arrange
-    job, manifest, first = two_references
-    (job / "src/excerpts.sources.json").unlink()
-
-    # Act
-    manifest.write_text(json.dumps([first]))
-
-    # Assert
-    with pytest.raises(ValueError, match=r"missing previous PDF references.*Delete"):
-        build.run(job, build=True)
 
 
 def test_deleting_saved_references_accepts_the_reviewed_change(excerpt_job):

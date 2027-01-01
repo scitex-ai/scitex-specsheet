@@ -127,7 +127,7 @@ def fold(index, side, label, lang):
     )
 
 
-def column_viewer(script):
+def column_viewer(script, folds):
     """Adapt the shared viewer only for configured columns."""
     start = script.index(b"const labels = ")
     end = script.index(b"const VIDEO = ", start)
@@ -149,6 +149,28 @@ def column_viewer(script):
             b"const weights = kinds.map(() => 1);"
         )
         + script[end:]
+    )
+    script = script.replace(b"const weights = ", folds + b"\nconst weights = ", 1)
+    script = script.replace(
+        b"function layout() {", b"function layout() {\n  rememberFolds();", 1
+    )
+    at = script.index(b"\n", script.index(b"if (able && !able.dataset.open)"))
+    script = script[:at] + b"\nrestoreFolds();" + script[at:]
+    script = script.replace(
+        b"function glide(i, change)", b"function glide(i, change, after)"
+    )
+    script = script.replace(b"change(); return;", b"change(); after(); return;", 1)
+    script = script.replace(
+        b"    layout();\n    hold();", b"    layout();\n    hold();\n    after();", 1
+    )
+    script = script.replace(
+        b"button.onclick = () => glide(i, () => { folded.delete(i); layout(); });",
+        b"button.onclick = e => glide(i, () => { folded.delete(i); layout(); }, "
+        b"() => { if (e.detail === 0) focusFold(i, false); });",
+    ).replace(
+        b"button.onclick = () => glide(i, () => { folded.set(i, side); layout(); });",
+        b"button.onclick = e => glide(i, () => { folded.set(i, side); layout(); }, "
+        b"() => { if (e.detail === 0) focusFold(i, true); });",
     )
     return script.replace(b"article a", b"article a[data-time]").replace(
         b".agreement a", b".agreement a[data-time]"

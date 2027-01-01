@@ -387,7 +387,9 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
             b'"article a"', b'"article a, .agreement a"'
         )
     if columns:
-        files["src/viewer.js"] = column_viewer(files["src/viewer.js"])
+        files["src/viewer.js"] = column_viewer(
+            files["src/viewer.js"], (TEMPLATE / "column-folds.js").read_bytes()
+        )
     if client:  # a client's copy carries no comments
         files = {name: bare(name, data) for name, data in files.items()}
     # Over http a browser may keep an old script beside the new page: the address changes

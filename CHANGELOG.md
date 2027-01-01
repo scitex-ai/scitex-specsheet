@@ -2,20 +2,19 @@
 
 ## [0.5.0]
 
-- Require proof for plain proposals and ticked rows, and reject unknown marks, invalid dashes and pending proof for completed work.
-- Match proof to proposal and implementation points, check supporting files,
-  and show proof in an optional column.
-- Keep excerpt labels and button text out of version diffs.
-- Show readable PDF cut-outs below the row on screen and in print when configured.
-- Keep the video in view with Ctrl+M and allow notes in full screen.
-- Keep proposal statements visible, check Japanese tick wording, and report
-  column settings together.
-
-- Keep PDF list markers out of cell matching, label proof sources, and use row references in readability hints.
-
-- Open cut-outs at paper size on phones, with sideways scrolling for wide pictures.
-
-- Keep row keys on repeated clips, allow a local storage notice, and omit repeated Proof headings in the proof column.
+- Check proof with `proof_check`: each promise needs its tick, its proof and its
+  check item. Supporting files are checked by page and SHA-256. Proof can have
+  its own column.
+- Mark proposal lines that promise nothing with `statements`. The build says how
+  many there are.
+- Compare Japanese promises, ticks and check items in order with `wording`.
+- Show PDF cut-outs below their row, on screen and in print, with
+  `"cutout": "shown"`. On phones they open at paper size.
+- Ctrl+M keeps the video in view, and notes can be written in full screen.
+- `version diff` leaves out excerpt labels and button text. `page read` names rows
+  by their number in the specification.
+- Name all wrong column settings in one message.
+- Keep row keys and saved records stable for scripts added to your own copy.
 
 ## [0.4.0]
 

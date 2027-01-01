@@ -11,6 +11,7 @@ from ._pdf_mark import mark_buttons
 from .english import ITEM_WORDS
 from .proofs import is_text_file, render_sources, text_file_link
 from .quotes import quote_report
+from .result_links import link_html
 
 
 def render_link(clip, main):
@@ -109,7 +110,7 @@ def render_marks(text, lang="en", *, task_lists=True):
     lines = [
         line
         if PICTURE.fullmatch(line) or STATE.fullmatch(line)
-        else re.sub(r"\*\*([^*\n]+)\*\*", r"<b>\1</b>", line)
+        else re.sub(r"\*\*([^*\n]+)\*\*", r"<b>\1</b>", link_html(line) if task_lists else line)
         for line in escape(text).replace("\r\n", "\n").split("\n")
     ]
     if not any(
@@ -306,7 +307,7 @@ def row_proof(row, main, lang, shared, in_column, documents):
         items = []
         for item in proof:
             data = item if isinstance(item, dict) else {"text": item}
-            text = escape(data.get("text", "")).replace("\n", "<br>")
+            text = link_html(escape(data.get("text", ""))).replace("\n", "<br>")
             items.append(f"<li>{text}{render_sources(data, lang, shared, documents)}</li>")
         contents = f'<ul class="proofPoints">{"".join(items)}</ul>' if items else ""
     else:

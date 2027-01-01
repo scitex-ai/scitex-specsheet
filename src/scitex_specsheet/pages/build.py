@@ -32,6 +32,7 @@ from .columns import capability_file, configured_columns
 from .excerpts import prepare_excerpts
 from .proofs import check_proof_file_wording, check_proofs, export_names
 from .quotes import check_verbatim, picture_entries, quote_report
+from .result_links import result_files, wording_text
 from .render import WALKTHROUGH, outputs, row_was
 from .results import render_results
 
@@ -106,6 +107,7 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
         "case.rows must be a non-empty list of row objects",
     )
     check_proofs(case, src, report=report)
+    result_files(case, src)
     check_ending = check_ending or (case.get("proof_check") or {}).get("check_ending")
     case, _ = prepare_lists(case, columns)
     notes = case.get("notes", [])
@@ -416,7 +418,7 @@ def lint(folder, internal=False):
         checkitems.check(folder / WALKTHROUGH, ending)
     count = run(folder, strict_fields=True)
     if not internal:
-        check_wording((folder / WALKTHROUGH).read_text(encoding="utf-8"))
+        check_wording(wording_text((folder / WALKTHROUGH).read_text(encoding="utf-8")))
         src = folder / "src"
         case = read_object(src / "case.json")
         check_proof_file_wording(case, src)
@@ -460,7 +462,7 @@ def export(folder, archive, attachments=()):
         excerpts=excerpts,
     )
     html = built[WALKTHROUGH]
-    check_wording(html.decode("utf-8"))
+    check_wording(wording_text(html.decode("utf-8")))
     check_proof_file_wording(case, src)
     check_verbatim(case, src)
     media = read_object(src / "media.sha256.json")
@@ -485,6 +487,7 @@ def export(folder, archive, attachments=()):
         )
     proof_shown, proof_private = export_names(case)
     shown.extend(shared_source_pdfs(excerpts, case.get("documents")))
+    shown.extend(result_files(case, src, sharing=True))
     if "credit_icon" in case:
         shown.append(case["credit_icon"])
     names = [

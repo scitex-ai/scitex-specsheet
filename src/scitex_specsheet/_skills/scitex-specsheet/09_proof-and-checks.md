@@ -76,3 +76,12 @@ Use either language. Set `case.version` and rebuild if the page has no
 version. Each visible check label must use the ending and each proposal sentence
 needs a paired check in order. Common final and joint checks, and standalone
 `同上。` or `As above.`, need no pair.
+
+## Links to results
+
+Use `[Read the result](src/report.pdf)` in work or proof. HTTPS links also
+work. The words appear in the sheet and in print. Use a real file directly
+in `src/`. For export, set `"share": true` for that file in `documents`.
+An HTML result must be self-contained. Embed its assets in the file and
+keep its wording suitable for sharing. A new local link in a browser edit
+becomes clickable after you save the shared records and rebuild the page.

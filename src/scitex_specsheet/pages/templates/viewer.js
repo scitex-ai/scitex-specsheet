@@ -301,7 +301,7 @@ function entries() {
     const ref = row.querySelector("strong").textContent.trim();
     const cells = [...row.children].map((cell, i) => {
       const copy = cell.cloneNode(true);
-      copy.querySelectorAll("small,strong,.links,a,textarea").forEach(e => e.remove());
+      copy.querySelectorAll("small,strong,.links,a:not(.resultLink),textarea").forEach(e => e.remove());
       copy.querySelectorAll("p,li,h4,label").forEach(e => e.append(" "));
       return field(labels[i], copy.textContent.replace(/\s+/g," ").trim());
     });

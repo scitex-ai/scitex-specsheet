@@ -241,6 +241,17 @@
     return [...first, ...items.map(text => ({row,text,done:marks(text).filter(c => c.date > (since.get(text) || ""))})),
       {row,text:LAST,last:true,items,done:last.filter(fits),stale:last.filter(c => !fits(c))}];
   }
+  const resultFiles = new Set(JSON.parse(document.getElementById("resultLinkFiles")?.textContent || "[]")
+    .map(name => "src/" + name));
+  function resultLinks(line) {
+    return line.replace(/(?<!!)\[([^\[\]\n]+)\]\(([^()\s]+)\)/g, (full, words, safe) => {
+      const target = safe.replace(/&quot;|&#x27;|&lt;|&gt;|&amp;/g,
+        entity => ({"&quot;":'"',"&#x27;":"'","&lt;":"<","&gt;":">","&amp;":"&"})[entity]);
+      const https = /^https:\/\/([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)(?::([0-9]{1,5}))?(?:[/?#][^\s<>"'\\*]*)?$/.exec(target);
+      const valid = resultFiles.has(target) || (https && (!https[2] || (+https[2] > 0 && +https[2] <= 65535)));
+      return valid ? '<a class="resultLink" href="'+safe+'" target="_blank" rel="noopener">'+words+'</a>' : full;
+    });
+  }
   // 実装 is Markdown. The same marks as render_marks() in
   // build.py; everything is escaped first, so HTML in a text stays text.
   function marks(raw) {
@@ -256,7 +267,7 @@
       const d = day(t), text = d ? d[1] : t, box = /^(?:[-*・] +)?\[([ xX]?)\] *(.*)$/.exec(text);
       return "<li"+(d ? ' title="'+d[2]+'"' : "")+(box ? ' style="list-style:none'+(under ? "" : ";margin-left:-1.2em")+'">'+(box[1].trim() ? "☑ " : "☐ ")+box[2] : ">"+text);
     };
-    const lines = safe.split("\n").map(l => picture(l) || state(l) ? l : l.replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>")), text = lines.join("\n");
+    const lines = safe.split("\n").map(l => picture(l) || state(l) ? l : resultLinks(l).replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>")), text = lines.join("\n");
     const point = l => /^([ \t\u3000]*)(?:・\s*|[-*] +|(?=\[[ xX]?\] ))(.*)$/.exec(l);
     if (!lines.some(l => point(l) || l.startsWith("## ") || picture(l) || state(l))) return "<p>"+text+"</p>";
     const blocks = [];

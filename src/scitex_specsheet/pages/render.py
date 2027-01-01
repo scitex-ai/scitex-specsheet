@@ -30,6 +30,7 @@ from ._table import (
 from .bare import bare
 from .columns import column_headers, column_viewer, configured_columns, default_heading, proof_assets, replace_anchor
 from .english import ITEM_WORDS, translate
+from .result_links import result_files
 
 WALKTHROUGH = "index.html"
 # The former name: kept as a small page that opens the new one.
@@ -358,6 +359,9 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         saved=json.dumps(saved, ensure_ascii=False).replace("</", "<\\/"),
         row_was=json.dumps(was or {}, ensure_ascii=False).replace("</", "<\\/"),
     )
+    if files := result_files(case, Path(src)) if src is not None else []:
+        index = f'<script type="application/json" id="resultLinkFiles">{json.dumps(files)}</script>'
+        html = html.replace("</head>", index + "</head>", 1)
     if columns:
         html = column_headers(html, columns, lang, case)
         assets.extend(("column-print.css", "column-print.js"))

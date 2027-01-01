@@ -38,7 +38,7 @@ article small{display:block;font-size:12px;margin-bottom:6px}
 strong{color:#142F49}
 em{font:600 12px/1.8 system-ui;color:#142F49;background:#F5F9FB;border:1px solid #D3DCE4;border-radius:5px;padding:3px 8px}
 p{margin:4px 0 8px}
-article a{display:inline-flex;align-items:center;gap:7px;border:1px solid #D3DCE4;background:white;color:#142F49;margin:3px 5px 0 0;padding:6px 8px;border-radius:7px;text-decoration:none;font-size:13px;max-width:100%}
+article a:not(.resultLink){display:inline-flex;align-items:center;gap:7px;border:1px solid #D3DCE4;background:white;color:#142F49;margin:3px 5px 0 0;padding:6px 8px;border-radius:7px;text-decoration:none;font-size:13px;max-width:100%}
 time{white-space:nowrap;font-variant-numeric:tabular-nums}
 article a:hover,article a.current{background:#142F49;color:white;border-color:#142F49}
 footer,#empty{padding:18px}
@@ -184,7 +184,7 @@ main.sized .table:not(.collapsed)~aside{flex:0 0 min(var(--video),calc(100% - va
 #historyList p{white-space:pre-wrap;margin:4px 0}
 #historyList button{margin-right:6px}
 article.again>div:first-child p,.same{color:#5D6B82;font-size:13px}
-article a{display:flex;width:max-content;margin:0 0 8px}
+article a:not(.resultLink){display:flex;width:max-content;margin:0 0 8px}
 aside:fullscreen:not(.noting) #notebook,aside:fullscreen #historyList,
 aside:fullscreen .noteActions>:not(#saveSeparate),aside:fullscreen #storageInfo:empty{display:none}
 aside:fullscreen #notebook{flex:none;max-height:45%;overflow:auto}
@@ -313,7 +313,7 @@ ul.checks li{position:relative}
  ul.links{margin:0 0 3px}ul.links li{margin:0}
  li:has(>img.thumb){break-inside:avoid;page-break-inside:avoid}
  img.thumb{display:block;width:42mm;height:auto;margin:1px 0 3px;border:.3pt solid #999;break-inside:avoid}
- article a,article a.current,ul.links li>a{display:block;width:auto;margin:0 0 1px;padding:0;border:0;background:none;color:#000;font-size:8.5pt}
+ article a:not(.resultLink),article a.current,ul.links li>a{display:block;width:auto;margin:0 0 1px;padding:0;border:0;background:none;color:#000;font-size:8.5pt}
  article a time{margin-right:.5em}
  footer{padding:6px 0;font-size:8pt}
  footer:empty,#notebook:not(:has(#historyList>section>:is(p,textarea))),#historyList>section:not(:has(>:is(p,textarea))){display:none!important}

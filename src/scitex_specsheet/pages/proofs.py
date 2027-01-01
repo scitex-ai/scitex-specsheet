@@ -17,6 +17,7 @@ from ._case import PICTURE, TASK, require, say
 from ._matching_lists import BULLET, points, statement_positions
 from ._media import check_picture
 from ._wording import check_wording, completed_forms, loose_match
+from .result_links import result_files, words_only
 
 PICTURES = {".png", ".jpg", ".jpeg", ".svg"}
 TEXT_FILES = {".csv", ".txt"}
@@ -56,6 +57,7 @@ def proof_files(row):
 
 
 def check_proof_file_wording(case, src):
+    result_files(case, src, wording=True)
     names = {
         item["file"]
         for row in case["rows"]
@@ -342,7 +344,7 @@ def _check_wording(row, promises, work, ending, notes, review):
         mark = TASK.fullmatch(item) if isinstance(item, str) else None
         if not mark or not isinstance(promise, str):
             continue
-        tick = mark[2]
+        tick = words_only(mark[2])
         # A note shared with the promise is part of its wording.
         bare = (
             tick

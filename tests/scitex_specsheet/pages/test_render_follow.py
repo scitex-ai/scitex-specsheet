@@ -27,6 +27,7 @@ def open_follow_page(job, draft, page, width):
         )
         for index, seconds in enumerate(starts, 1)
     ]
+    case["rows"][0]["checks"] = ["The display is legible."]
     (job / "src/spec.md").write_text(
         "\n".join(row["spec"] for row in case["rows"]), encoding="utf-8"
     )
@@ -89,7 +90,7 @@ def test_follow_pauses_for_table_writing_but_follows_during_film_memo(
     page = browser_page
     open_follow_page(job, draft, page, 1_440)
     page.locator('label:has(input[name="party"][value="vendor"])').click()
-    page.locator("article[data-row] .own").first.click()
+    page.locator("article[data-row] .own").first.dblclick()
     editor = page.locator("article[data-row] .own textarea").first
     editor.fill("Still checking.")
     before = position(page)

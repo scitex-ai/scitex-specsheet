@@ -143,6 +143,7 @@ def test_result_links_render_the_same_after_editing(job, browser_page):
     path = src / "case.json"
     case = json.loads(path.read_text(encoding="utf-8"))
     case["rows"][0]["implementation"] = f"{TARGET}\nInitial reading"
+    case["rows"][0]["checks"] = ["The sample result is readable."]
     path.write_text(json.dumps(case), encoding="utf-8")
     build.run(job, True)
     page = browser_page
@@ -153,7 +154,7 @@ def test_result_links_render_the_same_after_editing(job, browser_page):
         f"{TARGET}\n[Public result](https://example.org/report?lang=en&mode=plain)\n{BRACKETS}"
     )
     # Act
-    own.click()
+    own.locator("p").last.dblclick()
     editor = own.locator("textarea")
     editor.fill(expected)
     editor.press("Control+Enter")

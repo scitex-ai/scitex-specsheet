@@ -99,7 +99,9 @@ def test_fullscreen_memo_saves_and_returns_space_to_playback(
         document.activeElement.id,
     ]""")
     page.keyboard.press("f")
-    page.wait_for_function("!document.fullscreenElement")
+    page.wait_for_function(
+        "!document.fullscreenElement && !document.querySelector('aside.noting')"
+    )
     restored = entry.evaluate(
         "entry => !entry.closest('aside').classList.contains('noting')"
     )

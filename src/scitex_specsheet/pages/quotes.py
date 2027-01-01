@@ -48,6 +48,7 @@ from typing import NoReturn
 import click
 
 from .. import source
+from ._case import say
 from ._case_fields import row_item
 from ._row_numbers import RowNumbers, number_parts
 
@@ -252,27 +253,73 @@ def not_quoted(case, src):
     return result
 
 
+def source_label(case):
+    """Describe the configured source without exposing its file name."""
+    lang = case.get("lang")
+    return {
+        "specification": say(lang, "仕様書", "specification"),
+        "notice": say(lang, "公告", "public notice"),
+    }.get(case.get("source_kind"), say(lang, "登録された文書", "registered document"))
+
+
 def quote_report(case, src):
     """What the page says about its own 仕様書 column: (whole, sentence).
 
     A page that leaves something out must say so itself, on its first page.
     """
-    ja = case.get("lang") == "ja"
+    lang = case.get("lang")
+    ja = lang == "ja"
+    kind = case.get("source_kind")
+    label = source_label(case)
     try:
         check_column(case, src, *COLUMNS[0])
     except (SourceInputError, UnicodeError):
         raise
     except ValueError:
-        return False, ("仕様書の欄は、原本との照合が取れていません。" if ja
-                       else "The specification column does not match the original.")
+        return False, say(
+            lang,
+            f"出典は{label}です。原本との照合が取れていません。",
+            f"Source: {label}. The quoted text does not match the original.",
+        )
+    items = case["spec_text"]
+    items = items if isinstance(items, list) else [items]
+    names = dict.fromkeys(_entry(item)[0] for item in items)
+    pending = []
+    for name in names:
+        if name.endswith(".pdf") and (pages := source.pages_for_review(src / name)):
+            pending.append(f"{name} ({', '.join(map(str, pages))})")
+    if pending:
+        pages = ", ".join(pending)
+        return False, say(
+            lang,
+            f"出典は{label}です。原本と目で照合するページ：{pages}。",
+            f"Source: {label}. Compare these PDF pages by hand: {pages}.",
+        )
     report = not_quoted(case, src).values()
-    length, missing = sum(n for _, n, _ in report), sum(len(g) for _, _, gaps in report for g in gaps)
+    length = sum(n for _, n, _ in report)
+    missing = sum(len(g) for _, _, gaps in report for g in gaps)
     if missing:
-        return False, (f"この表は、仕様書の全文ではありません。原本 {length:,} 字のうち {missing:,} 字を載せていません。" if ja else
-                       f"This table is not the whole specification: {missing:,} of {length:,} characters are left out.")
-    return True, (f"仕様書の欄は、原本の全文です（{length:,} 字。プログラムで照合し、抜けた文 0、原本と違う文 0。ページ番号など、数字だけの行は数えていません）。" if ja else
-                  f"The specification column is the whole original ({length:,} characters, checked by program: "
-                  "no sentence missing or changed. Lines holding only numbers, such as page numbers, are not counted).")
+        return False, say(
+            lang,
+            f"出典は{label}です。照合した{length:,}字のうち、表にない文字は{missing:,}字です。",
+            f"Source: {label}. The table omits {missing:,} of {length:,} characters checked.",
+        )
+    partial = any(
+        isinstance(item, dict) and (item.get("column") or item.get("from"))
+        for item in items
+    )
+    if kind != "specification" or partial:
+        return False, say(
+            lang,
+            f"出典は{label}です。引用した本文を原本と照合しました。",
+            f"Source: {label}. The quoted text was checked against the original.",
+        )
+    return True, (
+        f"仕様書の欄は、原本の全文です（{length:,} 字。プログラムで照合し、抜けた文 0、原本と違う文 0。ページ番号など、数字だけの行は数えていません）。"
+        if ja
+        else f"The specification column is the whole original ({length:,} characters, checked by program: "
+        "no sentence missing or changed. Lines holding only numbers, such as page numbers, are not counted)."
+    )
 
 
 def first_difference(part, text):

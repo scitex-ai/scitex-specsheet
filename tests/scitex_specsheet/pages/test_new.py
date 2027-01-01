@@ -324,3 +324,38 @@ def test_technical_proposal_keeps_four_cells_on_one_page(technical_proposal_prin
 
     # Assert
     assert locations == [[0], [0], [0], [0]]
+
+
+def test_a_pdf_with_pictures_keeps_readable_text_and_names_review_pages(tmp_path):
+    # Arrange
+    original = tmp_path / "notice.pdf"
+    folder = tmp_path / "project"
+    with pymupdf.open() as document:
+        image = document.new_page(width=160, height=100)
+        image.draw_rect(image.rect, fill=(0.8, 0.8, 0.8))
+        picture = image.get_pixmap().tobytes("png")
+    with pymupdf.open() as document:
+        text_page = document.new_page()
+        text_page.insert_text((48, 60), "1. Display the receipt.")
+        text_page.insert_image((48, 80, 208, 180), stream=picture)
+        document.new_page().draw_rect((48, 80, 208, 180), fill=(0.8, 0.8, 0.8))
+        document.save(original)
+    runner = CliRunner(env={"SCITEX_SPECSHEET_DIR": str(tmp_path / "library")})
+    kept = folder / ".scitex/specsheet"
+    # Act
+    result = runner.invoke(
+        main, ["sheet", "create", str(folder), str(original), "--source-kind", "notice"]
+    )
+    rendered = (kept / "page/index.html").read_text()
+    strict = runner.invoke(
+        main, ["sheet", "verify", str(kept / "page/index.html"), str(original)]
+    )
+    # Assert
+    assert (
+        result.exit_code,
+        "Compare PDF pages 1, 2 by hand." in result.output,
+        "Source: public notice. Compare these PDF pages by hand: original.pdf (1, 2)." in rendered,
+        "Display the receipt." in rendered,
+        "whole original" in rendered,
+        strict.exit_code,
+    ) == (0, True, True, True, False, 1), (result.output, strict.output)

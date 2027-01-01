@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Create sheets from the readable text of PDFs with pictures. Name the pages
+  that need a human check. Distinguish specifications from public notices.
+
 - Check a scitex-kkj PDF cut-out record against its original PDFs, row text,
   and delivered HTML. Report missing, changed, or misplaced highlights.
 

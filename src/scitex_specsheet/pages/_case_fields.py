@@ -9,9 +9,10 @@ CASE = frozenset(
     agreed capability_label capability_open capability_text chapters client column_labels
     columns credit_icon date default_rate documents draft every_row film_parts implementation_form
     lang note_tools notes notes_mail notes_scope notes_subject order project proof_check
-    proposal_text results rows show_status spec_pictures spec_text tab title vendor version video
+    proposal_text results rows show_status source_kind spec_pictures spec_text tab title vendor version video
     """.split()
 )
+SOURCE_KINDS = ("specification", "notice")
 ROW = frozenset(
     """
     accept agreed capability capability_link capability_source checks clips excerpts

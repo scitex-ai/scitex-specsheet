@@ -13,6 +13,7 @@ from .._pdf import load_pymupdf
 from .. import source, storage, verify
 from . import build
 from ._case import require, say
+from ._case_fields import SOURCE_KINDS
 from .columns import form_columns
 
 NUMBERED = re.compile(
@@ -99,12 +100,14 @@ def _headings(document):
     return signatures
 
 
-def _rows(original):
+def _rows(original, source_kind):
     pymupdf = load_pymupdf()
 
     readings, unread = verify.original([original])
-    if unread:
-        kinds = ", ".join(sorted({finding["kind"] for finding in unread}))
+    picture_kinds = {"picture", "no text"}
+    blocked = {finding["kind"] for finding in unread} - picture_kinds
+    if blocked:
+        kinds = ", ".join(sorted(blocked))
         raise ValueError(
             f"{original.name}: cannot verify the complete PDF text ({kinds}). Use a readable text PDF."
         )
@@ -135,11 +138,16 @@ def _rows(original):
         sections[-1][2].append(line)
     require(sections, f"{original.name}: no readable specification text")
     lang = "ja" if re.search(r"[\u3040-\u30ff]", reading.text) else "en"
+    label = {
+        "specification": say(lang, "仕様書", "Specification"),
+        "notice": say(lang, "公告", "Public notice"),
+        "": say(lang, "原本", "Source document"),
+    }[source_kind]
     rows = [
         {
             "group": say(lang, f"{page}ページ", f"Page {page}"),
             "ref": lines[0][:25],
-            "source": say(lang, f"仕様書 p.{page}", f"Specification p.{page}"),
+            "source": f"{label} p.{page}",
             "spec": _flow(lines, heading),
             "proposal_source": "",
             "proposal": "",
@@ -149,10 +157,11 @@ def _rows(original):
         }
         for page, heading, lines in sections
     ]
-    return rows, found, lang
+    pending = sorted({finding["page"] for finding in unread})
+    return rows, found, lang, pending
 
 
-def create(folder, original, *, form=None):
+def create(folder, original, *, form=None, source_kind=""):
     """Render and verify the draft before storing it in a fresh sheet directory."""
     folder = Path(folder).resolve()
     original = Path(original).resolve()
@@ -170,7 +179,10 @@ def create(folder, original, *, form=None):
         not kept.exists() or kept.is_dir() and not any(kept.iterdir()),
         f"{kept}: already contains files. Choose a fresh folder.",
     )
-    rows, headings, lang = _rows(original)
+    require(
+        source_kind in ("", *SOURCE_KINDS), "Source kind must be specification or notice."
+    )
+    rows, headings, lang, pending = _rows(original, source_kind)
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
     case = {
         "draft": True,
@@ -184,6 +196,7 @@ def create(folder, original, *, form=None):
         "video": "",
         "columns": form_columns(lang, form),
         "spec_text": {"file": "original.pdf", "raw": True},
+        **({"source_kind": source_kind} if source_kind else {}),
         "rows": rows,
     }
     kept.parent.mkdir(parents=True, exist_ok=True)
@@ -200,13 +213,17 @@ def create(folder, original, *, form=None):
         for name in ("case.json", "original.pdf"):
             shutil.copyfile(draft / name, src / name)
         build.run(page, True)
+        result = verify.validate(
+            "sheet", page / "index.html", [draft / "original.pdf"], keep=False
+        )
         require(
-            verify.validate(
-                "sheet", page / "index.html", [draft / "original.pdf"], keep=False
-            )["result"]
-            == "PASS",
+            all(
+                finding["kind"] in {"picture", "no text"}
+                and finding.get("page") in pending
+                for finding in result["findings"]
+            ),
             "The generated sheet did not match the original. No case was installed.",
         )
         # A nonempty destination cannot be replaced by a directory rename.
         draft.rename(kept)
-    return kept / "page", len(rows), headings
+    return kept / "page", len(rows), headings, pending

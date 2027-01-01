@@ -7,6 +7,7 @@ from pathlib import Path
 import click
 
 from .. import verify_quotes, verify_sheet
+from ..pages._case_fields import SOURCE_KINDS
 from ..verify import saved_status, show
 from .common import (
     FILE,
@@ -100,8 +101,13 @@ sheet.add_command(sheet_table)
     type=click.Choice(["technical-proposal"]),
     help="Use the four-column technical proposal form.",
 )
+@click.option(
+    "--source-kind",
+    type=click.Choice(SOURCE_KINDS),
+    help="Describe the original PDF as a specification or a public notice.",
+)
 @_mutation_options
-def sheet_new(folder, original, dry_run=False, form=None):
+def sheet_new(folder, original, dry_run=False, form=None, source_kind=None):
     """Start a verified sheet with unanswered rows from ORIGINAL.pdf."""
     if dry_run:
         click.echo(f"Would create {folder} from {original}")
@@ -109,18 +115,31 @@ def sheet_new(folder, original, dry_run=False, form=None):
     from ..pages import new, project
 
     try:
-        page, rows, headings = new.create(folder, original, form=form)
+        page, rows, headings, pending = new.create(
+            folder, original, form=form, source_kind=source_kind or ""
+        )
     except FileNotFoundError as error:
-        raise click.ClickException("Check the original PDF path and install Poppler (pdftotext and pdfimages).") from error
+        raise click.ClickException(
+            "Check the original PDF path and install Poppler (pdftotext and pdfimages)."
+        ) from error
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         raise click.ClickException(str(error)) from error
     try:
         project.index_project(page)
     except OSError as error:
-        click.echo(f"Could not list the page in the library ({error}). Open the page directly.", err=True)
+        click.echo(
+            f"Could not list the page in the library ({error}). Open the page directly.",
+            err=True,
+        )
     if not headings:
         click.echo("No headings found. Used one row per readable page.")
-    click.echo(f"New sheet: {rows} rows, full verification PASS")
+    if pending:
+        pages = ", ".join(map(str, pending))
+        click.echo(
+            f"New sheet: {rows} rows, readable text verified. Compare PDF pages {pages} by hand."
+        )
+    else:
+        click.echo(f"New sheet: {rows} rows, full verification PASS")
     click.echo(f"Open {page / 'index.html'}")
 
 

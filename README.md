@@ -120,6 +120,8 @@ Use `page play FOLDER` to exercise clip and chapter links offline. Read
 `scitex-specsheet dev skills get 07_video.md` for browser setup.
 Use `sheet create FOLDER ORIGINAL.pdf` to create a
 verified first draft with unanswered rows from a readable original PDF.
+Add `--source-kind specification` or `--source-kind notice` to name the source.
+The draft and command output list PDF pages that still need a human check.
 Use `page read FOLDER` for readability hints, or `--strict` to fail on them. Set `check_items.ending` in the project
 configuration to have `page lint` pair proposal sentences with their check items
 and check the finished page's version. `page read` flags prototype notes beside

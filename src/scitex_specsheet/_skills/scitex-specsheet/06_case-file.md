@@ -15,6 +15,12 @@ prints the path to `index.html`. Rebuild after edits or new stills.
 
 `scitex-specsheet sheet create FOLDER ORIGINAL.pdf` uses the PDF's headings
 or one row per readable page, then verifies the draft against the PDF.
+Use `--source-kind specification` for a specification or `--source-kind notice`
+for a public notice. In an existing case, set `"source_kind"` to the same value.
+Without it, the sheet calls the source a registered document.
+PDF pages with pictures or drawings but no readable text are listed for human
+review on the sheet and in the command output. Pages with both readable text
+and large pictures also need review. `sheet verify` still reports these pages.
 `"draft": true` permits empty answers and no video. Before export, fill in
 the answers, set `"draft": false`, rebuild and lint. If the sheet has a film,
 add the MP4 and at least one clip. For a sheet without a film, omit `video`
@@ -94,6 +100,7 @@ scitex-specsheet page export "$demo" --zip "$demo-sheet.zip"
 |---|---|
 | `lang` | `"ja"` for a Japanese page; English otherwise |
 | `spec_text`, `proposal_text`, `capability_text` | Source PDF or `.md` in `src/`. An entry may be `{"file", "column", "from", "ignore_lines", "raw"}` |
+| `source_kind` | `specification` or `notice`, when known |
 | `spec_pictures` | What picture pages say: `file`, `page`, and `words` or `none` |
 | `chapters` | First at 0, ascending; must include every clip start in the main video |
 | `version` | Printed on the page; required when rows have checks |

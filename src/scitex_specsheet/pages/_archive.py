@@ -6,14 +6,14 @@ import zipfile
 import click
 
 from ..storage import english_name
-from ._case import PICTURE, implementation_parts, require
+from ._case import PICTURE, implementation_parts, require, say
 from ._matching_lists import prepare_lists
 from ._table import pictures
 from ._wording import check_wording
 from .columns import replace_anchor, technical_proposal
 from .excerpts import excerpt_parts
 from .proofs import _digest, check_proof_file_wording, export_names
-from .quotes import CAPABILITY, COLUMNS, check_verbatim, picture_entries
+from .quotes import CAPABILITY, COLUMNS, check_verbatim, picture_entries, source_label
 from .render import WALKTHROUGH, outputs
 from .result_links import LINK, local_name, result_files, wording_text
 from .results import render_results
@@ -100,6 +100,14 @@ def export_proposal(case, src, archive):
     built = outputs(proposal, {}, client=True, result_names=linked)
     # The copy must also stay clear of review records in the reader's browser.
     page = built[WALKTHROUGH]
+    if case.get("spec_text"):
+        label = source_label(case)
+        line = say(case.get("lang"), f"出典は{label}です。", f"Source: {label}.")
+        page = replace_anchor(
+            page,
+            b"</header>",
+            f'</header>\n<p id="quoted">{line}</p>'.encode(),
+        )
     for script in (b"memo", b"marks"):
         anchor = rb'<script src="src/' + script + rb'\.js\?v=[0-9a-f]+"></script>'
         page = replace_anchor(page, re.compile(anchor), b"")

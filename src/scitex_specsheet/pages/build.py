@@ -21,7 +21,7 @@ from ._case import (
     require,
 )
 from ._case_fields import required_text as fields
-from ._case_fields import row_item, unknown_fields
+from ._case_fields import SOURCE_KINDS, row_item, unknown_fields
 from ._credit import check_credit_icon
 from ._excerpt_html import shared_source_pdfs
 from ._matching_lists import prepare_lists, report_statements
@@ -80,6 +80,10 @@ def check_agreements(owner, where, standalone=False):
 
 def validate(case, src, *, replace_stills=False, check_ending="", report=False):
     fields(case, "client vendor project title date", "case")
+    require(
+        case.get("source_kind", "") in ("", *SOURCE_KINDS),
+        "case.source_kind must be specification or notice",
+    )
     draft = case.get("draft", False)
     require(type(draft) is bool, "case.draft must be true or false")
     video = case.get("video", "")

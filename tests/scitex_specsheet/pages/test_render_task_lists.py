@@ -228,7 +228,7 @@ def test_task_signs_leave_quotes_and_lint_intact_and_read_warns_about_open_tasks
         lint.exit_code,
         verify.exit_code,
         read.exit_code,
-        "Row 1 implementation: contains an open task box." in read.output,
+        "Row 1.1 implementation: contains an open task box." in read.output,
         [cells.nth(i).locator(".taskSign").count() for i in range(3)],
         all(sign in text for sign, text in zip(("- [x]", "- [ ]", "[X]"), quoted)),
     ) == (0, 0, 1, True, [0, 0, 0], True), (

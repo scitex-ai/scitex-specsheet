@@ -20,7 +20,7 @@ from ._case import (
     read_object,
     require,
 )
-from ._matching_lists import prepare_lists
+from ._matching_lists import prepare_lists, report_statements
 from ._media import STILL_OFFSET, check_picture, grab_still, is_jpeg_uri, media_info
 from ._records import saved_records
 from ._table import LAST_CHECK, TOGETHER, pictures
@@ -124,6 +124,7 @@ def validate(case, src, *, replace_stills=False, check_ending=""):
         "case.rows must be a non-empty list of row objects",
     )
     check_proofs(case, src)
+    check_ending = check_ending or (case.get("proof_check") or {}).get("check_ending")
     case, _ = prepare_lists(case, columns)
     notes = case.get("notes", [])
     require(
@@ -155,10 +156,10 @@ def validate(case, src, *, replace_stills=False, check_ending=""):
     missing = [
         str(row.get("ref", i))
         for i, row in enumerate(case["rows"])
-        if isinstance(row, dict) and "checks" not in row
+        if isinstance(row, dict) and "checks" not in row and not (row.get("statements") and len(row["statements"]) == len(row["proposal"]))
     ]
     require(
-        len(missing) in (0, len(case["rows"])),
+        not missing or not any("checks" in row for row in case["rows"] if isinstance(row, dict)),
         f"checks missing on rows: {', '.join(missing)}",
     )
     # Every tick records the version of the page it was made on.
@@ -192,7 +193,7 @@ def validate(case, src, *, replace_stills=False, check_ending=""):
     ids = set()
     for i, row in enumerate(case["rows"]):
         fields(row, "group ref source spec status", f"row {i}")
-        if draft:
+        if draft or row.get("statements"):
             require(
                 isinstance(row.get("implementation"), str),
                 f"row {i}.implementation must be text",
@@ -379,6 +380,7 @@ def run(folder, build=False):
                 path.is_file() and path.read_bytes() == data,
                 f"{path}: missing or stale. Run scitex-specsheet page build FOLDER again.",
             )
+    report_statements(case["rows"])
     return len(case["rows"])
 
 

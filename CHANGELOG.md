@@ -7,6 +7,8 @@
 - Keep excerpt labels and button text out of version diffs.
 - Show readable PDF cut-outs below the row on screen and in print when configured.
 - Keep the video in view with Ctrl+M and allow notes in full screen.
+- Keep proposal statements visible, check Japanese tick wording, and report
+  column settings together.
 
 ## [0.4.0]
 

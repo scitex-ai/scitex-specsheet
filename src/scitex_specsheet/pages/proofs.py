@@ -11,7 +11,7 @@ from pathlib import Path
 
 from ..storage import english_name
 from ._case import PICTURE, TASK, require, say
-from ._matching_lists import implementation_points, points
+from ._matching_lists import implementation_points, points, statement_positions
 from ._media import check_picture
 
 PICTURES = {".png", ".jpg", ".jpeg", ".svg"}
@@ -151,8 +151,7 @@ def _has_proof(item, text):
     return bool(text.strip() or (isinstance(item, dict) and item.get("files")))
 
 
-def _check_points(row, proof, pending):
-    proposal = points(row.get("proposal")) or []
+def _check_points(row, proposal, proof, pending):
     implementation = implementation_points(row.get("implementation")) or []
     if not proposal and "checks" not in row and proof is None:
         return
@@ -164,6 +163,8 @@ def _check_points(row, proof, pending):
         counts["checks"] = len(checks) if isinstance(checks, list) else 0
     if len(set(counts.values())) != 1:
         yield ", ".join(f"{name} {count}" for name, count in counts.items())
+    if not proposal and proof is None and row.get("statements"):
+        return
     if not isinstance(proof, list):
         text = proof.get("text", "") if isinstance(proof, dict) else proof
         has_clips = isinstance(proof, dict) and bool(proof.get("clips"))
@@ -193,6 +194,59 @@ def _check_points(row, proof, pending):
             yield f"proof[{index}]: unmarked work needs proof or —"
 
 
+def _without_note(text, notes):
+    return next(
+        (text.removesuffix(note).rstrip() for note in notes if text.endswith(note)),
+        text,
+    )
+
+
+def _wording_parts(text):
+    text = re.sub(r"\s+", "", text).removesuffix("。")
+    bracket = re.search(r"（[^（）]*）$", text)
+    note = bracket[0] if bracket else ""
+    stem, separator, detail = text.removesuffix(note).partition("：")
+    return stem.removesuffix("。"), separator + detail, note
+
+
+def _same_wording(promise, tick):
+    proposed, detail, note = _wording_parts(promise)
+    done, actual_detail, actual_note = _wording_parts(tick)
+    if (detail, note) != (actual_detail, actual_note):
+        return False
+    if proposed.endswith("ない"):
+        prefix, endings, limit = proposed[:-3], ("ていない", "でいない"), 6
+    else:
+        prefix, endings, limit = proposed[:-2], ("た", "だ"), 4
+    return (
+        done.startswith(prefix)
+        and len(done[len(prefix) :]) <= limit
+        and done.endswith(endings)
+    )
+
+
+def _check_wording(row, promises, ending, notes):
+    work = implementation_points(row.get("implementation")) or []
+    checks = row.get("checks")
+    for index, ((place, promise), item) in enumerate(zip(promises, work)):
+        mark = TASK.fullmatch(item) if isinstance(item, str) else None
+        if not mark or not isinstance(promise, str):
+            continue
+        tick = mark[2]
+        # A note shared with the promise is part of its wording.
+        bare = (
+            tick
+            if _wording_parts(promise)[2] == _wording_parts(tick)[2]
+            else _without_note(tick, notes)
+        )
+        if not _same_wording(promise, bare):
+            yield f"proposal[{place}] {promise!r} does not match implementation[{index + 1}] {tick!r}"
+        if ending and isinstance(checks, list) and index < len(checks):
+            check = checks[index]
+            if check not in (bare + ending, tick + ending):
+                yield f"proposal[{place}]: checks[{index + 1}] {check!r} does not match tick {tick!r} + {ending!r}"
+
+
 def _check_ticks(source):
     if isinstance(source, list):
         source = "\n".join(f"- {item}" for item in source)
@@ -215,12 +269,28 @@ def check_proofs(case, src):
     faults = []
     pending = None
     ticks_only = False
+    wording, ending, notes = None, None, []
     if "proof_check" in case:
         if not enabled:
             faults.append("proof_check must be an object")
         else:
             pending = setting.get("pending")
             ticks_only = setting.get("ticks_only", False)
+            wording, ending = setting.get("wording"), setting.get("check_ending")
+            notes = setting.get("tick_notes", [])
+            if "wording" in setting and wording != "ja":
+                faults.append('proof_check.wording: only "ja" is supported')
+            if "check_ending" in setting and not (
+                isinstance(ending, str) and ending.strip()
+            ):
+                faults.append("proof_check.check_ending must be nonempty text")
+                ending = None
+            if not isinstance(notes, list) or not all(
+                isinstance(note, str) and re.fullmatch(r"（[^（）]+）", note)
+                for note in notes
+            ):
+                faults.append("proof_check.tick_notes must be a list of notes in （…）")
+                notes = []
             if "pending" in setting and not (
                 isinstance(pending, str) and pending.strip()
             ):
@@ -234,6 +304,11 @@ def check_proofs(case, src):
         if not isinstance(row, dict):
             continue
         ref, proof = row.get("ref", number), row.get("proof")
+        try:
+            statements = statement_positions(row)
+        except ValueError as error:
+            faults.append(f"{ref}: {error}")
+            statements = set()
         if "sha256" in row and (
             enabled or isinstance(proof, list) or "proof_files" in row
         ):
@@ -241,9 +316,20 @@ def check_proofs(case, src):
         if isinstance(proof, dict) and "files" in proof and "sha256" in proof:
             faults.append(f"{ref}: proof: set sha256 only under documents")
         if enabled:
+            promises = [
+                (index, item)
+                for index, item in enumerate(points(row.get("proposal")) or [], 1)
+                if index not in statements
+            ]
             faults.extend(
-                f"{ref}: {fault}" for fault in _check_points(row, proof, pending)
+                f"{ref}: {fault}"
+                for fault in _check_points(row, promises, proof, pending)
             )
+            if wording == "ja":
+                faults.extend(
+                    f"{ref}: {fault}"
+                    for fault in _check_wording(row, promises, ending, notes)
+                )
         if ticks_only is True:
             faults.extend(
                 f"{ref}: {fault}" for fault in _check_ticks(row.get("implementation"))

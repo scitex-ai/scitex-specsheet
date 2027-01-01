@@ -453,8 +453,9 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
             (TEMPLATE / "column-folds.js").read_bytes(),
             agreements=agreements,
         )
-    if "proof" in keys:
-        proof_assets(files, matching)
+    statements = any(row.get("statements") for row in case["rows"])
+    if "proof" in keys or statements:
+        proof_assets(files, matching, proof_column="proof" in keys, statements=statements)
     shown_cutouts = any(
         excerpt.get("cutout_shown")
         for group in excerpts.values()

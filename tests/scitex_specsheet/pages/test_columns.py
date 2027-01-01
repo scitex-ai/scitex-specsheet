@@ -1,11 +1,42 @@
+import re
 from html import escape
 
 import pytest
 import test_render_agreed
-
 from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages.columns import configured_columns
+
 from scitex_specsheet.pages.render import outputs
+
+
+def test_columns_report_all_faults_at_once():
+    # Arrange
+    case = {
+        "columns": [
+            {"key": []},
+            {"key": "video", "label": ""},
+            {"key": "other", "print": "yes"},
+        ]
+    }
+    expected = "\n".join(
+        [
+            "case.columns[0]: unknown column key []",
+            "case.columns[0]: label must be nonempty text",
+            "case.columns[0]: print must be true or false",
+            "case.columns[1]: video must be last",
+            "case.columns[1]: label must be nonempty text",
+            "case.columns[1]: print must be true or false",
+            "case.columns[2]: unknown column key 'other'",
+            "case.columns[2]: label must be nonempty text",
+            "case.columns[2]: print must be true or false",
+            "case.columns: spec is required",
+        ]
+    )
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=re.escape(expected)):
+        configured_columns(case)
+
 
 browser_page = test_render_agreed.browser_page
 
@@ -220,6 +251,7 @@ def test_linked_file_with_permission_to_share_is_accepted(linked_row):
 
 def test_changed_viewer_anchor_stops_the_build():
     from scitex_specsheet.pages.columns import column_viewer
+
     from scitex_specsheet.pages.render import page_file
 
     # Arrange
@@ -311,6 +343,64 @@ def configured_page(tmp_path, browser_page):
     browser_page.emulate_media(reduced_motion="reduce")
     browser_page.goto((tmp_path / "index.html").as_uri())
     return browser_page
+
+
+@pytest.fixture
+def statement_page(tmp_path, browser_page):
+    case = sheet()
+    case["columns"] = [
+        choice(key, key)
+        for key in ("spec", "proposal", "implementation", "proof", "checks")
+    ]
+    case["rows"][0].update(
+        proposal=["Show 42.", "See the annex.", "Print a receipt."],
+        statements=[2],
+        implementation="- [x] Showed 42.\n- [x] Printed a receipt.",
+        proof=["Screen record.", "Sample receipt."],
+        checks=["Screen checked.", "Receipt checked."],
+    )
+    for name, data in outputs(case, {}).items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+    browser_page.goto((tmp_path / "index.html").as_uri())
+    return browser_page
+
+
+def test_second_promise_aligns_across_the_statement_gap(statement_page):
+    # Arrange
+    selectors = [
+        ".proposalPoints li:nth-child(3)",
+        ".own .points li:nth-child(2)",
+        ".proofPoints li:nth-child(2)",
+        ".checks li:nth-child(2)",
+    ]
+    # Act
+    aligned = statement_page.wait_for_function(
+        """selectors => {
+            const row = document.querySelector("article[data-statements]");
+            const tops = selectors.map(selector => row.querySelector(selector).getBoundingClientRect().top);
+            return Math.max(...tops) - Math.min(...tops) < 1;
+        }""",
+        arg=selectors,
+    )
+    # Assert
+    assert aligned.json_value() is True
+
+
+def test_print_leaves_three_empty_cells_beside_the_statement(statement_page):
+    # Arrange
+    statement_page.emulate_media(media="print")
+    # Act
+    statement_page.evaluate('dispatchEvent(new Event("beforeprint"))')
+    cells = (
+        statement_page.locator(".columnPrint .proofPrint tr")
+        .nth(2)
+        .locator("td")
+        .all_inner_texts()
+    )
+    # Assert
+    assert cells == ["See the annex.", "", "", ""]
 
 
 @pytest.mark.parametrize(

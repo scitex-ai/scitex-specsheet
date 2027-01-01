@@ -30,28 +30,29 @@ def configured_columns(case, src=None):
     else:
         return None
     require(isinstance(columns, list), f"{where}: use an ordered list")
-    keys = set()
+    keys, faults = set(), []
     for index, column in enumerate(columns):
         item = f"{where}[{index}]"
-        require(
-            isinstance(column, dict), f"{item}: use an object with key, label and print"
-        )
+        if not isinstance(column, dict):
+            faults.append(f"{item}: use an object with key, label and print")
+            continue
         key = column.get("key")
-        require(key in KEYS, f"{item}: unknown column key {key!r}")
-        require(key not in keys, f"{item}: duplicate column key {key!r}")
-        require(
-            key != "video" or index == len(columns) - 1, f"{item}: video must be last"
-        )
+        if key not in KEYS:
+            faults.append(f"{item}: unknown column key {key!r}")
+        elif key in keys:
+            faults.append(f"{item}: duplicate column key {key!r}")
+        else:
+            keys.add(key)
+        if key == "video" and index != len(columns) - 1:
+            faults.append(f"{item}: video must be last")
         label = column.get("label")
-        require(
-            isinstance(label, str) and label.strip(),
-            f"{item}: label must be nonempty text",
-        )
-        require(
-            type(column.get("print")) is bool, f"{item}: print must be true or false"
-        )
-        keys.add(key)
-    require("spec" in keys, f"{where}: spec is required")
+        if not isinstance(label, str) or not label.strip():
+            faults.append(f"{item}: label must be nonempty text")
+        if type(column.get("print")) is not bool:
+            faults.append(f"{item}: print must be true or false")
+    if "spec" not in keys:
+        faults.append(f"{where}: spec is required")
+    require(not faults, "\n".join(faults))
     return columns
 
 
@@ -204,13 +205,14 @@ def column_viewer(script, folds, *, agreements=False):
     )
 
 
-def proof_assets(files, matching):
-    """Adapt the existing viewer and print layout only for the proof column."""
-    files["src/viewer.js"] = replace_anchor(
-        files["src/viewer.js"],
-        b"drawings[kind]",
-        b'(kind === "proof" ? drawings.capability : drawings[kind])',
-    )
+def proof_assets(files, matching, *, proof_column=True, statements=False):
+    """Adapt the viewer and print layout for aligned proof and statement rows."""
+    if proof_column:
+        files["src/viewer.js"] = replace_anchor(
+            files["src/viewer.js"],
+            b"drawings[kind]",
+            b'(kind === "proof" ? drawings.capability : drawings[kind])',
+        )
     if not matching:
         return
     files["src/matching-lists.js"] = replace_anchor(
@@ -253,6 +255,10 @@ def proof_assets(files, matching):
         )
         + b"\n.proofPoints{padding-left:1.25em;overflow-wrap:anywhere}\n"
     )
+    if statements:
+        _statement_screen_assets(files)
+    if "src/column-print.js" not in files:
+        return
     files["src/column-print.js"] = replace_anchor(
         files["src/column-print.js"],
         b"  function printTable() {",
@@ -321,3 +327,105 @@ def proof_assets(files, matching):
  .columnPrint .proofPrint td>:is(.proposalPoints,.points,.proofPoints,.checks){margin:0;padding-left:1.25em}
 }
 """
+    if statements:
+        _statement_print_assets(files)
+
+
+def _statement_screen_assets(files):
+    js = "src/matching-lists.js"
+    files[js] = replace_anchor(
+        files[js],
+        b'const cells = row.querySelectorAll(":scope > [data-column]");',
+        b"""const cells = row.querySelectorAll(":scope > div");
+        const statements = new Set((row.dataset.statements || "").split(",").map(Number));""",
+    )
+    files[js] = replace_anchor(
+        files[js],
+        b".proofAlignedWork>.points>li,.proofPoints>li",
+        b".proofAlignedWork>.points>li,.cellBody>.proofPoints>li",
+    )
+    anchor = b"""          group.length === size + Number(cells[index].dataset.column === "checks")
+        ));
+        for (let i = 0; i < size; i++) {
+          const top = Math.max(...items.map(list => list[i].getBoundingClientRect().top));
+          for (const list of items) {
+            const gap = top - list[i].getBoundingClientRect().top;
+            const previous = list[i - 1];"""
+    files[js] = replace_anchor(
+        files[js],
+        anchor,
+        b"""          group.length && (group[0].closest(".proposalPoints")
+            ? group.length === size
+            : group.length === size - (row.dataset.statements ? statements.size : 0)
+                + Number(Boolean(group[0].closest(".checks"))))
+        )).map(group => {
+          if (group[0].closest(".proposalPoints")) return group;
+          const slots = [...group];
+          for (let i = 0; i < size; i++) {
+            if (statements.has(i + 1)) slots.splice(i, 0, null);
+          }
+          return slots;
+        });
+        for (let i = 0; i < size + Number(Boolean(row.dataset.statements)); i++) {
+          const present = items.filter(list => list[i]);
+          let top = Math.max(...present.map(list => list[i].getBoundingClientRect().top));
+          if (i === size) {
+            top = Math.max(top, ...items.flatMap(list => list.slice(0, size)
+              .filter(Boolean).map(item => item.getBoundingClientRect().bottom)));
+          }
+          for (const list of present) {
+            const gap = top - list[i].getBoundingClientRect().top;
+            const previous = list.slice(0, i).filter(Boolean).at(-1);""",
+    )
+    files[js] = replace_anchor(
+        files[js],
+        b"  document.fonts.ready.then(schedule);",
+        b'  window.addEventListener("beforeprint", align);\n  document.fonts.ready.then(schedule);',
+    )
+    css = "src/matching-lists.css"
+    files[css] = replace_anchor(
+        files[css],
+        b"@media print{article[data-matching-list] li",
+        b"@media print{article[data-matching-list]:not([data-statements]) li",
+    )
+
+
+def _statement_print_assets(files):
+    js = "src/column-print.js"
+    files[js] = replace_anchor(
+        files[js],
+        b"function alignProof(body, row, size) {",
+        b"""function alignProof(body, row, size, statementPositions) {
+    const statements = new Set(statementPositions ? statementPositions.split(",").map(Number) : []);""",
+    )
+    files[js] = replace_anchor(
+        files[js],
+        b'cell, list?.children.length === size + Number(list?.matches(".checks")) ? list : null',
+        b"""cell, list?.children.length === size - (list?.matches(".proposalPoints") ? 0 : statements.size)
+        + Number(list?.matches(".checks")) ? list : null""",
+    )
+    files[js] = replace_anchor(
+        files[js],
+        b"""for (const [index, pointRow] of pointRows.entries()) {
+        const node = list.cloneNode(false);
+        const point = list.children[index].cloneNode(true);""",
+        b"""let index = 0;
+      for (const [position, pointRow] of pointRows.entries()) {
+        const target = add(pointRow, "td");
+        if (statements.has(position + 1) && !list.matches(".proposalPoints")) continue;
+        const node = list.cloneNode(false);
+        const point = list.children[index++].cloneNode(true);""",
+    )
+    for anchor, replacement in (
+        (b'add(pointRow, "td").append(node);', b"target.append(node);"),
+        (b"list.children.length > size", b"list.children.length > index"),
+        (
+            b"list.children[size].cloneNode(true)",
+            b"list.children[index].cloneNode(true)",
+        ),
+        (
+            b"Number(block.dataset.matchingList));",
+            b"Number(block.dataset.matchingList), block.dataset.statements);",
+        ),
+    ):
+        files[js] = replace_anchor(files[js], anchor, replacement)

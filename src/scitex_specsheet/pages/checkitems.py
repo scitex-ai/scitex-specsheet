@@ -91,6 +91,8 @@ class _FinishedPage(HTMLParser):
                 role = "proposal"
             if "hidden" in attrs or tag in {"script", "style", "template"}:
                 role = "hidden"
+            if role == "proposal" and tag == "li" and "data-statement" in attrs:
+                role = "hidden"
             if role == "proposal" and tag in {"br", "p", "li"}:
                 self.row.proposal.append("\n")
             if tag == "ul" and "checks" in classes and role != "hidden":

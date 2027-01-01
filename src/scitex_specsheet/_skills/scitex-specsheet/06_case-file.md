@@ -182,6 +182,16 @@ quoted specification text. Prototype notes trigger a hint for rows marked
 
 ## Check items that follow a proposal
 
+For a proposal list, use `"statements": [2]` on the row if point 2
+only gives a fact or a reference. It stays visible and needs no tick,
+proof or check item.
+
+Set `"wording": "ja"` in `proof_check` to compare Japanese ticks to
+promises in order. Set `"check_ending": "ことを確認した"` there to
+compare each check with its tick plus that ending. Use
+`"tick_notes": ["（試作）"]` to allow an extra note at the end of a tick.
+Without `wording`, the proof check compares only counts, not order or meaning.
+
 Set `check_items: {ending: "を確認した。"}` in `config.yaml` for `page lint`.
 Use either language. Set `case.version` and rebuild if the page has no
 version. Each visible check label must use the ending and each proposal sentence

@@ -58,7 +58,8 @@ def render_checks(row, key, every=False, lang="en", words=None):
             f'data-item="{TOGETHER}"><span>{together}</span></label><small class="by"></small></li></ul>'
         )
     if not row.get("checks"):  # readers can still add items there
-        return f'<p class="none">—</p><ul class="checks" data-row="{escape(key)}"{alone}></ul>'
+        empty = "" if row.get("statements") else '<p class="none">—</p>'
+        return f'{empty}<ul class="checks" data-row="{escape(key)}"{alone}></ul>'
     return (
         f'<ul class="checks" data-row="{escape(key)}"{alone}>'
         + "".join(
@@ -426,7 +427,8 @@ def render_row(
         and isinstance(row.get("proof"), list)
         and len(row["proof"]) == len(matching)
     )
-    if proof_aligned and not checks:
+    statements = set(row.get("statements", []))
+    if (proof_aligned or statements) and not checks:
         own = f'<div class="proofAlignedWork">{own}</div>'
     proof = row_proof(row, main, lang, shared, proof_column) if first else ""
     if first:
@@ -434,7 +436,10 @@ def render_row(
             f"<b>{say(lang, UNANSWERED, UNANSWERED_EN)}</b>" if open_row else "—"
         )
         if matching:
-            items = "".join(f"<li>{escape(item)}</li>" for item in matching)
+            items = "".join(
+                f"<li{' data-statement' if number in statements else ''}>{escape(item)}</li>"
+                for number, item in enumerate(matching, 1)
+            )
             proposal = f'<ul class="proposalPoints">{items}</ul>'
         else:
             proposal = f"<p>{proposal}</p>"
@@ -442,8 +447,10 @@ def render_row(
         attributes = f'data-group="{r["group"]}" data-row="{escape(key)}"'
         if matching:
             attributes += f' data-matching-list="{len(matching)}"'
-        if proof_aligned:
+        if proof_aligned or statements:
             attributes += " data-proof-list"
+        if statements:
+            attributes += f' data-statements="{",".join(map(str, sorted(statements)))}"'
     else:
         proposal = same
         implementation = link + status

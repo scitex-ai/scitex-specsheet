@@ -2,15 +2,16 @@
 
 import hashlib
 import json
+import re
 import zipfile
 from base64 import b64decode
 
 import pytest
 import test_build
-
 from scitex_specsheet._pdf import load_pymupdf
-from scitex_specsheet.pages import build
 from scitex_specsheet.pages.proofs import check_proofs
+
+from scitex_specsheet.pages import build
 
 job = test_build.job
 SCREEN = b64decode(
@@ -21,6 +22,176 @@ PENDING = "Pending: "
 PROMISES = ["Show the queue number.", "Print the receipt.", "Guide readers."]
 WORK = "- [x] Number shown.\n- [ ] Fit the printer.\n- A librarian guides readers."
 PROOF = ["The test record shows 42.", "Pending: printer on order.", "—"]
+
+
+@pytest.mark.parametrize(
+    "promise,tick,notes",
+    [
+        ("表示する", "表示した", []),
+        ("控えを取る", "控えを取った", []),
+        ("番号を読む", "番号を読んだ", []),
+        ("係員が来る", "係員が来た", []),
+        ("使わない", "使っていない", []),
+        ("書かない", "書いていない", []),
+        ("読まない", "読んでいない", []),
+        ("公開しない", "公開していない", []),
+        ("列を作らせない", "列を作らせていない", []),
+        ("表示する（画面）。", "表示した （画面）", []),
+        ("表示する：番号、時刻", "表示した：番号、時刻。", []),
+        ("表示する", "表示した（試作）", ["（試作）"]),
+    ],
+)
+def test_japanese_wording_accepts_matching_tick(tmp_path, promise, tick, notes):
+    # Arrange
+    case = {
+        "proof_check": {"wording": "ja", "tick_notes": notes},
+        "rows": [
+            {
+                "proposal": [promise],
+                "implementation": f"- [x] {tick}",
+                "proof": ["—"],
+            }
+        ],
+    }
+    # Act
+    result = check_proofs(case, tmp_path)
+    # Assert
+    assert result is None
+
+
+@pytest.mark.parametrize(
+    "promise,tick",
+    [
+        ("番号を表示する", "番号を印刷した"),
+        ("公開しない", "公開した"),
+        ("表示する（画面）", "表示した（紙）"),
+        ("表示する：番号、時刻", "表示した：日時"),
+        ("表示する", "表示した（試作）"),
+    ],
+)
+def test_japanese_wording_reports_both_texts(tmp_path, promise, tick):
+    # Arrange
+    case = {
+        "proof_check": {"wording": "ja"},
+        "rows": [
+            {
+                "ref": "1.1",
+                "proposal": [promise],
+                "implementation": f"- [x] {tick}",
+                "proof": ["—"],
+            }
+        ],
+    }
+    expected = f"1.1: proposal[1] {promise!r} does not match implementation[1] {tick!r}"
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=re.escape(expected)):
+        check_proofs(case, tmp_path)
+
+
+@pytest.mark.parametrize("note", ["", "（試作）"])
+def test_check_label_may_keep_or_drop_optional_tick_note(tmp_path, note):
+    # Arrange
+    ending = "ことを確認した"
+    case = {
+        "proof_check": {
+            "wording": "ja",
+            "check_ending": ending,
+            "tick_notes": ["（試作）"],
+        },
+        "rows": [
+            {
+                "proposal": ["番号を表示する"],
+                "implementation": "- [x] 番号を表示した（試作）",
+                "proof": ["—"],
+                "checks": [f"番号を表示した{note}{ending}"],
+            }
+        ],
+    }
+    # Act
+    result = check_proofs(case, tmp_path)
+    # Assert
+    assert result is None
+
+
+def test_japanese_wording_reports_swapped_ticks_and_changed_check(tmp_path):
+    # Arrange
+    case = {
+        "proof_check": {"wording": "ja", "check_ending": "ことを確認した"},
+        "rows": [
+            {
+                "ref": "1.1",
+                "proposal": ["番号を表示する", "別紙に詳しい", "控えを印刷する"],
+                "statements": [2],
+                "implementation": "- [x] 控えを印刷した\n- [x] 番号を表示した",
+                "proof": ["—", "—"],
+                "checks": [
+                    "控えを印刷したことを確認した",
+                    "番号を消したことを確認した",
+                ],
+            }
+        ],
+    }
+    expected = "\n".join(
+        [
+            "1.1: proposal[1] '番号を表示する' does not match implementation[1] '控えを印刷した'",
+            "1.1: proposal[3] '控えを印刷する' does not match implementation[2] '番号を表示した'",
+            "1.1: proposal[3]: checks[2] '番号を消したことを確認した' does not match tick '番号を表示した' + 'ことを確認した'",
+        ]
+    )
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=re.escape(expected)):
+        check_proofs(case, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "proposal,positions,message",
+    [
+        (["Fact"], "1", "list of integers"),
+        (["Fact"], [True], "list of integers"),
+        (["Fact"], [0], "within 1 to 1"),
+        (["Fact"], [2], "within 1 to 1"),
+        (["Fact"], [1, 1], "duplicate positions"),
+        ("- Fact", [1], "require a proposal list"),
+    ],
+)
+def test_invalid_statement_positions_are_reported(
+    tmp_path, proposal, positions, message
+):
+    # Arrange
+    case = {"rows": [{"ref": "1.1", "proposal": proposal, "statements": positions}]}
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=rf"1\.1: statements.*{message}"):
+        check_proofs(case, tmp_path)
+
+
+def test_statement_only_row_needs_no_work_or_proof(tmp_path):
+    # Arrange
+    case = {
+        "proof_check": {},
+        "rows": [
+            {
+                "proposal": ["See the annex."],
+                "statements": [1],
+                "checks": [],
+            }
+        ],
+    }
+    # Act
+    result = check_proofs(case, tmp_path)
+    # Assert
+    assert result is None
+
+
+def test_wording_rejects_unsupported_language(tmp_path):
+    # Arrange
+    case = {"proof_check": {"wording": "en"}, "rows": []}
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match='only "ja" is supported'):
+        check_proofs(case, tmp_path)
 
 
 def proof_case():

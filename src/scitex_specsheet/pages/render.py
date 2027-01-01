@@ -179,6 +179,9 @@ def page_file(name, lang):
     """Load the template, applying common download names before translating its text."""
     text = (TEMPLATE / name).read_text(encoding="utf-8")
     if name == "memo.js":
+        # These fragments share one closure and one translation pass.
+        for part in ("memo-exchange.js", "memo-checks.js"):
+            text += (TEMPLATE / part).read_text(encoding="utf-8")
         for old, new in MEMO_FILENAMES:
             require(
                 text.count(old) == 1, f"{name}: download template not found: {old!r}"

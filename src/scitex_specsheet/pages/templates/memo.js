@@ -157,13 +157,27 @@
   function timeline() {
     return notes().map(placed).sort((a,b) => a.date.localeCompare(b.date));
   }
-  // Notes that stay on this page only: their box "エクスポートに入れる" is empty.
-  const OUT = "specsheet-notes-left-out:"+scope, leftOut = new Set();
-  try { JSON.parse(localStorage.getItem(OUT) || "[]").forEach(id => leftOut.add(id)); } catch { /* no storage: all go in */ }
-  const chosen = n => !leftOut.has(n.id);
+  const OUT = "specsheet-notes-left-out:"+scope;
+  const IN = "specsheet-notes-included:"+scope;
+  function readChoices(key) {
+    try { return new Set(JSON.parse(localStorage.getItem(key) || "[]")); }
+    catch { return new Set(); }
+  }
+  const leftOut = readChoices(OUT), included = readChoices(IN);
+  const chosen = n => !leftOut.has(n.id) &&
+    (included.has(n.id) || document.body.dataset.exportDefault !== "off");
   function choose(id, on) {
-    if (on) leftOut.delete(id); else leftOut.add(id);
-    try { localStorage.setItem(OUT, JSON.stringify([...leftOut])); } catch { /* kept until the page closes */ }
+    if (on) {
+      leftOut.delete(id);
+      included.add(id);
+    } else {
+      leftOut.add(id);
+      included.delete(id);
+    }
+    try {
+      localStorage.setItem(OUT, JSON.stringify([...leftOut]));
+      localStorage.setItem(IN, JSON.stringify([...included]));
+    } catch { /* kept until the page closes */ }
   }
   const label = n => stamp(n.time)+"　"+n.chapter+(n.gone ? "（動画が変わりました）" : "");
   const version = n => "メモ "+n.id+"　第"+n.rev+"版";

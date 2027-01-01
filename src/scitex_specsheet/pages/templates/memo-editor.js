@@ -6,6 +6,7 @@ function setupMemoEditor({refresh, clear, record, askWho}) {
   const memoButton = byId("memo"), saveButton = byId("record");
   const info = byId("storageInfo");
   const fullscreenNote = () => panel.classList.contains("noting");
+  let leavingByEscape = false;
 
   function closeFullscreenNote() {
     video.focus({preventScroll:true});
@@ -54,13 +55,20 @@ function setupMemoEditor({refresh, clear, record, askWho}) {
   }
   // A regular note may already have been saved when the box lost focus.
   saveButton.onclick = () => { save(false); if (!entry.value) saveButton.blur(); };
-  entry.onblur = () => { if (!fullscreenNote() && document.activeElement !== entry) save(false); };
+  entry.onblur = () => {
+    if (!leavingByEscape && !fullscreenNote() && document.activeElement !== entry) save(false);
+  };
   byId("saveSeparate").onclick = () => save(true);
   entry.onkeydown = e => {
-    if (e.isComposing) return;
-    if (e.key === "Escape" && fullscreenNote()) {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === "Escape") {
       e.preventDefault();
-      closeFullscreenNote();
+      if (fullscreenNote()) closeFullscreenNote();
+      else {
+        leavingByEscape = true;
+        try { video.focus({preventScroll:true}); }
+        finally { leavingByEscape = false; }
+      }
     } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
       e.preventDefault();
       saveButton.click();

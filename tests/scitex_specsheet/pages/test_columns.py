@@ -3,9 +3,9 @@ from html import escape
 
 import pytest
 import test_render_agreed
+
 from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages.columns import configured_columns
-
 from scitex_specsheet.pages.render import outputs
 
 
@@ -251,7 +251,6 @@ def test_linked_file_with_permission_to_share_is_accepted(linked_row):
 
 def test_changed_viewer_anchor_stops_the_build():
     from scitex_specsheet.pages.columns import column_viewer
-
     from scitex_specsheet.pages.render import page_file
 
     # Arrange
@@ -272,37 +271,37 @@ def test_changed_viewer_anchor_stops_the_build():
             "en",
             False,
             False,
-            "c55b2902e9d88b7ae8155558af45d0539116d9fa0ce8bbb048f2bf970829a15c",
+            "97f61eafd7e0f14ae74042f3158e1991088f5583c4c83095f82b4f1fe0a35afd",
         ),
         (
             "en",
             False,
             True,
-            "135c3f27152298291717e4bb5f72aff3c5db2c1ab8188f1e796f51ceaac5f4c5",
+            "26f6b7aede2f110d7fd039d795945ddaa5013d99ea834040b16bf7a9d9b4aa92",
         ),
         (
             "en",
             True,
             False,
-            "82ffcdcafd790309e250fb2073d458fa109622afc4cb8c2e76dd89fc74c1f738",
+            "568f69d748040e0ac93210ca1d34154572d53024201512e6ab94b585479f2176",
         ),
         (
             "ja",
             False,
             False,
-            "948017d1bd7de201999566c4aa7c7741a7def1c1a0e6e6930cf8e18bcbe725cb",
+            "f3db2c442925b3e9217f212470e5879234a67498e4b1371991630804a1f185a1",
         ),
         (
             "ja",
             False,
             True,
-            "b68b5f7cd9d882c836c7ca2a3946f3177609b828f718eaf8a144c676ed543207",
+            "21272aa179218ac7ddb2052ab902b140d38f4d82b01d7d6284b02d1c948a62d1",
         ),
         (
             "ja",
             True,
             False,
-            "42d57888e7e4e19a91bab313b9388ca01961b0f71861bcfa8c452c1f3b90914a",
+            "8b0c42e960f0ae7125129754cf85784218c5d61f17640f3cf658d7d824d97e79",
         ),
     ],
 )

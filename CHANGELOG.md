@@ -1,9 +1,10 @@
 # Changelog
 
-## [Unreleased]
+## [0.6.2]
 
 - Keep narrow column headings on one line and align evidence with work and
   checks. Fold controls stay keyboard accessible when the headings need room.
+  Keep the Confirmation fold controls visible beside an open video.
 
 - Create sheets from the readable text of PDFs with pictures. Name the pages
   that need a human check. Distinguish specifications from public notices.

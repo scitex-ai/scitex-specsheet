@@ -1,12 +1,20 @@
 .columnPrint{display:none}
 @media screen{
+ .columns>[data-column]{min-width:0}
  .columns>[data-column] .label{white-space:nowrap;max-width:100%}
  .columns>[data-column] .label>span{overflow:hidden;overflow-wrap:normal;text-overflow:ellipsis}
- .columns>[data-column].titleTight:not(.folded){padding-inline:6px}
- .columns .titleTight>[data-fold]:not(:focus-visible){opacity:0;pointer-events:none}
+ .columns>[data-column]:not([data-column="checks"]).titleTight:not(.folded){padding-inline:6px}
+ .columns .titleTight:not([data-column="checks"])>[data-fold]:not(:focus-visible){opacity:0;pointer-events:none}
  .columns .titleTight>[data-fold]:focus-visible{z-index:1;background:#142F49}
  [data-column="proof"]>.cellBody>.proof{display:flow-root;margin:0;padding:0}
  [data-column="proof"]>.cellBody>.proof>:first-child{margin-top:4px}
+}
+@media screen and (min-width:1051px){
+ /* Reserve the row navigation and the text columns before sizing the film. */
+ .sheet:has(.columns>[data-column])>.table:not(.collapsed)~aside:not(:fullscreen){
+  max-width:max(min(280px,44%),calc(100% - var(--minimum) - 46px));
+  right:auto;
+ }
 }
 @media print{
  @page{size:A4 landscape;margin:10mm}

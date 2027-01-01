@@ -272,6 +272,7 @@ def column_viewer(script, folds, *, agreements=False):
     )
     restore = b'if (able && !able.dataset.open) { folded.set(kinds.indexOf("capability"), "left"); layout(); }'
     edits = (
+        (b'weights[i]+"fr"', b'"minmax(0,"+weights[i]+"fr)"'),
         (b"function glide(i, change)", b"function glide(i, change, after)"),
         (b"function layout() {", b"function layout() {\n  rememberFolds();"),
         (

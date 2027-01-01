@@ -946,6 +946,53 @@ def test_a_narrow_heading_hides_arrows_then_truncates_on_one_line(
     assert measurements == [title, True, True, ["0", "0"], [0, 0]]
 
 
+@pytest.mark.parametrize("proof_folded", [True, False])
+def test_open_video_leaves_confirmation_heading_and_controls_visible(
+    tmp_path, browser_page, proof_folded
+):
+    # Arrange
+    case = sheet()
+    case["lang"] = "en"
+    case["video"] = "demo.mp4"
+    case["columns"] = [
+        choice("spec", "Specification"),
+        choice("proposal", "Proposal"),
+        {**choice("proof", "Evidence"), "folded": proof_folded},
+        choice("implementation", "Implementation"),
+        choice("checks", "Confirmation"),
+        choice("video", "Video"),
+    ]
+    for name, data in outputs(case, {}).items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+    browser_page.set_viewport_size({"width": 1_500, "height": 770})
+
+    # Act
+    browser_page.goto((tmp_path / "index.html").as_uri())
+    browser_page.evaluate("document.fonts.ready.then(() => true)")
+    visible = browser_page.locator(".columns [data-column=checks]").evaluate("""cell => {
+        const label = cell.querySelector(".label");
+        const name = label.lastElementChild;
+        const film = document.querySelector("aside").getBoundingClientRect();
+        const box = name.getBoundingClientRect();
+        const arrows = [...cell.querySelectorAll("[data-fold]")];
+        return [
+          label.title,
+          box.right <= film.left && box.width > 0,
+          name.scrollWidth <= name.clientWidth || getComputedStyle(name).textOverflow === "ellipsis",
+          ...arrows.map(button => {
+            const rect = button.getBoundingClientRect();
+            return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === button;
+          }),
+        ];
+    }""")
+    browser_page.screenshot(path=str(tmp_path / "confirmation-heading.png"))
+
+    # Assert
+    assert visible == ["Confirmation", True, True, True, True]
+
+
 @pytest.mark.parametrize(
     "work,proof,line",
     [

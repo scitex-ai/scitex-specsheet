@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Start new sheets with six standard columns. Choose the four-column technical
+  proposal form when creating a sheet or exporting a copy for print.
+
 - Check joined and continued row numbers in their own specification section.
   Label and verify a list item with the optional row field `item`.
 

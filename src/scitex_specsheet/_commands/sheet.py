@@ -95,8 +95,13 @@ sheet.add_command(sheet_table)
 @sheet.command("create", epilog="\b\nExample:\n  $ scitex-specsheet sheet create draft-sheet spec.pdf")
 @click.argument("folder", type=click.Path(file_okay=False, path_type=Path))
 @click.argument("original", type=FILE)
+@click.option(
+    "--form",
+    type=click.Choice(["technical-proposal"]),
+    help="Use the four-column technical proposal form.",
+)
 @_mutation_options
-def sheet_new(folder, original, dry_run=False):
+def sheet_new(folder, original, dry_run=False, form=None):
     """Start a verified sheet with unanswered rows from ORIGINAL.pdf."""
     if dry_run:
         click.echo(f"Would create {folder} from {original}")
@@ -104,7 +109,7 @@ def sheet_new(folder, original, dry_run=False):
     from ..pages import new, project
 
     try:
-        page, rows, headings = new.create(folder, original)
+        page, rows, headings = new.create(folder, original, form=form)
     except FileNotFoundError as error:
         raise click.ClickException("Check the original PDF path and install Poppler (pdftotext and pdfimages).") from error
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:

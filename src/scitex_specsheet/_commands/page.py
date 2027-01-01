@@ -128,8 +128,13 @@ def page_lint(folder, internal):
 @click.option(
     "--include", "attachments", multiple=True, help="An SRT or VTT file in src/."
 )
+@click.option(
+    "--form",
+    type=click.Choice(["technical-proposal"]),
+    help="Prepare a four-column technical proposal for print and handover.",
+)
 @_mutation_options
-def page_export(folder, archive, attachments, dry_run):
+def page_export(folder, archive, attachments, dry_run, form=None):
     """Pack the page to hand over."""
     from ..storage import english_name
 
@@ -144,7 +149,7 @@ def page_export(folder, archive, attachments, dry_run):
     if dry_run:
         click.echo(f"Would export {folder} to {archive}")
         return
-    rows, _ = _page("export", folder, archive, attachments)
+    rows, _ = _page("export", folder, archive, attachments, form)
     click.echo(f"export OK: {rows} rows")
 
 

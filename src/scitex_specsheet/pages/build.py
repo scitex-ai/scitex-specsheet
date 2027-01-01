@@ -29,7 +29,12 @@ from ._media import STILL_OFFSET, check_picture, grab_still, is_jpeg_uri, media_
 from ._records import saved_records
 from ._table import LAST_CHECK, TOGETHER, pictures
 from ._wording import check_wording
-from .columns import capability_file, configured_columns
+from .columns import (
+    TECHNICAL_PROPOSAL,
+    capability_file,
+    configured_columns,
+    technical_columns,
+)
 from .excerpts import prepare_excerpts
 from .proofs import check_proof_file_wording, check_proofs, export_names
 from .quotes import check_verbatim, picture_entries, quote_report
@@ -426,7 +431,7 @@ def lint(folder, internal=False):
     return count
 
 
-def export(folder, archive, attachments=()):
+def export(folder, archive, attachments=(), form=None):
     """Package a linted viewer locally without drafts, generator inputs or the element selector."""
     src = folder / "src"
     attachments = tuple(attachments)
@@ -450,6 +455,8 @@ def export(folder, archive, attachments=()):
     ending = checkitems.ending_for(folder)
     rates = validate(case, src, check_ending=ending)
     linked = result_files(case, src, sharing=True, warn=True)
+    if form == TECHNICAL_PROPOSAL:
+        case = {**case, "columns": technical_columns(case, src)}
     rendered = render_results(case, src)
     excerpts, _, _ = prepare_excerpts(rendered, src)
     built = outputs(

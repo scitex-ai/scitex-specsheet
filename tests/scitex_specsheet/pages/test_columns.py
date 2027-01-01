@@ -322,37 +322,37 @@ def test_changed_viewer_anchor_stops_the_build():
             "en",
             False,
             False,
-            "42350037f78a65aba3caae2f6f06c08601183ade54b8a1430b3cd2cc07bbf734",
+            "0d673a93c81c28fb5e95b66ac3ec74a2d79fb51d26ad58c6131ba2ed8bb97ace",
         ),
         (
             "en",
             False,
             True,
-            "9cb22cc92e7f791825865b7fe87a2b26fb947157f9ede82cae8986fb6fdb59fe",
+            "5109276fef97c4e0b4206c7abead15cd04a23eea988231c9911616d6bcfbc6dd",
         ),
         (
             "en",
             True,
             False,
-            "4e10f9b31e1280983a9b474288934a0983b9a02416a31a9809f8c55f63bb4643",
+            "b84dce28900679f27cede92a2465416cc8549d30ae6e85b639d0010624c4862c",
         ),
         (
             "ja",
             False,
             False,
-            "21df7b1193dca954a5f56f41d4a2491e6b40c158545fc8970b08fc2de9ae6351",
+            "7b2b977f1a340c1f80393b0b2ee4435069b0d367aa6b7624a838d08d302acfb8",
         ),
         (
             "ja",
             False,
             True,
-            "9d5a60299c2109e6b3eaa8b0783a3041cab39bc4575fef1ff94162d8ccb0d1c7",
+            "34010e8096dd94420799ba4d8fa99cd93dc75b8e7a799e19a5b02bd5bf2abc7a",
         ),
         (
             "ja",
             True,
             False,
-            "7fa0a4dc09cae281255e21adbdf6c1ca4ee005f1d0662250d03bd19abf50217b",
+            "0a3092718651b1048e3c20590d19f94b31e6270475b211254093a70da9a8c9f3",
         ),
     ],
 )
@@ -365,7 +365,7 @@ def test_legacy_viewer_bytes_match_baseline(lang, draft, client, expected):
 
     # Act
     files = outputs(case, {}, client=client)
-    # Includes the HTML and its versioned memo script.
+    # Includes the HTML and its versioned viewer assets.
     hashes = {
         key: hashlib.sha256(value).hexdigest() for key, value in sorted(files.items())
     }

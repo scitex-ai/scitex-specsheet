@@ -1,0 +1,173 @@
+"""Check how the table follows film scenes in Chromium."""
+
+import pytest
+import test_build
+import test_render_agreed
+from test_render_video_controls import open_chaptered_video
+
+job = test_build.job
+browser_page = test_render_agreed.browser_page
+draft = test_render_agreed.draft
+
+
+def open_follow_page(job, draft, page, width):
+    case = draft[1]
+    case["lang"] = "en"
+    case["rows"] = [
+        test_build.row(
+            f"1.{index}",
+            "\n".join([f"Check the sample display {index}."] * 18),
+            seconds,
+        )
+        for index, seconds in enumerate([0, 1, 2, 2, 3, 3.5, 3.6, 3.8], 1)
+    ]
+    (job / "src/spec.md").write_text(
+        "\n".join(row["spec"] for row in case["rows"]), encoding="utf-8"
+    )
+    page.emulate_media(reduced_motion="reduce")
+    open_chaptered_video(job, draft, page, width)
+    page.wait_for_function("document.querySelector('#movie').readyState >= 1")
+
+
+def seek(page, time, index):
+    page.locator("#movie").evaluate(
+        "(movie, time) => { movie.currentTime = time; }", time
+    )
+    page.wait_for_function(
+        """index => !document.querySelector('#movie').seeking &&
+            document.querySelectorAll('article[data-row]')[index].classList.contains('active')""",
+        arg=index,
+    )
+
+
+def position(page):
+    return page.locator(".sheet").evaluate("sheet => sheet.scrollTop")
+
+
+def aligned(page, index):
+    row = page.locator("article[data-row]").nth(index)
+    return row.evaluate("""row => Math.abs(row.getBoundingClientRect().top -
+        document.querySelector('.columns').getBoundingClientRect().bottom) <= 2""")
+
+
+@pytest.mark.parametrize("width", [1_440, 390])
+def test_follow_moves_only_when_the_scene_changes(job, draft, browser_page, width):
+    # Arrange
+    page = browser_page
+    open_follow_page(job, draft, page, width)
+    page.locator('.columns [data-fold="1"][data-side="left"]').evaluate(
+        "button => button.click()"
+    )
+    opened = position(page)
+
+    # Act
+    seek(page, 1.2, 1)
+    first = aligned(page, 1)
+    page.locator(".sheet").evaluate("sheet => { sheet.scrollTop = 0; }")
+    seek(page, 1.6, 1)
+    stayed = position(page)
+    seek(page, 2.2, 2)
+
+    # Assert
+    assert (opened, first, stayed, aligned(page, 2)) == (0, True, 0, True)
+
+
+def test_follow_pauses_for_table_writing_but_follows_during_film_memo(
+    job, draft, browser_page
+):
+    # Arrange
+    page = browser_page
+    open_follow_page(job, draft, page, 1_440)
+    page.locator('label:has(input[name="party"][value="vendor"])').click()
+    page.locator("article[data-row] .own").first.click()
+    editor = page.locator("article[data-row] .own textarea").first
+    editor.fill("Still checking.")
+    before = position(page)
+
+    # Act
+    seek(page, 1.2, 1)
+    while_editing = position(page)
+    editor.press("Escape")
+    page.locator("#memo").click()
+    page.locator("#entry").fill("Checking the display.")
+    seek(page, 2.2, 2)
+
+    # Assert
+    assert (while_editing, aligned(page, 2)) == (before, True)
+
+
+def test_follow_off_persists_and_a_timestamp_opens_its_own_row(
+    job, draft, browser_page
+):
+    # Arrange
+    page = browser_page
+    open_follow_page(job, draft, page, 1_440)
+    follow = page.get_by_role("button", name="Follow video")
+    follow.click()
+    page.reload()
+    restored = follow.get_attribute("aria-pressed")
+
+    # Act
+    seek(page, 2.2, 2)
+    unchanged = position(page)
+    page.locator("article[data-row]").nth(3).locator("a[data-video]").click()
+    page.wait_for_function(
+        "document.querySelectorAll('article[data-row]')[3].classList.contains('active')"
+    )
+    jumped = aligned(page, 3)
+    page.emulate_media(media="print")
+
+    # Assert
+    assert (restored, unchanged, jumped, follow.is_visible()) == (
+        "false",
+        0,
+        True,
+        False,
+    )
+
+
+def test_follow_can_be_toggled_when_storage_is_blocked(job, draft, browser_page):
+    # Arrange
+    page = browser_page
+    page.add_init_script(
+        "Object.defineProperty(window, 'localStorage', { get() { throw Error('blocked'); } });"
+    )
+    open_follow_page(job, draft, page, 1_440)
+    follow = page.get_by_role("button", name="Follow video")
+
+    # Act
+    follow.click()
+
+    # Assert
+    assert follow.get_attribute("aria-pressed") == "false"
+
+
+def test_follow_leaves_the_table_in_place_in_fullscreen_and_when_folded(
+    job, draft, browser_page
+):
+    # Arrange
+    page = browser_page
+    open_follow_page(job, draft, page, 1_440)
+    page.locator("#full").click()
+    page.wait_for_function("document.fullscreenElement?.matches('aside')")
+    before_fullscreen_seek = position(page)
+
+    # Act
+    seek(page, 1.2, 1)
+    fullscreen_position = position(page)
+    page.locator("#full").click()
+    page.wait_for_function("!document.fullscreenElement")
+    page.locator(".columns [data-side=left]").evaluate_all(
+        "buttons => buttons.forEach(button => button.click())"
+    )
+    page.wait_for_function(
+        "document.querySelector('.table').classList.contains('collapsed')"
+    )
+    before_folded_seek = position(page)
+    seek(page, 2.2, 2)
+
+    # Assert
+    assert (fullscreen_position, position(page)) == (
+        before_fullscreen_seek,
+        before_folded_seek,
+    )

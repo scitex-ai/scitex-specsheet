@@ -28,7 +28,7 @@ from ._table import (
     unanswered,
 )
 from .bare import bare
-from .columns import column_headers, column_viewer, configured_columns, default_heading, proof_assets
+from .columns import column_headers, column_viewer, configured_columns, default_heading, proof_assets, replace_anchor
 from .english import ITEM_WORDS, translate
 
 WALKTHROUGH = "index.html"
@@ -442,6 +442,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         )
     files = {"src/" + n: page_file(n, lang).encode() for n in assets}
     if not video:
+        html = replace_anchor(html, re.compile(r'<button id="follow"[^<]*</button>\n'), "")
         html = html.replace(
             "</head>",
             "<style>aside,#split,#memo{display:none!important}</style></head>",

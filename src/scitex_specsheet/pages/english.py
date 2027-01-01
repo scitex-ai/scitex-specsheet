@@ -51,6 +51,7 @@ INDEX = [
         'aria-label="Video width" title="Drag to change the video width (double-click to reset)"',
     ),
     ('<div class="videoHead">動画', '<div class="videoHead">Video'),
+    ("動画に追従", "Follow video"),
     ('aria-label="動作確認"', 'aria-label="Demonstration"'),
     ('aria-label="再生位置"', 'aria-label="Playback position"'),
     ('aria-label="再生" title="再生 (K)"', 'aria-label="Play" title="Play (K)"'),

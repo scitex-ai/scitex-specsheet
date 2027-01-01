@@ -103,6 +103,8 @@ dt{color:#142F49;font-weight:bold}
 .transport{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-variant-numeric:tabular-nums;font-size:12px}
 .transport button,.transport select{position:static;border:0;box-shadow:none;color:white;background:#142F49;cursor:pointer;padding:4px;min-height:30px}
 .transport :is(button,select):hover{background:#5D6B82}
+.transport #follow{border:1px solid #6F87A0;border-radius:6px;white-space:nowrap}
+.transport #follow[aria-pressed=true]{color:#142F49;background:#F2DA9B}
 .audioControl{display:flex;align-items:center;gap:4px}
 #volume{margin:0;padding:0;width:clamp(54px,20cqw,90px);height:30px;accent-color:#fff;border:0}
 @media(hover:hover) and (pointer:fine){

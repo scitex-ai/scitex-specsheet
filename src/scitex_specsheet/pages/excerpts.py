@@ -113,8 +113,7 @@ def locate_box(page, pdf, part, where):
         )
         inside = page.get_text("text", clip=rect, sort=True)
         require(
-            not text
-            or (SPACE.sub("", inside) == quote and digit_gaps(inside) == gaps),
+            not text or (SPACE.sub("", inside) == quote and digit_gaps(inside) == gaps),
             f"{where}: text inside bbox does not equal the quote",
         )
         return rect, bool(text)
@@ -166,7 +165,8 @@ def read_part(page, pdf, part, where, cutout):
     result = {k: part[k] for k in ("page", "printed_page", "quote") if k in part}
     result["checked"] = checked
     if cutout:
-        clip = box * page.rotation_matrix
+        padding = pdf.Rect(-3, -3, 3, 3)
+        clip = ((box + padding) * page.rotation_matrix) & page.rect
         scale = min(2, 1400 / max(clip.width, clip.height))
         image = page.get_pixmap(matrix=pdf.Matrix(scale, scale), clip=clip)
         result["picture"] = b64encode(image.tobytes("png")).decode("ascii")

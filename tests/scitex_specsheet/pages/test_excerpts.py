@@ -156,6 +156,25 @@ def text_page():
         yield pdf, document.new_page()
 
 
+@pytest.mark.parametrize("bounds", [[30, 40, 140, 80], [0, 0, 140, 80]])
+def test_cutout_adds_margin_inside_page_without_changing_bbox(text_page, bounds):
+    # Arrange
+    pdf, page = text_page
+    part = {"page": 1, "bbox": bounds, "quote": "Hand read"}
+    left, top, right, bottom = bounds
+
+    # Act
+    shown, selector = read_part(page, pdf, part, "source", True)
+    image = pdf.Pixmap(b64decode(shown["picture"]))
+
+    # Assert
+    assert (selector["bbox"], image.width, image.height) == (
+        bounds,
+        2 * (right + 3 - max(0, left - 3)),
+        2 * (bottom + 3 - max(0, top - 3)),
+    )
+
+
 @pytest.mark.parametrize(
     ("lines", "quote", "font"),
     [

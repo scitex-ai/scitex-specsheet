@@ -54,11 +54,18 @@ Use `spec` or `proposal`. Parts are in reading order. PDF pages and
 A `bbox` is `[left, top, right, bottom]` in points from the unrotated page's
 top-left corner. On a scan, give a box and type the words. The page marks these
 words as “not checked by program.” On a page with text, the box must contain
-the quoted words.
+the quoted words. The comparison ignores whitespace, including PDF line breaks.
+The viewer shows the quote as written in the case file.
 
 Keep the build's source fingerprints in `src/excerpts.references.json` with the
 case. A change to a referenced PDF stops the build. After checking every quote
 against an intended replacement, delete that file and build again. To include cut-outs in a
 shareable page, set `"documents": {"manual.pdf": {"cutout": true}}` in the case.
 The words and printed page label (or PDF page number) appear on screen and in
-print. Cut-outs open on hover, focus or tap and close with Escape.
+print. Set `documents["manual.pdf"].label` to show a readable name in both places.
+Cut-outs open over the sheet on hover, focus or tap and close with Escape.
+
+Set `"show_quote": false` on a row or under `documents["manual.pdf"]` to omit
+the duplicate excerpt text. Every affected quote must already appear in its own
+specification or proposal cell, ignoring whitespace. The document and page
+remain visible, along with the button if cut-outs are enabled.

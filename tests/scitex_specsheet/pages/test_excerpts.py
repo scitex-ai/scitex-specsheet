@@ -165,7 +165,9 @@ def text_page():
     ],
     ids=["Japanese", "English", "split-word"],
 )
-def test_wrapped_pdf_quote_keeps_both_lines_in_the_cutout(text_page, lines, quote, font):
+def test_wrapped_pdf_quote_keeps_both_lines_in_the_cutout(
+    text_page, lines, quote, font
+):
     # Arrange
     pdf, page = text_page
     page.insert_text((40, 60), lines[0], fontname=font)
@@ -179,7 +181,9 @@ def test_wrapped_pdf_quote_keeps_both_lines_in_the_cutout(text_page, lines, quot
 
     # Assert
     assert (shown["quote"], lines_inside, image.height >= 70) == (
-        quote, [True, True], True,
+        quote,
+        [True, True],
+        True,
     )
 
 
@@ -196,7 +200,7 @@ def test_wrapped_occurrence_can_be_selected(text_page):
     top, bottom = selector["bbox"][1::2]
 
     # Assert
-    assert 90 < top < 110 < 130 < bottom
+    assert 90 < top < 110 and bottom > 130
 
 
 @pytest.mark.parametrize("wrapped", [False, True], ids=["single-line", "wrapped"])
@@ -603,7 +607,7 @@ def wide_cutout(source):
     case["documents"] = {"manual.pdf": {"cutout": True}}
     words = "A long line across the original page, with room for the reader to see every word."
     with load_pymupdf().open(src / "manual.pdf") as pdf:
-        pdf[0].insert_text((40, 110), words, fontsize=13)
+        pdf[0].insert_text((40, 110), words)
         pdf.saveIncr()
     case["rows"][0]["excerpts"][0]["parts"] = [{"page": 1, "quote": words}]
     parts, _, _ = prepare_excerpts(case, src)
@@ -612,12 +616,16 @@ def wide_cutout(source):
     yield src.parent / "index.html"
 
 
-@pytest.mark.parametrize("width", [1600, 390], ids=["desktop", "phone"])
-def test_wide_cutout_overlays_folded_strip_within_screen(wide_cutout, browser_page, width):
+@pytest.mark.parametrize("width", [1_600, 390], ids=["desktop", "phone"])
+def test_wide_cutout_overlays_folded_strip_within_screen(
+    wide_cutout, browser_page, width
+):
     # Arrange
     browser_page.set_viewport_size({"width": width, "height": 800})
     browser_page.goto(wide_cutout.as_uri())
-    browser_page.locator('.columns > [data-column="proposal"] [data-fold]').first.click()
+    browser_page.locator(
+        '.columns > [data-column="proposal"] [data-fold]'
+    ).first.click()
     control = browser_page.locator(".excerptToggle").first
 
     # Act
@@ -643,9 +651,8 @@ def test_wide_cutout_overlays_folded_strip_within_screen(wide_cutout, browser_pa
     assert fits
 
 
-@pytest.mark.parametrize("printing", [False, True], ids=["screen", "print"])
-def test_document_label_replaces_the_filename(source, browser_page, printing):
-    # Arrange
+@pytest.fixture
+def labeled_document(source, browser_page):
     case, src = source
     label = "Guide <A>"
     case["documents"] = {"manual.pdf": {"label": label}}
@@ -653,13 +660,27 @@ def test_document_label_replaces_the_filename(source, browser_page, printing):
     for name, data in outputs(case, {}, excerpts=parts).items():
         (src.parent / name).write_bytes(data)
     browser_page.goto((src.parent / "index.html").as_uri())
+    yield browser_page, label
+
+
+def test_document_label_replaces_the_filename_on_screen(labeled_document):
+    # Arrange
+    page, label = labeled_document
 
     # Act
-    scope = "article"
-    if printing:
-        browser_page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
-        scope = ".columnPrint"
-    name = browser_page.locator(f"{scope} .rowExcerpts > div > strong").text_content()
+    name = page.locator("article .rowExcerpts > div > strong").text_content()
+
+    # Assert
+    assert name == label
+
+
+def test_document_label_replaces_the_filename_in_print(labeled_document):
+    # Arrange
+    page, label = labeled_document
+
+    # Act
+    page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+    name = page.locator(".columnPrint .rowExcerpts > div > strong").text_content()
 
     # Assert
     assert name == label
@@ -673,4 +694,70 @@ def test_invalid_document_label_reports_the_filename(source):
     # Act
     # Assert
     with pytest.raises(ValueError, match=r"Test A.*manual\.pdf.*label must be text"):
+        prepare_excerpts(case, src)
+
+
+@pytest.fixture(params=["row", "document"])
+def hidden_quote(request, source):
+    case, src = source
+    case["documents"] = {"manual.pdf": {"cutout": True}}
+    row = case["rows"][0]
+    excerpt = row["excerpts"][0]
+    excerpt["parts"] = [{"page": 1, "quote": "Green light"}]
+    settings = row if request.param == "row" else case["documents"]["manual.pdf"]
+    settings["show_quote"] = False
+    yield case, src
+
+
+@pytest.mark.parametrize("column", ["spec", "proposal"])
+def test_hidden_quote_keeps_source_page_and_cutout(hidden_quote, column):
+    # Arrange
+    case, src = hidden_quote
+    row = case["rows"][0]
+    row[column] = "Green\u3000li\nght"
+    row["excerpts"][0]["column"] = column
+
+    # Act
+    parts, _, _ = prepare_excerpts(case, src)
+    excerpt = render_excerpts(parts[row_keys(case["rows"])[0]], "en", column=column)
+    shown = [
+        token
+        for token in ("manual.pdf", "PDF page 1", "Show PDF cut-out", "<q>")
+        if token in excerpt
+    ]
+
+    # Assert
+    assert shown == ["manual.pdf", "PDF page 1", "Show PDF cut-out"]
+
+
+def test_hidden_quote_is_refused_if_visible_only_in_other_cell(hidden_quote):
+    # Arrange
+    case, src = hidden_quote
+    case["rows"][0]["proposal"] = "Green light"
+
+    # Act
+    # Assert
+    with pytest.raises(
+        ValueError, match=r"Test A.*manual\.pdf.*page 1.*missing from the spec cell"
+    ):
+        prepare_excerpts(case, src)
+
+
+def test_hidden_quote_is_refused_when_in_an_omitted_list_marker(hidden_quote):
+    # Arrange
+    case, src = hidden_quote
+    case["columns"].extend([choice("implementation"), choice("checks")])
+    row = case["rows"][0]
+    row["proposal"] = "- Green light"
+    row["implementation"] = "- Done"
+    row["checks"] = ["Check lamp"]
+    row["excerpts"][0]["column"] = "proposal"
+    row["excerpts"][0]["parts"][0]["quote"] = "- Green light"
+    with load_pymupdf().open(src / "manual.pdf") as pdf:
+        pdf[0].insert_text((40, 110), "- Green light")
+        pdf.saveIncr()
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="missing from the proposal cell"):
         prepare_excerpts(case, src)

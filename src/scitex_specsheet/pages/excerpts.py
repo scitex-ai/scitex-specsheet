@@ -6,9 +6,10 @@ import re
 from base64 import b64encode
 
 from .._pdf import load_pymupdf
-from ..source import SPACE
+from ..source import BULLETS, SPACE
 from ..storage import english_name
 from ._case import require
+from ._matching_lists import prepare_lists
 from ._table import row_keys
 from .columns import configured_columns
 
@@ -194,13 +195,41 @@ def prepare_excerpts(case, src):
             isinstance(settings, dict) and type(settings.get("cutout", False)) is bool,
             f"{where}: cutout must be true or false",
         )
+        require(
+            type(settings.get("show_quote", True)) is bool,
+            f"{where}: document show_quote must be true or false",
+        )
         label = settings.get("label", name)
-        require(isinstance(label, str) and label.strip(), f"{where}: label must be text")
+        require(
+            isinstance(label, str) and label.strip(), f"{where}: label must be text"
+        )
     previous = verify_previous(src, contexts, verify)
+    normalized, matching = prepare_lists(case, columns)
+    rows = {
+        key: (row, matching.get(index))
+        for index, (key, row) in enumerate(
+            zip(row_keys(normalized["rows"]), normalized["rows"])
+        )
+    }
     rendered, references, images = {}, [], set()
     for key, ref, excerpt in entries:
         name = excerpt["document"]
         settings = documents.get(name, {})
+        row, aligned = rows[key]
+        column = excerpt["column"]
+        row_show = row.get("show_quote", True)
+        require(
+            type(row_show) is bool,
+            f"{ref}, {name}: row show_quote must be true or false",
+        )
+        show_quote = row_show and settings.get("show_quote", True)
+        if not show_quote:
+            cell = (
+                " ".join(aligned)
+                if column == "proposal" and aligned
+                else row.get(column, "").translate(BULLETS)
+            )
+            cell = SPACE.sub("", cell)
         cutout = settings.get("cutout", False)
         if cutout:
             images.add(name)
@@ -218,10 +247,20 @@ def prepare_excerpts(case, src):
                 display, selector = read_part(
                     document[page - 1], pdf, part, where, cutout
                 )
+                if not show_quote:
+                    require(
+                        SPACE.sub("", display["quote"]) in cell,
+                        f"{where}: show_quote is false but the quote is missing from the {column} cell",
+                    )
                 parts.append(display)
                 references.append({"artifact": artifact, "selector": selector})
         rendered.setdefault(key, []).append(
-            {**excerpt, "label": settings.get("label", name), "parts": parts}
+            {
+                **excerpt,
+                "label": settings.get("label", name),
+                "show_quote": show_quote,
+                "parts": parts,
+            }
         )
     try:
         captured = capture(references, root=src)

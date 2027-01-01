@@ -4,6 +4,8 @@
 
 - Set column order, labels and A4 printing per page or project.
 - Show PDF excerpts with page labels, verified source references and optional cut-outs.
+- Match PDF quotes across line breaks, open cut-outs over the sheet, and allow
+  readable document names and omission of quotes already visible in their cell.
 - Align corresponding proposal, implementation and checklist items.
 
 ## [0.2.0]

@@ -5,7 +5,7 @@ from html import escape
 from ._case import say
 
 
-def excerpt_part(part, lang, *, label_printed=False):
+def excerpt_part(part, lang, *, label_printed=False, show_quote=True):
     printed = part.get("printed_page")
     if printed is None:
         page = say(lang, f"PDF {part['page']} ページ", f"PDF page {part['page']}")
@@ -14,7 +14,7 @@ def excerpt_part(part, lang, *, label_printed=False):
     else:
         page = printed
     label = escape(str(page))
-    quote = escape(part["quote"])
+    quote = f"<q>{escape(part['quote'])}</q>" if show_quote else ""
     status = (
         ""
         if part["checked"]
@@ -28,7 +28,7 @@ def excerpt_part(part, lang, *, label_printed=False):
             f'<span class="excerptCutout" hidden><span>{label}</span>'
             f'<img alt="" src="data:image/png;base64,{part["picture"]}"></span>'
         )
-    return f'<li><span class="excerptPage">{label}</span>{status}<q>{quote}</q>{cutout}</li>'
+    return f'<li><span class="excerptPage">{label}</span>{status}{quote}{cutout}</li>'
 
 
 def render_excerpts(excerpts, lang, labels=None, *, column=None):
@@ -42,7 +42,12 @@ def render_excerpts(excerpts, lang, labels=None, *, column=None):
         if column is None:
             name = f"{escape(labels[excerpt['column']])} · {name}"
         parts = "".join(
-            excerpt_part(part, lang, label_printed=column is not None)
+            excerpt_part(
+                part,
+                lang,
+                label_printed=column is not None,
+                show_quote=excerpt.get("show_quote", True),
+            )
             for part in excerpt["parts"]
         )
         blocks.append(f"<div><strong>{name}</strong><ol>{parts}</ol></div>")

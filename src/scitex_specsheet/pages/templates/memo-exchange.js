@@ -11,9 +11,22 @@
     const m = gap > 0 && at >= 0 && /^（([^（）]*?)(\d{4})\/(\d\d)\/(\d\d)(\d\d):(\d\d)）$/.exec(bare(rest.slice(at)));
     return m ? {kind:signs[entry.slice(0,gap)],text:rest.slice(0,at).trim(),who:m[1],time:new Date(m[2],m[3]-1,m[4],m[5],m[6]).getTime()} : null;
   }
+  function readMemoDetails(line) {
+    try {
+      const [thread, rev, date, time, uncertain = false] = JSON.parse(decodeURIComponent(line));
+      if (typeof thread === "string" && thread && Number.isInteger(rev) && rev > 0 &&
+          typeof date === "string" && Number.isFinite(Date.parse(date)) && Number.isFinite(time) && time >= 0 && typeof uncertain === "boolean") {
+        return {thread, rev, date, time, uncertain};
+      }
+    } catch {}
+    throw "メモの記録を読めません。";
+  }
   function reading(words) {
     const title = "確認事項のお知らせ", rest = [], groups = [];
-    const lines = words.split(/\r?\n/).map(l => l.replace(/^[>＞\s]+/,"").trim());
+    const lines = words.split(/\r?\n/).map(line => {
+      const content = line.replace(/^[>＞\s]+/,"");
+      return content.startsWith("｜") ? content : content.trimEnd();
+    });
     const from = lines.indexOf(title);
     if (from < 0) throw "「"+title+"」で始まる文が見つかりません。届いた文を、はじめから貼り付けてください。";
     if (!bare(words).includes(bare(project.split("　 /　 ")[0]))) throw "別の案件の文です。この資料には加えられません。";
@@ -23,9 +36,11 @@
     for (const l of lines.slice(from+1)) {
       if (film) {
         const m = /^▶ ((?:\d+:)?\d+:\d\d)　(.*)（([^（）]*?) ?(\d{4})\/(\d\d)\/(\d\d) (\d\d):(\d\d)）$/.exec(l);
+        const details = /^\[memo:([^\]]+)\]$/.exec(l);
         if ([FILM_END, ROW_MEMOS_END, "Row memos / END"].includes(l)) film = null;
         else if (m) noted.push({time:m[1].split(":").reduce((a,b) => a*60+Number(b),0),chapter:m[2],who:m[3],
           date:new Date(m[4],m[5]-1,m[6],m[7],m[8]).toISOString(),lines:[]});
+        else if (details && noted.length) noted.at(-1).details = readMemoDetails(details[1]);
         else if (l.startsWith("｜") && noted.length) noted.at(-1).lines.push(l.slice(1));
         else if (l) rest.push(l);
         continue;
@@ -49,15 +64,31 @@
     }
     if (body) throw "実装の文が、途中で切れています。";
     const have = new Set(history().map(brief)), fresh = [];
-    let known = 0, order = 0, id = Math.max(0,...timeline().map(n => n.id));
+    const existing = timeline();
+    const imported = new Set(existing.map(memoRecordKey));
+    const legacyMatches = new Set();
+    const ids = new Map(existing.map(n => [n.thread, n.id]));
+    let known = 0, order = 0, id = Math.max(0,...ids.values());
     for (const n of noted) {
-      const text = n.lines.join("\n").trim();
-      if (!text) continue;
-      if (timeline().some(o => o.date.slice(0,16) === n.date.slice(0,16) && bare(o.text) === bare(text))) { known++; continue; }
+      const lines = n.details?.uncertain ? n.lines.slice(1) : n.lines;
+      const text = n.details ? lines.join("\n") : lines.join("\n").trim();
+      if (!text && !n.details?.uncertain) continue;
       const row = / \[row:([^\]]+)\]$/.exec(n.chapter);
-      fresh.push({time:n.time,file:row ? "" : mainSource,row:row ? decodeURIComponent(row[1]) : undefined,
-        chapter:row ? n.chapter.slice(0, row.index) : n.chapter,rev:1,id:++id,thread:newMemoThread(),text,date:n.date,
-        party:bare(n.who) === bare(client) ? "client" : "vendor"});
+      const memo = {time:n.time,file:row ? "" : mainSource,row:row ? decodeURIComponent(row[1]) : undefined,
+        chapter:row ? n.chapter.slice(0,row.index) : n.chapter,rev:1,text,date:n.date,
+        party:bare(n.who) === bare(client) ? "client" : "vendor",...n.details};
+      if (!memo.thread) {
+        // One old entry can account for only one existing record.
+        const key = letterMemoKey(memo, currentRow);
+        const match = existing.find(o => !legacyMatches.has(o) && letterMemoKey(o, n => n.row) === key);
+        if (match) { legacyMatches.add(match); known++; continue; }
+        memo.thread = newMemoThread();
+      }
+      const record = memoRecordKey(memo);
+      if (imported.has(record)) { known++; continue; }
+      if (!ids.has(memo.thread)) ids.set(memo.thread, ++id);
+      imported.add(record);
+      fresh.push({...memo,id:ids.get(memo.thread)});
     }
     for (const {heading:name,entries} of groups) {
       const list = lists.find(l => bare(heading(l)) === bare(name));
@@ -179,7 +210,8 @@
       for (const n of importedMemos(incoming, existing, currentRow)) {
         const party = n.party === "client" ? "client" : "vendor";
         store({time:n.time,file:n.file,row:n.row,version:n.version,chapter:String(n.chapter ?? ""),start:n.start,
-          rev:n.rev,id:n.id,thread:n.thread,predecessor:n.predecessor,uncertain:n.uncertain,text:n.text,date:n.date,party});
+          rev:n.rev,id:n.id,thread:n.thread,predecessor:n.predecessor,uncertain:n.uncertain,
+          text:n.text,date:n.date,party});
         added++;
       }
       if (sameFilm) added += addTicks(data);

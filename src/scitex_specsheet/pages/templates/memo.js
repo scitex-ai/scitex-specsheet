@@ -27,10 +27,10 @@
   // team sees them without copying (api/notes). Opened as a file, they stay local.
   const remote = location.protocol === "http:" || location.protocol === "https:";
   const records = new Map();
-  const identity = (n, includeMemoText = true) => [n.kind || "note", n.date, includeMemoText && n.thread || n.id, n.rev, n.row || "", n.item || "", n.party || "",
-    ...(n.kind === "item" ? [n.op, n.text, n.from || ""] : n.kind === "text" ? [n.text, n.from] :
-      n.kind === undefined && includeMemoText ? [n.thread || "", n.text] : [])].join("|");
-  const brief = n => identity({...n,date:n.date.slice(0,16)}, false)+"|"+(n.on ?? "");
+  const checkKey = n => JSON.stringify([n.kind, n.date, n.id ?? null, n.rev ?? null, n.row || "", n.item || "", n.party || "",
+    ...(n.kind === "item" ? [n.op, n.text, n.from || ""] : n.kind === "text" ? [n.text, n.from] : [n.on ?? null])]);
+  const identity = n => n.kind ? checkKey(n) : memoRecordKey(n);
+  const brief = n => checkKey({...n,date:n.date.slice(0,16)});
   let point, temporary = false;
   const who = p => p === "client" ? client : vendor;
   // Who is writing is chosen once at the top and remembered in this browser
@@ -90,9 +90,11 @@
       }
       carry(old);
     } catch { temporary = true; }
-    // A mail keeps minutes only: what this browser still has exactly is not added again.
-    const here = new Set([...records.values()].map(n => n.thread ? identity(n) : brief(n)));
-    for (const item of saved) if (valid(item) && !here.has(item.thread ? identity(item) : brief(item))) records.set(identity(item),item);
+    const checksHere = new Set([...records.values()].filter(n => n.kind).map(brief));
+    for (const item of saved) {
+      if (!valid(item) || records.has(identity(item)) || (item.kind && checksHere.has(brief(item)))) continue;
+      records.set(identity(item),item);
+    }
   }
   // In earlier pages a row without a clip was known by its position. Such
   // ticks move to the row's new key once, and only when the row has that very
@@ -168,7 +170,7 @@
     return {...n, start, time:Math.min(end, was === start ? n.time : start+inside)};
   }
   function timeline() {
-    return groupMemos(notes()).map(placed);
+    return groupMemos(notes(), placed).map(placed);
   }
   function readChoices(key) {
     try { return new Set(JSON.parse(localStorage.getItem(key) || "[]")); }
@@ -179,21 +181,31 @@
     return [key, {out, inKey, leftOut:readChoices(out), included:readChoices(inKey)}];
   }));
   const choiceOf = n => choices.get(isRowNote(n) ? rowScope : scope);
+  // Persist the original location so a rename, or its reversal, cannot
+  // reinstate an older decision tied to the displayed row name.
+  const stableChoiceKeys = n => n.legacyChoices.filter(id => id.startsWith("choice:"));
   const chosen = n => {
     const {leftOut,included} = choiceOf(n);
+    const stable = stableChoiceKeys(n);
+    if (stable.some(id => leftOut.has(id))) return false;
+    if (stable.some(id => included.has(id))) return true;
     const key = memoKey(n);
     if (leftOut.has(key) || included.has(key)) return included.has(key);
-    return !leftOut.has(n.id) && (included.has(n.id) || document.body.dataset.exportDefault !== "off");
+    const placedChoices = n.legacyChoices.filter(id => id.startsWith("legacy-place:"));
+    if (placedChoices.some(id => leftOut.has(id))) return false;
+    if (placedChoices.some(id => included.has(id))) return true;
+    if (leftOut.has(n.id) || n.legacyChoices.some(id => leftOut.has(id))) return false;
+    if (!n.occurrence && (included.has(n.id) || n.legacyChoices.some(id => included.has(id)))) return true;
+    return document.body.dataset.exportDefault !== "off";
   };
   function choose(item, on) {
-    const id = memoKey(item);
     const {out,inKey,leftOut,included} = choiceOf(item);
-    if (on) {
-      leftOut.delete(id);
-      included.add(id);
-    } else {
-      leftOut.add(id);
-      included.delete(id);
+    const add = on ? included : leftOut;
+    const remove = on ? leftOut : included;
+    const keys = stableChoiceKeys(item);
+    for (const id of keys.length ? keys : [memoKey(item)]) {
+      add.add(id);
+      remove.delete(id);
     }
     try {
       localStorage.setItem(out, JSON.stringify([...leftOut]));
@@ -229,9 +241,15 @@
   // A change or a removal (empty text) is a new version of the note; the old ones stay in the history.
   function keepNote(item, text) {
     read();
-    const last = Math.max(...timeline().filter(n => memoKey(n) === memoKey(item)).map(n => n.rev));
-    store({time:item.time,file:item.file,row:item.row,version:item.version,chapter:item.chapter,start:item.start,id:item.id,thread:memoKey(item),
-      predecessor:item.oldKey,text,date:new Date().toISOString(),party:party(),rev:last+1});
+    const current = timeline().filter(n => item.oldKey ? n.oldKey === item.oldKey : memoKey(n) === memoKey(item)).pop();
+    const thread = item.oldKey || memoKey(item);
+    const last = Math.max(item.rev, ...timeline().filter(n => memoKey(n) === (current?.thread || thread)).map(n => n.rev));
+    if (dropped.has(memoKey(item))) {
+      dropped.set(thread, dropped.get(memoKey(item)));
+      if (thread !== memoKey(item)) dropped.delete(memoKey(item));
+    }
+    store({time:item.time,file:item.file,row:item.row,version:item.version,chapter:item.chapter,start:item.start,id:item.id,thread,
+      predecessor:item.oldKey || item.predecessor,text,date:new Date().toISOString(),party:party(),rev:last+1});
     render();
   }
   function render() {
@@ -325,8 +343,10 @@
     if (!party()) return editor.requestParty();
     const date = new Date().toISOString();
     const id = point.id && !separate ? point.id : Math.max(0,...timeline().map(n => n.id))+1;
-    const thread = point.id && !separate ? memoKey(point) : newMemoThread();
-    const item = {...point,id,thread,text,date,party:party(),rev:separate ? 1 : point.rev};
+    const {oldKey, legacyChoices, ...basePoint} = point;
+    const thread = point.id && !separate ? oldKey || memoKey(point) : newMemoThread();
+    const predecessor = separate ? undefined : oldKey || point.predecessor;
+    const item = {...basePoint,id,thread,predecessor,text,date,party:party(),rev:separate ? 1 : point.rev};
     store(item);
     entry.value = "";
     start(here());
@@ -370,7 +390,7 @@
   }
   byId("shareNotes").onclick = () => {
     read();
-    const data = {format:"specsheet-notes/v2", parties, project, video:mainSource, notes:timeline().filter(chosen).map(({occurrence, oldKey, ...note}) => note), checks:history().map(plain)};
+    const data = {format:"specsheet-notes/v2", parties, project, video:mainSource, notes:timeline().filter(chosen).map(({occurrence, oldKey, legacyChoices, ...note}) => note), checks:history().map(plain)};
     download(base+"-会議メモ-共有用.json", JSON.stringify(data,null,1)+"\n", "application/json");
   };
   function addTicks(data) {
@@ -395,7 +415,7 @@
     return ref+(alike.length > 1 && alike.indexOf(list) ? "（"+(alike.indexOf(list)+1)+"）" : "");
   };
   function letter() {
-    const known = new Set(saved.map(brief)), blocks = [];
+    const known = new Set(saved.filter(n => n.kind).map(brief)), blocks = [];
     for (const list of lists) {
       const all = history().filter(c => c.row === list.dataset.row && !known.has(brief(c)));
       const events = all.filter(c => c.kind !== "text");
@@ -420,7 +440,8 @@
     for (const n of timeline()) latest.set(memoKey(n), n);
     const film = [...latest.values()].filter(n => (n.text || n.uncertain) && chosen(n)).sort((a,b) => a.time-b.time).flatMap(n =>
       ["▶ "+label(n)+(n.row ? " [row:"+encodeURIComponent(n.row)+"]" : "")+"（"+who(n.party)+" "+minute(n.date)+"）",
-       ...(n.uncertain ? ["｜"+uncertain] : []), ...memoWords(n).split("\n").map(l => "｜"+l)]);
+       "[memo:"+encodeURIComponent(JSON.stringify([n.thread,n.rev,n.date,n.time,!!n.uncertain]))+"]",
+       ...(n.uncertain ? ["｜"+uncertain] : []), ...n.text.split("\n").map(l => "｜"+l)]);
     if (film.length) blocks.unshift([mainSource ? FILM : ROW_MEMOS, ...film, mainSource ? FILM_END : ROW_MEMOS_END].join("\n"));
     return blocks.length ? "確認事項のお知らせ\n"+project+"\n"+pageVersion+"\n\n"+blocks.join("\n\n")+"\n" : "";
   }

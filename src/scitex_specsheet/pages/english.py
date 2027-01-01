@@ -214,6 +214,7 @@ MARKS_JS = [
 
 MEMO_JS = [
     ('"行 "+refOf(item.row)', '"Row "+refOf(item.row)'),
+    ("メモの記録を読めません。", "The memo record could not be read."),
     (
         'const ROW_MEMOS = "行のメモ", ROW_MEMOS_END = "行のメモ / END";',
         'const ROW_MEMOS = "Row memos", ROW_MEMOS_END = "Row memos / END";',

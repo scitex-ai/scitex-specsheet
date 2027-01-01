@@ -3,7 +3,8 @@
 ## [0.6.1]
 
 - Keep both memos when two devices give them the same number. This also applies
-  to previously saved memos. Rebuild existing sheets to load the fix.
+  to previously saved memos and memos shared as text. Rebuild existing sheets
+  to load the fix.
 
 ## [0.6.0]
 

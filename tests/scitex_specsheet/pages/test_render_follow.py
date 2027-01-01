@@ -171,3 +171,51 @@ def test_follow_leaves_the_table_in_place_in_fullscreen_and_when_folded(
         before_fullscreen_seek,
         before_folded_seek,
     )
+
+
+def choose_chapter(page):
+    page.locator("#jump").select_option("4")
+
+
+def choose_memo_time(page):
+    page.locator("#historyList section button").first.click()
+
+
+def click_seek_bar(page):
+    bar = page.locator("#seek")
+    bar.scroll_into_view_if_needed()
+    bounds = bar.bounding_box()
+    page.mouse.click(
+        bounds["x"] + bounds["width"] / 3, bounds["y"] + bounds["height"] / 2
+    )
+
+
+@pytest.mark.parametrize("action", [choose_chapter, choose_memo_time, click_seek_bar])
+@pytest.mark.parametrize("following", [True, False])
+def test_first_player_jump_respects_following(
+    job, draft, browser_page, action, following
+):
+    # Arrange
+    page = browser_page
+    open_follow_page(job, draft, page, 1_440)
+    page.evaluate("""() => {
+        const prefix = document.querySelector('#notebook').dataset.prefix;
+        localStorage.setItem(prefix + 'sample', JSON.stringify({
+            time: 1.333, file: 'demo.mp4', id: 1, rev: 1, party: 'client',
+            date: '2030-01-01T09:00:00Z', text: 'Check the display.'
+        }));
+    }""")
+    page.reload()
+    page.locator("#player").wait_for(state="visible")
+    page.get_by_role("button", name="Follow video").evaluate(
+        "(button, following) => { if (!following) button.click(); }", following
+    )
+    initial = position(page)
+
+    # Act
+    action(page)
+    page.wait_for_function("""document.querySelectorAll('article[data-row]')[1]
+        .classList.contains('active')""")
+
+    # Assert
+    assert (initial, aligned(page, 1)) == (0, following)

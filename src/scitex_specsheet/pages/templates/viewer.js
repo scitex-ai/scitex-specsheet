@@ -528,6 +528,7 @@ function mark() {
   }
 }
 function play(name, seconds) {
+  started = true;
   if (folded.delete(VIDEO)) layout();
   video.focus({preventScroll:true});
   if (name !== source) {
@@ -540,12 +541,13 @@ function play(name, seconds) {
     video.playbackRate = rate;
   }
   video.onloadedmetadata = null;
-  if (video.readyState >= 1) video.currentTime = seconds;
-  else video.onloadedmetadata = () => {
+  const start = () => {
     video.onloadedmetadata = null;
     video.currentTime = seconds;
+    mark();
   };
-  mark();
+  if (video.readyState >= 1) start();
+  else video.onloadedmetadata = start;
   video.play().catch(() => {});
 }
 function openLink(link) {

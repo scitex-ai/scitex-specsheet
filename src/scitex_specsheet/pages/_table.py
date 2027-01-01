@@ -218,7 +218,10 @@ def unanswered(row, case):
 
 
 def quote_line(case, src):
-    """The first line of the page: is the 仕様書 column the whole original, and what is unanswered."""
+    """A red line above the table: a missing part of the specification, or unanswered clauses.
+
+    Nothing stands there when all is well. The build reports the check instead.
+    """
     lang = case.get("lang")
     whole, words = (
         quote_report(case, src)
@@ -232,19 +235,18 @@ def quote_line(case, src):
             ),
         )
     )
+    parts = [] if whole else [words]
     open_rows = sum(unanswered(row, case) for row in case["rows"])
     if open_rows:
-        words += say(
-            lang,
-            f"当社の書類に答えのない項目：{open_rows} 件（「未対応」の行）。",
-            f" Items our documents do not answer: {open_rows} (rows marked Open).",
+        parts.append(
+            say(
+                lang,
+                f"当社の書類に答えのない項目：{open_rows} 件（「未対応」の行）。",
+                f"Items our documents do not answer: {open_rows} (rows marked Open).",
+            )
         )
-    band = say(
-        lang,
-        "灰色の帯は、当社が付けた番号とページです。",
-        " The grey bands show numbers and pages added by us.",
-    )
-    return f'<p id="quoted"{"" if whole and not open_rows else " class=short"}>{escape(words + band)}</p>'
+    text = say(lang, "", " ").join(parts)
+    return f'<p id="quoted" class=short>{escape(text)}</p>' if text else ""
 
 
 def has_capability(case):

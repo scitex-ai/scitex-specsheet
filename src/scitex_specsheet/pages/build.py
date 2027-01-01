@@ -27,7 +27,7 @@ from ._table import LAST_CHECK, TOGETHER, pictures
 from .columns import capability_file, configured_columns
 from .excerpts import prepare_excerpts
 from .proofs import check_proofs, export_names
-from .quotes import check_verbatim, picture_entries
+from .quotes import check_verbatim, picture_entries, quote_report
 from .render import WALKTHROUGH, outputs, row_was
 from .results import render_results
 
@@ -381,6 +381,8 @@ def run(folder, build=False):
                 f"{path}: missing or stale. Run scitex-specsheet page build FOLDER again.",
             )
     report_statements(case["rows"])
+    if build and case.get("spec_text"):
+        click.echo(quote_report(case, src)[1])
     return len(case["rows"])
 
 

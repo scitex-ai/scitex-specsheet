@@ -8,7 +8,7 @@ from pathlib import Path
 from string import Template
 
 from ._case import column_labels, japanese, read_object, require, say
-from ._excerpt_html import render_excerpts, render_shown_cutouts, shown_cutout_assets
+from ._excerpt_html import render_excerpts
 from ._matching_lists import prepare_lists
 from ._table import (
     CHECKS_LABEL,
@@ -215,10 +215,6 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         else set()
     )
     excerpts = excerpts or {}
-    text_excerpts = {
-        key: [excerpt for excerpt in group if not excerpt.get("cutout_shown")]
-        for key, group in excerpts.items()
-    }
     excerpt_labels = column_labels(case) | {column["key"]: column["label"] for column in columns or ()}
     extra = "checks" in keys if columns else has_checks(case)
     lang = "ja" if japanese(case) else "en"
@@ -325,18 +321,13 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
                 item_words,
                 columns,
                 matching.get(k),
-                text_excerpts.get(k, ()) if columns and f else (),
+                excerpts.get(k, ()) if columns and f else (),
                 shared=shared,
                 documents=case.get("documents"),
             )
             + (
-                render_shown_cutouts(excerpts.get(k, ()), lang, excerpt_labels)
-                if f
-                else ""
-            )
-            + (
                 render_excerpts(
-                    text_excerpts.get(k, ()),
+                    excerpts.get(k, ()),
                     lang,
                     excerpt_labels,
                 )
@@ -460,13 +451,6 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
     statements = any(row.get("statements") for row in case["rows"])
     if "proof" in keys or statements:
         proof_assets(files, matching, proof_column="proof" in keys, statements=statements)
-    shown_cutouts = any(
-        excerpt.get("cutout_shown")
-        for group in excerpts.values()
-        for excerpt in group
-    )
-    if shown_cutouts:
-        shown_cutout_assets(files)
     if not columns and shared and 'class="proofSources"' in html:
         files["src/viewer.js"] = files["src/viewer.js"].replace(
             b"article a", b"article a[data-time]"

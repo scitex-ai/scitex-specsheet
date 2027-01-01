@@ -8,8 +8,7 @@
 - Mark proposal lines that promise nothing with `statements`. The build says how
   many there are.
 - Compare Japanese promises, ticks and check items in order with `wording`.
-- Show PDF cut-outs below their row, on screen and in print, with
-  `"cutout": "shown"`. On phones they open at paper size.
+- PDF cut-outs open at paper size on phones and scroll sideways.
 - Ctrl+M keeps the video in view, and notes can be written in full screen.
 - Click the seek bar to play from that exact time. The hint shows the time and chapter.
 - `version diff` leaves out excerpt labels and button text. `page read` names rows

@@ -92,12 +92,10 @@ print. Set `documents["manual.pdf"].label` to show a readable name in both place
 Cut-outs open over the sheet on hover, focus or tap and close with Escape.
 They add about 3 points of margin within the page, leave the saved box at its
 exact coordinates, and show a rotated page as a PDF reader shows it.
-Set `"cutout": "shown"` to display cut-outs below the row on screen and in print.
-Specification and proposal share the width, or use the full width when only one
-has cut-outs. Each cut-out is at most its original size. Click or tap to enlarge it.
+On a phone, tap to open a cut-out at paper size and scroll sideways.
 
 Set `"show_quote": false` on a row or under `documents["manual.pdf"]` to omit
 the duplicate excerpt text. Every affected quote must already appear in its own
 specification or proposal cell, ignoring whitespace. The document and page
-remain visible, along with the button or picture if cut-outs are enabled.
+remain visible, along with the button if cut-outs are enabled.
 For quotes spanning several list points, write the quote with the same line breaks as the cell.

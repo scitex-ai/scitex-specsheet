@@ -275,10 +275,8 @@ def prepare_excerpts(case, src, *, on_new_source=None):
         )
         settings = documents.get(name, {})
         cutout = settings.get("cutout", False) if isinstance(settings, dict) else None
-        require(
-            type(cutout) is bool or cutout == "shown",
-            f'{where}: cutout must be true, false or "shown"',
-        )
+        require(cutout != "shown", f'{where}: use "cutout": true instead of "shown"')
+        require(type(cutout) is bool, f"{where}: cutout must be true or false")
         require(
             type(settings.get("show_quote", True)) is bool,
             f"{where}: document show_quote must be true or false",
@@ -344,7 +342,7 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
         )
         show_quote = row_show and settings.get("show_quote", True)
         cutout = settings.get("cutout", False)
-        if not show_quote or cutout == "shown":
+        if not show_quote:
             cell = (
                 "\n".join(aligned)
                 if column == "proposal" and aligned
@@ -372,12 +370,8 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
                 read_page=read_page,
                 read_box=read_box,
             )
-            if not show_quote or cutout == "shown":
-                in_cell = _cell_words(display["quote"]) in cell
-                if not show_quote and not in_cell:
-                    raise _missing_quote(display["quote"], cell, where, column)
-                if cutout == "shown":
-                    display["quote_in_cell"] = in_cell
+            if not show_quote and _cell_words(display["quote"]) not in cell:
+                raise _missing_quote(display["quote"], cell, where, column)
             parts.append(display)
             references.append({"artifact": artifact, "selector": selector})
         rendered.setdefault(key, []).append(
@@ -385,7 +379,6 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
                 **excerpt,
                 "label": settings.get("label", name),
                 "show_quote": show_quote,
-                "cutout_shown": cutout == "shown",
                 "parts": parts,
             }
         )

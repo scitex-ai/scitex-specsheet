@@ -61,6 +61,8 @@ def configured_columns(case, src=None):
             faults.append(f"{item}: label must be nonempty text")
         if type(column.get("print")) is not bool:
             faults.append(f"{item}: print must be true or false")
+        if "folded" in column and type(column["folded"]) is not bool:
+            faults.append(f"{item}: folded must be true or false")
     if "spec" not in keys:
         faults.append(f"{where}: spec is required")
     require(not faults, "\n".join(faults))
@@ -90,7 +92,24 @@ def capability_file(row, src, documents):
     return name
 
 
-def column_headers(html, columns, lang, open_capability):
+def initially_folded(column, case):
+    if "folded" in column:
+        return column["folded"]
+    key = column["key"]
+    if key not in {"capability", "proof"}:
+        return False
+    if "capability_open" in case:
+        return not case["capability_open"]
+    for row in case["rows"]:
+        evidence = row.get(key) or (key == "proof" and row.get("proof_files"))
+        if evidence and not any(
+            row.get(field) for field in ("proposal", "implementation")
+        ):
+            return False
+    return True
+
+
+def column_headers(html, columns, lang, case):
     """Replace the default headings after substituting the legacy template."""
     text_columns = [column for column in columns if column["key"] != "video"]
     nav = "".join(
@@ -103,12 +122,13 @@ def column_headers(html, columns, lang, open_capability):
     for index, column in enumerate(text_columns):
         key, label = column["key"], column["label"]
         attributes = print_attributes(column)
-        if key == "capability":
-            attributes += f' class="cap" data-open="{"1" if open_capability else ""}"'
         if key == "checks":
             attributes += ' class="todo"'
+        if initially_folded(column, case):
+            attributes += ' data-start-folded="left"'
         heads.append(
-            f"<div {attributes}>{fold(index, 'left', label, lang)}{escape(label)}</div>"
+            f"<div {attributes}>{fold(index, 'left', label, lang)}"
+            f"{escape(label)}{fold(index, 'right', label, lang)}</div>"
         )
     html = replace_anchor(
         html,
@@ -119,6 +139,8 @@ def column_headers(html, columns, lang, open_capability):
         label = columns[-1]["label"]
         video = escape(label) + fold(len(text_columns), "right", label, lang)
         attributes = print_attributes(columns[-1])
+        if initially_folded(columns[-1], case):
+            attributes += ' data-start-folded="right"'
         html = replace_anchor(
             html,
             re.compile(r'<div class="videoHead">[^\n]*?</div>'),
@@ -139,7 +161,10 @@ def column_headers(html, columns, lang, open_capability):
 
 
 def fold(index, side, label, lang):
-    action = say(lang, f"{label}を畳む", f"Fold {label}")
+    direction = say(lang, "左" if side == "left" else "右", side)
+    action = say(
+        lang, f"{label}を{direction}に畳む", f"Fold {label} to the {direction}"
+    )
     return (
         f'<button type="button" data-fold="{index}" data-side="{side}" '
         f'aria-label="{escape(action)}">{"‹" if side == "left" else "›"}</button>'
@@ -194,7 +219,12 @@ def column_viewer(script, folds, *, agreements=False):
     edits = (
         (b"function glide(i, change)", b"function glide(i, change, after)"),
         (b"function layout() {", b"function layout() {\n  rememberFolds();"),
-        (restore, restore + b"\nrestoreFolds();"),
+        (
+            restore,
+            b'[...document.querySelectorAll(".columns>div,.videoHead")].forEach((cell, i) => {\n'
+            b"  if (cell.dataset.startFolded) folded.set(i, cell.dataset.startFolded);\n"
+            b"});\nrestoreFolds();",
+        ),
         (b"change(); return;", b"change(); after(); return;"),
         (b"    layout();\n    hold();", b"    layout();\n    hold();\n    after();"),
         (

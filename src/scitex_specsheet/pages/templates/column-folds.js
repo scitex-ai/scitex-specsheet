@@ -38,3 +38,17 @@ function focusFold(i, closed) {
   const cell = document.querySelector(".columns").children[i];
   cell.querySelector(closed ? ".reopen" : "[data-fold]")?.focus();
 }
+
+// Keep the heading readable before offering a second fold control.
+const titleMeasure = document.createElement("canvas").getContext("2d");
+const headingFit = new ResizeObserver(entries => {
+  for (const {target: cell} of entries) {
+    const name = cell.querySelector(".label > span");
+    const right = cell.querySelector('[data-side="right"]');
+    if (!right || cell.classList.contains("folded")) continue;
+    titleMeasure.font = getComputedStyle(name).font;
+    const labelWidth = titleMeasure.measureText(name.textContent).width + 27;
+    right.hidden = cell.clientWidth < labelWidth + 76;
+  }
+});
+for (const cell of document.querySelectorAll(".columns>[data-column]")) headingFit.observe(cell);

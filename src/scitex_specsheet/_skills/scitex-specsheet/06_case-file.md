@@ -8,6 +8,8 @@ tags: [scitex-specsheet-case-file]
 # The case file
 
 `case.json` lives in the [repository sheet directory](05_project-layout.md).
+Build and check warn about unknown fields. Lint asks you to fix them.
+Field names starting with `_` are reserved for your own notes.
 `scitex-specsheet page build FOLDER` copies it to the built page's `src/` and
 prints the path to `index.html`. Rebuild after edits or new stills.
 

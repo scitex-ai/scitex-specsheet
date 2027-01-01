@@ -1,4 +1,7 @@
 .columnPrint{display:none}
+@media screen{
+ .columns>[data-column]:not(.folded):has(>[data-side=right][hidden]){padding-right:10px}
+}
 @media print{
  @page{size:A4 landscape;margin:10mm}
  .columnPrintReady .sheet>.table{display:none!important}

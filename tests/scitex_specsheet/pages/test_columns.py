@@ -132,6 +132,57 @@ def ordered_html():
     return outputs(case, {})["index.html"].decode()
 
 
+@pytest.mark.parametrize(
+    "key,content,other_text,settings,column_settings,folded",
+    [
+        ("capability", "Assembly notes.", True, {}, {}, True),
+        ("proof", "Assembly notes.", True, {}, {}, True),
+        ("proof", {"text": "Assembly notes."}, True, {}, {}, True),
+        ("proof", [{"text": "Assembly notes."}], False, {}, {}, False),
+        ("proof", "Assembly notes.", True, {"capability_open": True}, {}, False),
+        ("proof", "Assembly notes.", False, {"capability_open": False}, {}, True),
+        (
+            "proof",
+            "Assembly notes.",
+            False,
+            {"capability_open": True},
+            {"folded": True},
+            True,
+        ),
+        (
+            "proof",
+            "Assembly notes.",
+            True,
+            {"capability_open": False},
+            {"folded": False},
+            False,
+        ),
+    ],
+)
+def test_initial_fold_for_evidence(
+    key, content, other_text, settings, column_settings, folded
+):
+    # Arrange
+    case = sheet()
+    case.update(settings)
+    case["columns"] = [choice(), {**choice(key), **column_settings}]
+    case["rows"][0].update(
+        {
+            "proposal": "Offer" * other_text,
+            "implementation": "",
+            "checks": [],
+            key: content,
+        }
+    )
+
+    # Act
+    html = outputs(case, {})["index.html"].decode()
+    heading = re.search(rf'<div data-column="{key}"[^>]*>', html)[0]
+
+    # Assert
+    assert ('data-start-folded="left"' in heading) is folded
+
+
 def test_configured_headings_follow_the_chosen_order(ordered_html):
     # Arrange
     heading = escape("Work <done>")
@@ -326,6 +377,8 @@ def test_legacy_viewer_bytes_match_baseline(lang, draft, client, expected):
 @pytest.fixture
 def configured_page(tmp_path, browser_page):
     case = sheet()
+    browser_page.set_viewport_size({"width": 1_900, "height": 900})
+    case["rows"][0]["proof"] = "Assembly report."
     case["columns"] = [
         choice("checks", "Review"),
         choice("capability", "Evidence"),
@@ -347,6 +400,7 @@ def configured_page(tmp_path, browser_page):
 @pytest.fixture
 def statement_page(tmp_path, browser_page):
     case = sheet()
+    case["capability_open"] = True
     case["columns"] = [
         choice(key, key)
         for key in ("spec", "proposal", "implementation", "proof", "checks")
@@ -410,7 +464,7 @@ def test_mouse_can_fold_any_configured_text_column(configured_page, key):
     header = configured_page.locator(f'.columns > [data-column="{key}"]')
 
     # Act
-    header.locator("[data-fold]").click()
+    header.locator("[data-side=left]").click()
 
     # Assert
     assert header.locator(".reopen").is_visible()
@@ -421,7 +475,7 @@ def test_keyboard_folding_focuses_the_reopen_control(configured_page):
     header = configured_page.locator('.columns > [data-column="spec"]')
 
     # Act
-    header.locator("[data-fold]").press("Enter")
+    header.locator("[data-side=left]").press("Enter")
 
     # Assert
     assert header.locator(".reopen").evaluate(
@@ -429,10 +483,56 @@ def test_keyboard_folding_focuses_the_reopen_control(configured_page):
     )
 
 
+def test_right_fold_follows_left_in_tab_order(configured_page):
+    # Arrange
+    header = configured_page.locator('.columns [data-column="spec"]')
+    header.locator("[data-side=left]").focus()
+
+    # Act
+    configured_page.keyboard.press("Tab")
+    label = configured_page.locator(":focus").get_attribute("aria-label")
+
+    # Assert
+    assert label == "Fold Contract to the right"
+
+
+@pytest.mark.parametrize(
+    "media,selector", [("screen", "article .proof"), ("print", ".columnPrint .proof")]
+)
+def test_no_line_above_proof(configured_page, media, selector):
+    # Arrange
+    configured_page.emulate_media(media=media)
+    configured_page.evaluate('dispatchEvent(new Event("beforeprint"))')
+
+    # Act
+    border = configured_page.locator(selector).evaluate(
+        "proof => getComputedStyle(proof).borderTopWidth"
+    )
+
+    # Assert
+    assert border == "0px"
+
+
+def test_right_fold_remembers_its_direction(configured_page):
+    # Arrange
+    header = configured_page.locator('.columns [data-column="spec"]')
+    right = header.get_by_role("button", name="Fold Contract to the right")
+
+    # Act
+    right.click()
+    configured_page.reload()
+    direction = configured_page.evaluate(
+        'JSON.parse(localStorage.getItem("specsheet-folds:" + location.pathname)).spec'
+    )
+
+    # Assert
+    assert direction == "right"
+
+
 def test_keyboard_reopening_focuses_the_fold_control(configured_page):
     # Arrange
     header = configured_page.locator('.columns > [data-column="spec"]')
-    fold = header.locator("[data-fold]")
+    fold = header.locator("[data-side=left]")
     fold.press("Enter")
 
     # Act
@@ -445,7 +545,7 @@ def test_keyboard_reopening_focuses_the_fold_control(configured_page):
 def test_folded_columns_stay_folded_after_reloading(configured_page):
     # Arrange
     header = configured_page.locator('.columns > [data-column="checks"]')
-    header.locator("[data-fold]").click()
+    header.locator("[data-side=left]").click()
 
     # Act
     configured_page.reload()
@@ -509,8 +609,8 @@ def print_case(tmp_path, browser_page):
         path.write_bytes(data)
     browser_page.emulate_media(reduced_motion="reduce")
     browser_page.goto((tmp_path / "index.html").as_uri())
-    browser_page.locator('.columns > [data-column="proposal"] [data-fold]').click()
-    browser_page.locator('.columns > [data-column="checks"] [data-fold]').click()
+    browser_page.locator('.columns > [data-column="proposal"] [data-side=left]').click()
+    browser_page.locator('.columns > [data-column="checks"] [data-side=left]').click()
     return browser_page.pdf(prefer_css_page_size=True, print_background=True)
 
 
@@ -721,6 +821,7 @@ def test_long_heading_is_readable_in_six_columns(tmp_path, browser_page, width):
     # Arrange
     case = sheet()
     case["lang"] = "ja"
+    case["capability_open"] = True
     case["columns"] = [
         choice("spec", "仕様"),
         choice("proposal", "提案"),
@@ -745,9 +846,12 @@ def test_long_heading_is_readable_in_six_columns(tmp_path, browser_page, width):
       const range = document.createRange();
       range.selectNodeContents(name);
       const area = cell.getBoundingClientRect();
+      const controls = [...cell.querySelectorAll("[data-fold]:not([hidden])")]
+        .map(button => button.getBoundingClientRect());
       return !label.classList.contains("iconOnly") &&
         Array.from(range.getClientRects()).every(rect =>
-          rect.left >= area.left - 1 && rect.right <= area.right + 1);
+          rect.left >= area.left - 1 && rect.right <= area.right + 1 &&
+          controls.every(button => rect.right <= button.left + 1 || rect.left >= button.right - 1));
     }""")
     browser_page.screenshot(path=str(tmp_path / f"column-heading-{width}.png"))
 

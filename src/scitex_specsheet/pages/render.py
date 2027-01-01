@@ -357,7 +357,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         row_was=json.dumps(was or {}, ensure_ascii=False).replace("</", "<\\/"),
     )
     if columns:
-        html = column_headers(html, columns, lang, capability_open(case))
+        html = column_headers(html, columns, lang, case)
         assets.extend(("column-print.css", "column-print.js"))
         html = html.replace(
             "</head>", '<link rel="stylesheet" href="src/column-print.css"></head>', 1

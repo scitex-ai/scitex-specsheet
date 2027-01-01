@@ -7,6 +7,10 @@ tags: [scitex-specsheet-proof-and-checks]
 
 # Proof and proposal checks
 
+A configured proof or capability column starts folded unless a row has
+only that evidence. Set `"capability_open": true` to start them open.
+A column's own `"folded": true` or `false` overrides the case setting.
+
 These entries go in the [case file](06_case-file.md).
 
 ## Proof

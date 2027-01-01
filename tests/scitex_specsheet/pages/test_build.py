@@ -95,6 +95,48 @@ def test_build_writes_a_page_with_both_parties_named(job):
     ) == (2, True, True, True)
 
 
+@pytest.mark.parametrize(
+    "command,flags,code",
+    [("build", [], 0), ("lint", ["--internal"], 1)],
+)
+def test_page_commands_report_unknown_fields(job, command, flags, code):
+    # Arrange
+    path = job / "src/case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["rows"][0]["proof_source"] = "Omit this value"
+    path.write_text(json.dumps(case), encoding="utf-8")
+    build.run(job, build=True)
+
+    # Act
+    result = CliRunner().invoke(main, ["page", command, *flags, str(job)])
+
+    # Assert
+    assert (
+        result.exit_code,
+        "case.rows[1].proof_source: unknown, ignored" in result.output,
+        "Omit this value" in result.output,
+    ) == (code, True, False)
+
+
+def test_page_check_warns_about_unknown_fields(job, capsys):
+    # Arrange
+    build.run(job, build=True)
+    path = job / "src/case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["rows"][0]["proof_source"] = "Omit this value"
+    path.write_text(json.dumps(case), encoding="utf-8")
+
+    # Act
+    count = build.run(job)
+    warning = capsys.readouterr().err
+
+    # Assert
+    assert (count, warning.splitlines()[0]) == (
+        2,
+        "Warning: case.rows[1].proof_source: unknown, ignored. Did you mean proposal_source?",
+    )
+
+
 @pytest.fixture
 def draft_with_missing_original(job):
     path = job / "src/case.json"

@@ -20,6 +20,7 @@ from ._case import (
     read_object,
     require,
 )
+from ._case_fields import unknown_fields
 from ._matching_lists import prepare_lists, report_statements
 from ._media import STILL_OFFSET, check_picture, grab_still, is_jpeg_uri, media_info
 from ._records import saved_records
@@ -310,13 +311,18 @@ def media_manifest(src, names):
     return (json.dumps(digests, ensure_ascii=False, indent=2) + "\n").encode()
 
 
-def run(folder, build=False):
+def run(folder, build=False, *, strict_fields=False):
     """Build or check a page."""
     src = folder / "src"
     require(
         not src.is_symlink() and not (src / "case.json").is_symlink(), "linked source"
     )
     case = read_object(src / "case.json")
+    diagnostics = list(unknown_fields(case))
+    if strict_fields:
+        require(not diagnostics, "\n".join(diagnostics))
+    for diagnostic in diagnostics:
+        click.echo(f"Warning: {diagnostic}", err=True)
     ending = checkitems.ending_for(folder)
     rates = validate(case, src, check_ending=ending, report=build)
     case = render_results(case, src)
@@ -405,7 +411,7 @@ def lint(folder, internal=False):
         if isinstance(case.get("rows"), list):
             check_proofs(case, src)
         checkitems.check(folder / WALKTHROUGH, ending)
-    count = run(folder)
+    count = run(folder, strict_fields=True)
     if not internal:
         check_wording((folder / WALKTHROUGH).read_text(encoding="utf-8"))
         src = folder / "src"

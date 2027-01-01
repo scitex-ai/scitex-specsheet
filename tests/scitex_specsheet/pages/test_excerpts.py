@@ -573,7 +573,7 @@ def test_shown_cutout_places_each_picture_below_its_page_and_words(shown_page):
 
     # Assert
     assert labels_and_order == [
-        ["PDF page 1", None, "manual.pdf, PDF page 1"],
+        ["Requirements · manual.pdf · page 1", None, "manual.pdf, PDF page 1"],
         ["page 8", 4, "manual.pdf, page 8"],
     ]
 
@@ -832,8 +832,14 @@ def test_shown_cutout_keeps_the_unchecked_label(shown_case):
     assert b"not checked by program" in html
 
 
-@pytest.mark.parametrize("name, headings", [("Requirements", 1), ("manual.pdf", 2)])
-def test_document_named_like_its_column_is_headed_once(name, headings):
+@pytest.mark.parametrize(
+    "name, heading",
+    [
+        ("Requirements", "Requirements · page 1"),
+        ("manual.pdf", "Requirements · manual.pdf · page 1"),
+    ],
+)
+def test_document_named_like_its_column_is_headed_once(name, heading):
     # Arrange
     part = {
         "page": 1,
@@ -855,7 +861,7 @@ def test_document_named_like_its_column_is_headed_once(name, headings):
     html = render_shown_cutouts([excerpt], "en", {"spec": "Requirements"})
 
     # Assert
-    assert html.count("<strong>") == headings
+    assert f'<span class="excerptPage">{heading}</span>' in html
 
 
 def test_short_cutout_keeps_its_paper_width_on_screen(wide_shown_page):
@@ -1487,7 +1493,8 @@ def test_hidden_quote_is_refused_if_visible_only_in_other_cell(hidden_quote):
         prepare_excerpts(case, src)
 
 
-def test_hidden_quote_is_refused_when_in_an_omitted_list_marker(hidden_quote):
+@pytest.mark.parametrize("marker", ["- ", "・"])
+def test_hidden_quote_may_include_a_rendered_list_marker(hidden_quote, marker):
     # Arrange
     case, src = hidden_quote
     case["columns"].extend([choice("implementation"), choice("checks")])
@@ -1496,12 +1503,13 @@ def test_hidden_quote_is_refused_when_in_an_omitted_list_marker(hidden_quote):
     row["implementation"] = "- Done"
     row["checks"] = ["Check lamp"]
     row["excerpts"][0]["column"] = "proposal"
-    row["excerpts"][0]["parts"][0]["quote"] = "- Green light"
+    row["excerpts"][0]["parts"][0]["quote"] = f"{marker}Green light"
     with load_pymupdf().open(src / "manual.pdf") as pdf:
-        pdf[0].insert_text((40, 110), "- Green light")
+        pdf[0].insert_text((40, 110), f"{marker}Green light", fontname="japan")
         pdf.saveIncr()
 
     # Act
+    parts, _, _ = prepare_excerpts(case, src)
+
     # Assert
-    with pytest.raises(ValueError, match="missing from the proposal cell"):
-        prepare_excerpts(case, src)
+    assert parts[row_keys(case["rows"])[0]][0]["parts"][0]["checked"]

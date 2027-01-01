@@ -297,17 +297,17 @@ def render_proof(entry, main, lang, files=""):
     )
 
 
-def row_proof(row, main, lang, shared, in_column):
+def row_proof(row, main, lang, shared, in_column, documents):
     proof = row.get("proof")
     if isinstance(proof, list):
         items = []
         for item in proof:
             data = item if isinstance(item, dict) else {"text": item}
             text = escape(data.get("text", "")).replace("\n", "<br>")
-            items.append(f"<li>{text}{render_sources(data, lang, shared)}</li>")
+            items.append(f"<li>{text}{render_sources(data, lang, shared, documents)}</li>")
         contents = f'<ul class="proofPoints">{"".join(items)}</ul>' if items else ""
     else:
-        files = render_sources(proof, lang, shared) if isinstance(proof, dict) else ""
+        files = render_sources(proof, lang, shared, documents) if isinstance(proof, dict) else ""
         contents = render_proof(row, main, lang, files)
     pictures = "".join(
         picture_html(file["file"], escape(file.get("caption", file["file"])), lang)
@@ -371,6 +371,7 @@ def render_row(
     matching=None,
     excerpts=(),
     shared=(),
+    documents=None,
 ):
     """One table row with at most one play button.
 
@@ -430,7 +431,7 @@ def render_row(
     statements = set(row.get("statements", []))
     if (proof_aligned or statements) and not checks:
         own = f'<div class="proofAlignedWork">{own}</div>'
-    proof = row_proof(row, main, lang, shared, proof_column) if first else ""
+    proof = row_proof(row, main, lang, shared, proof_column, documents) if first else ""
     if first:
         proposal = r["proposal"] or (
             f"<b>{say(lang, UNANSWERED, UNANSWERED_EN)}</b>" if open_row else "—"

@@ -133,11 +133,12 @@ def _check_file(item, picture, src, documents, pages, digest):
             yield f"{name}: sha256 differs, recorded {recorded}, present {present}"
 
 
-def render_sources(proof, lang, shared):
+def render_sources(proof, lang, shared, documents=None):
     links = []
     for item in proof.get("files", []):
         name = item["file"]
-        label = escape(name)
+        title = document_settings(documents, name).get("label")
+        label = escape(title if isinstance(title, str) and title.strip() else name)
         page = item.get("page")
         if page is not None:
             label += say(lang, f" {page} ページ", f", page {page}")

@@ -153,7 +153,7 @@ def _answer_hints(answer, status, limits):
         yield "a plan appears among completed work."
 
 
-def _entry_hints(entry, label, limits, forbidden_words):
+def _entry_hints(entry, label, limits, forbidden_words, *, allow_open=False):
     require(isinstance(entry, dict), f"{label} must be an object")
     reason = entry.get("read_exception")
     if reason is not None:
@@ -191,7 +191,7 @@ def _entry_hints(entry, label, limits, forbidden_words):
     for key in ("implementation", "proposal"):
         answer = entry.get(key, "")
         if answer:
-            if key == "implementation" and OPEN_TASK.search(answer):
+            if key == "implementation" and not allow_open and OPEN_TASK.search(answer):
                 yield f"{label} {key}: contains an open task box."
             for hint in _answer_hints(
                 answer, status if key == "implementation" else "", limits
@@ -227,8 +227,17 @@ def read(folder):
         )
     repeated = Counter()
     for index, row in enumerate(rows, 1):
-        label = f"Row {index}"
-        hints.extend(_entry_hints(row, label, limits, forbidden_words))
+        ref = row.get("ref", index) if isinstance(row, dict) else index
+        label = f"Row {ref}"
+        hints.extend(
+            _entry_hints(
+                row,
+                label,
+                limits,
+                forbidden_words,
+                allow_open=isinstance(case.get("proof_check"), dict),
+            )
+        )
         if not row.get("read_exception"):
             if prototype and _marked_implemented(row):
                 hints.append(

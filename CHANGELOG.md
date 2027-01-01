@@ -11,6 +11,8 @@
 - Keep proposal statements visible, check Japanese tick wording, and report
   column settings together.
 
+- Keep PDF list markers out of cell matching, label proof sources, and use row references in readability hints.
+
 ## [0.4.0]
 
 - Stop a repository build when an excerpted PDF changed since the last build.

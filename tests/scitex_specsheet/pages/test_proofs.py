@@ -9,7 +9,7 @@ from base64 import b64decode
 import pytest
 import test_build
 from scitex_specsheet._pdf import load_pymupdf
-from scitex_specsheet.pages.proofs import check_proofs
+from scitex_specsheet.pages.proofs import check_proofs, render_sources
 
 from scitex_specsheet.pages import build
 
@@ -933,3 +933,15 @@ def test_nfkc_pending_word_refuses_completed_tick(tmp_path):
     # Assert
     with pytest.raises(ValueError, match=r"1\.1: proof\[1\]: \[x\] needs proof"):
         check_proofs(case, tmp_path)
+
+
+def test_proof_source_label_keeps_its_file_link():
+    # Arrange
+    proof = {"files": [{"file": "log.pdf", "page": 2}]}
+    documents = {"log.pdf": {"label": "Display log"}}
+
+    # Act
+    html = render_sources(proof, "en", {"log.pdf"}, documents)
+
+    # Assert
+    assert '<a href="src/log.pdf#page=2">Display log, page 2</a>' in html

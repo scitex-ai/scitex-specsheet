@@ -5,7 +5,9 @@ from html import escape
 from ._case import say
 
 
-def excerpt_part(part, lang, *, label_printed=False, show_quote=True, shown_name=None):
+def excerpt_part(
+    part, lang, *, label_printed=False, show_quote=True, shown_name=None, heading=""
+):
     printed = part.get("printed_page")
     if printed is None:
         page = say(lang, f"PDF {part['page']} ページ", f"PDF page {part['page']}")
@@ -14,6 +16,9 @@ def excerpt_part(part, lang, *, label_printed=False, show_quote=True, shown_name
     else:
         page = printed
     label = escape(str(page))
+    if printed is None and shown_name is not None:
+        label = say(lang, f"{part['page']} ページ", f"page {part['page']}")
+    heading = f"{escape(heading)} · {label}" if heading else label
     quote = f"<q>{escape(part['quote'])}</q>" if show_quote else ""
     status = (
         ""
@@ -38,7 +43,7 @@ def excerpt_part(part, lang, *, label_printed=False, show_quote=True, shown_name
             f'<span class="excerptCutout" hidden><span>{label}</span>'
             f'<img alt="" src="data:image/png;base64,{part["picture"]}"></span>'
         )
-    return f'<li><span class="excerptPage">{label}</span>{status}{quote}{cutout}</li>'
+    return f'<li><span class="excerptPage">{heading}</span>{status}{quote}{cutout}</li>'
 
 
 def render_excerpts(excerpts, lang, labels=None, *, column=None):
@@ -72,10 +77,19 @@ def render_excerpts(excerpts, lang, labels=None, *, column=None):
 def render_shown_cutouts(excerpts, lang, labels):
     """Place the pictures of each source column together beneath the row."""
     groups = {"spec": [], "proposal": []}
+    previous = {}
     for excerpt in excerpts:
         if not excerpt.get("cutout_shown"):
             continue
-        source = excerpt.get("label", excerpt["document"])
+        column, document = excerpt["column"], excerpt["document"]
+        column_label = labels[column]
+        source = excerpt.get("label", document)
+        heading = (
+            column_label if source == column_label else f"{column_label} · {source}"
+        )
+        if previous.get(column) == document:
+            heading = ""
+        previous[column] = document
         parts = "".join(
             excerpt_part(
                 part,
@@ -83,18 +97,14 @@ def render_shown_cutouts(excerpts, lang, labels):
                 label_printed=True,
                 show_quote=not part["quote_in_cell"],
                 shown_name=source,
+                heading=heading if index == 0 else "",
             )
-            for part in excerpt["parts"]
+            for index, part in enumerate(excerpt["parts"])
         )
-        name = (
-            ""
-            if source == labels[excerpt["column"]]
-            else f"<strong>{escape(source)}</strong>"
-        )
-        groups[excerpt["column"]].append(f"<div>{name}<ol>{parts}</ol></div>")
+        groups[column].append(f"<div><ol>{parts}</ol></div>")
     halves = "".join(
-        f'<div class="shownSide"><strong>{escape(labels[column])}</strong>{"".join(sources)}</div>'
-        for column, sources in groups.items()
+        f'<div class="shownSide">{"".join(sources)}</div>'
+        for sources in groups.values()
         if sources
     )
     return (

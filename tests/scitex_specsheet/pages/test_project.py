@@ -1,3 +1,7 @@
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from scitex_specsheet import library, storage
@@ -86,7 +90,8 @@ def test_memos_are_kept_beside_the_repository_case(repository, specsheet_home):
     # Assert
     assert (
         library.notes(page, "memo"),
-        "seen" in (repository / ".scitex/specsheet/notes.jsonl").read_text(encoding="utf-8"),
+        "seen"
+        in (repository / ".scitex/specsheet/notes.jsonl").read_text(encoding="utf-8"),
         (specsheet_home / "notes").exists(),
     ) == ([{"text": "seen"}], True, False)
 
@@ -104,7 +109,11 @@ def test_the_build_copies_sources_with_the_configured_names(repository):
         (page / "src/clauses.md").read_bytes(),
         (kept / "clauses.md").is_symlink(),
         (page / "src/spec.md").read_bytes(),
-    ) == ((repository / "docs/spec.md").read_bytes(), True, (repository / "docs/spec.md").read_bytes())
+    ) == (
+        (repository / "docs/spec.md").read_bytes(),
+        True,
+        (repository / "docs/spec.md").read_bytes(),
+    )
 
 
 def test_a_configured_path_out_of_the_repository_is_refused(repository):
@@ -177,7 +186,9 @@ def test_adding_a_built_page_links_it_into_the_library(tmp_path):
     assert (entry.is_symlink(), entry.resolve()) == (True, page)
 
 
-def test_default_build_stays_in_the_repository_with_dotfiles(repository, tmp_path, scoped_environment):
+def test_default_build_stays_in_the_repository_with_dotfiles(
+    repository, tmp_path, scoped_environment
+):
     # Arrange
     dotfiles = tmp_path / ".dotfiles/src/.scitex"
     dotfiles.mkdir(parents=True)
@@ -187,11 +198,14 @@ def test_default_build_stays_in_the_repository_with_dotfiles(repository, tmp_pat
         page = project.prepare(repository)
     # Assert
     assert (page, (dotfiles / "specsheet/library").exists()) == (
-        repository / ".scitex/specsheet/page", False
+        repository / ".scitex/specsheet/page",
+        False,
     )
 
 
-def test_previous_home_notes_and_repository_notes_remain_visible(repository, specsheet_home):
+def test_previous_home_notes_and_repository_notes_remain_visible(
+    repository, specsheet_home
+):
     # Arrange
     kept = repository / ".scitex/specsheet"
     old = '{"scope":"memo","item":{"text":"old"}}\n'
@@ -199,13 +213,16 @@ def test_previous_home_notes_and_repository_notes_remain_visible(repository, spe
     name = storage.library_name(repository)
     previous = specsheet_home / "notes" / f"{name}.jsonl"
     previous.parent.mkdir(parents=True)
-    previous.write_text(old + '{"scope":"memo","item":{"text":"home"}}\n', encoding="utf-8")
+    previous.write_text(
+        old + '{"scope":"memo","item":{"text":"home"}}\n', encoding="utf-8"
+    )
     # Act
     page = project.prepare(repository)
     library.add_note(page, "memo", {"text": "new"})
     # Assert
     assert (library.notes(page, "memo"), "new" in previous.read_text()) == (
-        [{"text": "old"}, {"text": "home"}, {"text": "new"}], False
+        [{"text": "old"}, {"text": "home"}, {"text": "new"}],
+        False,
     )
 
 
@@ -238,7 +255,8 @@ def test_automatic_index_preserves_previous_library_directory(repository):
     alias = previous.with_name(previous.name + "-project")
     # Assert
     assert (alias.resolve(), (previous / "case.json").read_bytes()) == (
-        page, b'{"lang":"ja"}'
+        page,
+        b'{"lang":"ja"}',
     )
 
 
@@ -264,7 +282,9 @@ def test_old_source_alias_is_excluded_when_config_changes(repository):
     project.prepare(repository, clean=True)
     # Assert
     assert sorted(entry.name for entry in (page / "src").iterdir()) == [
-        "case.json", "second.md", "spec.md"
+        "case.json",
+        "second.md",
+        "spec.md",
     ]
 
 
@@ -272,9 +292,30 @@ def test_repository_case_requires_a_current_local_page(repository):
     # Arrange
     legacy_page = storage.legacy_sheet_dir(repository) / "page"
     legacy_page.mkdir(parents=True)
-    (legacy_page / "index.html").write_text("<title>Old sheet</title>", encoding="utf-8")
+    (legacy_page / "index.html").write_text(
+        "<title>Old sheet</title>", encoding="utf-8"
+    )
     # Act
     failure = pytest.raises(ValueError, match="run .*page build")
     # Assert
     with failure:
         project.page_for(repository)
+
+
+@pytest.mark.parametrize(
+    "module", sorted(path.stem for path in Path(project.__file__).parent.glob("*.py"))
+)
+def test_pages_module_imports_in_a_fresh_interpreter(module):
+    # Arrange
+    name = f"scitex_specsheet.pages.{module}"
+
+    # Act
+    result = subprocess.run(
+        [sys.executable, "-c", f"import importlib; importlib.import_module({name!r})"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    # Assert
+    assert result.returncode == 0, result.stderr

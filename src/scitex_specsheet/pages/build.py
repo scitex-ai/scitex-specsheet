@@ -13,6 +13,7 @@ from . import checkitems
 from ._case import (
     AGREEMENT_KINDS,
     AGREEMENT_STATES,
+    REFERENCES,
     check_form,
     column_labels,
     implementation_parts,
@@ -25,7 +26,7 @@ from ._media import STILL_OFFSET, check_picture, grab_still, is_jpeg_uri, media_
 from ._records import saved_records
 from ._table import LAST_CHECK, TOGETHER, pictures
 from .columns import capability_file, configured_columns
-from .excerpts import REFERENCES, prepare_excerpts
+from .excerpts import prepare_excerpts
 from .proofs import check_proofs, export_names
 from .quotes import check_verbatim, picture_entries
 from .render import WALKTHROUGH, outputs, row_was

@@ -9,7 +9,7 @@ from pathlib import Path
 import yaml
 
 from .. import storage
-from .excerpts import REFERENCES
+from ._case import REFERENCES
 
 PROJECT_DIR = storage.PROJECT_DIR
 NOT_SOURCES = {"config.yaml", "notes.jsonl", "page", REFERENCES}

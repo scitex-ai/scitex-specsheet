@@ -3,6 +3,8 @@
 import json
 import re
 
+REFERENCES = "excerpts.references.json"
+
 TASK = re.compile(r"\[([ xX])\][ \t]+(\S.*)")
 PICTURE = re.compile(
     r"[ \t\u3000]*!\[([^\]\n]+)\]\(src/([A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:png|jpe?g|svg))\)[ \t]*"

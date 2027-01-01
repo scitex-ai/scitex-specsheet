@@ -324,6 +324,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
                 matching.get(k),
                 text_excerpts.get(k, ()) if columns and f else (),
                 shared=shared,
+                documents=case.get("documents"),
             )
             + (
                 render_shown_cutouts(excerpts.get(k, ()), lang, excerpt_labels)

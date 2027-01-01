@@ -10,12 +10,13 @@ from functools import lru_cache
 from .._pdf import load_pymupdf
 from ..source import BULLETS, SPACE
 from ..storage import english_name
+from ._case import REFERENCES as REFERENCES
 from ._case import require
 from ._matching_lists import prepare_lists
 from ._table import row_keys
 from .columns import configured_columns
 
-REFERENCES = "excerpts.references.json"
+LIST_MARKER = re.compile(r"(?m)^[ \t\u3000]*(?:・|-[ \t]+)")
 
 
 def clew_functions():
@@ -309,6 +310,10 @@ def prepare_excerpts(case, src, *, on_new_source=None):
     return rendered, captured, images
 
 
+def _cell_words(text):
+    return SPACE.sub("", LIST_MARKER.sub("", text))
+
+
 def render_parts(entries, rows, documents, previous, opened, pdf):
     @lru_cache(maxsize=32)
     def load_page(name, number):
@@ -331,11 +336,11 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
         cutout = settings.get("cutout", False)
         if not show_quote or cutout == "shown":
             cell = (
-                " ".join(aligned)
+                "\n".join(aligned)
                 if column == "proposal" and aligned
                 else row.get(column, "").translate(BULLETS)
             )
-            cell = SPACE.sub("", cell)
+            cell = _cell_words(cell)
         if cutout:
             images.add(name)
         artifact = {"path": name}
@@ -358,7 +363,7 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
                 read_box=read_box,
             )
             if not show_quote or cutout == "shown":
-                in_cell = SPACE.sub("", display["quote"]) in cell
+                in_cell = _cell_words(display["quote"]) in cell
                 require(
                     show_quote or in_cell,
                     f"{where}: show_quote is false but the quote is missing from the {column} cell",

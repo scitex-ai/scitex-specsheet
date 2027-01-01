@@ -12,7 +12,7 @@ from .. import storage
 from .excerpts import REFERENCES
 
 PROJECT_DIR = storage.PROJECT_DIR
-NOT_SOURCES = {"config.yaml", "notes.jsonl", "page"}
+NOT_SOURCES = {"config.yaml", "notes.jsonl", "page", REFERENCES}
 
 
 def _config(path):
@@ -313,14 +313,17 @@ def prepare(folder, clean=False):
     case = kept / "case.json"
     if case.is_symlink():
         raise ValueError(f"{case}: use a real case.json file")
+    imported = None
     if not case.is_file():
         previous = storage.legacy_sheet_dir(folder)
         if not previous.is_symlink() and (previous / "case.json").is_file():
-            _import(previous, kept, folder)
+            imported = previous
+            _import(imported, kept, folder)
         elif (folder / "src/case.json").is_file():
             if not (folder / ".git").exists():
                 return folder
-            _import(folder / "src", kept, folder)
+            imported = folder / "src"
+            _import(imported, kept, folder)
         else:
             raise ValueError(
                 f"{folder}: no case.json found. Put it in src/ or .scitex/specsheet/."
@@ -337,6 +340,9 @@ def prepare(folder, clean=False):
     if clean and source.exists():
         _clear(source)
     source.mkdir(parents=True, exist_ok=True)
+    if imported and (imported / REFERENCES).is_file():
+        # Compare the first repository build with the last standalone one.
+        shutil.copyfile(imported / REFERENCES, source / REFERENCES)
     for name, path in paths.items():
         target = source / name
         if target.is_symlink():

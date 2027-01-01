@@ -11,6 +11,7 @@
  .columnPrint th,.columnPrint td{vertical-align:top;padding:2pt 5pt;border:1px solid #888;overflow-wrap:anywhere}
  .columnPrint th{color:white;background:#142f49;text-align:left;print-color-adjust:exact}
  .columnPrint .cellHead,.columnPrint .cellBody{padding:0}
+ .columnPrint .cellHead>small{display:block}
  .columnPrint :is(small,.by,.togetherNote){font-size:8pt!important}
  .columnPrint img{max-width:100%;height:auto}
  .columnPrintReady header .version,.columnPrintReady #historyList small{font-size:8pt}

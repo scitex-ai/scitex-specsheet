@@ -19,6 +19,7 @@ def print_case(tmp_path, browser_page):
         dict(
             case["rows"][0],
             ref=f"Clause {n:02d}",
+            source="manual.pdf",
             spec=f"Start clause {n:02d}.\n" + "The table lamp is green.\n" * 7 + f"End clause {n:02d}.",
         )
         for n in range(1, 19)
@@ -67,3 +68,15 @@ def test_pdf_repeats_the_chosen_headers_in_landscape_and_keeps_rows_intact(print
                 bool(page.search_for(f"End clause {n:02d}."))
                 for page in document
             ) == 1
+
+
+def test_printed_source_and_row_number_have_separate_lines(print_case):
+    # Arrange
+    pymupdf = load_pymupdf()
+
+    # Act
+    with pymupdf.open(stream=print_case) as document:
+        text = document[0].get_text()
+
+    # Assert
+    assert "manual.pdf\nClause 01" in text

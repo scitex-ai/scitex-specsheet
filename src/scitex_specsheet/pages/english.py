@@ -441,6 +441,13 @@ FILES = {
     "column-print.css": (),
     "column-print.js": (),
     "excerpts.css": (),
+    "paper.css": (),
+    "paper.js": (
+        ("`元の PDF（${p.name}）の ${p.page} ページ`", "`${p.name}, PDF page ${p.page}`"),
+        ('"（押すとページを開く）"', '" (press to open the page)"'),
+        ('"閉じる"', '"Close"'),
+        ("`（全 ${p.pages} ページ）`", "` (${p.pages} pages)`"),
+    ),
     "excerpts.js": (),
     "matching-lists.css": (),
     "matching-lists.js": (),

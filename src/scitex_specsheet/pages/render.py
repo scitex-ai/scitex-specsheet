@@ -10,6 +10,7 @@ from string import Template
 from ._case import column_labels, japanese, read_object, require, say
 from ._excerpt_html import render_excerpts
 from ._matching_lists import prepare_lists
+from ._pdf_mark import has_pdf_marks
 from ._table import (
     CHECKS_LABEL,
     LAST_CHECK,
@@ -321,7 +322,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
                 item_words,
                 columns,
                 matching.get(k),
-                excerpts.get(k, ()) if columns and f else (),
+                excerpts.get(k, ()) if f else (),
                 shared=shared,
                 documents=case.get("documents"),
             )
@@ -362,6 +363,10 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         assets.extend(("excerpts.css", "excerpts.js"))
         html = html.replace("</head>", '<link rel="stylesheet" href="src/excerpts.css"></head>', 1)
         html = html.replace("</body>", '<script src="src/excerpts.js"></script></body>', 1)
+    if has_pdf_marks(excerpts):
+        assets.extend(("paper.css", "paper.js"))
+        html = html.replace("</head>", '<link rel="stylesheet" href="src/paper.css"></head>', 1)
+        html = html.replace("</body>", '<script src="src/paper.js"></script></body>', 1)
     if matching:
         assets.extend(("matching-lists.css", "matching-lists.js"))
         html = html.replace("</head>", '<link rel="stylesheet" href="src/matching-lists.css"></head>', 1)

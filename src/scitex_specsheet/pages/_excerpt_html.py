@@ -38,6 +38,8 @@ def render_excerpts(excerpts, lang, labels=None, *, column=None):
         return ""
     blocks = []
     for excerpt in excerpts:
+        if any("only" in part for part in excerpt["parts"]):
+            continue
         if column is not None and excerpt["column"] != column:
             continue
         source = excerpt.get("label", excerpt["document"])

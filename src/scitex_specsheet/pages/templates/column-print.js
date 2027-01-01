@@ -40,7 +40,7 @@
             continue;
           }
           const content = block.querySelector(':scope > [data-column="' + column + '"]').cloneNode(true);
-          content.querySelectorAll(".excerptCutout, .excerptToggle").forEach(el => el.remove());
+          content.querySelectorAll(".excerptCutout, .excerptToggle, .paperOpen").forEach(el => el.remove());
           if (column === "implementation") {
             content.querySelectorAll("img.thumb, a[data-time]").forEach(el => el.remove());
           }

@@ -16,7 +16,7 @@ from scitex_specsheet.pages import build
 WIDTHS = [1_060, 1_280, 1_500, 390]
 
 
-def open_chaptered_video(job, draft, page, width):
+def open_chaptered_video(job, draft, page, width, height=850):
     path, case = draft
     case["chapters"] = [
         {
@@ -30,7 +30,7 @@ def open_chaptered_video(job, draft, page, width):
     ]
     write_case((path, case))
     build.run(job, True)
-    page.set_viewport_size({"width": width, "height": 850})
+    page.set_viewport_size({"width": width, "height": height})
     page.goto((job / "index.html").as_uri())
     player = page.locator("#player")
     player.wait_for(state="visible")
@@ -192,8 +192,8 @@ def test_video_chapter_actions_update_tooltip_and_set_playback_speed(
     ) == (shortcut_selected, selected_text, 1.5)
 
 
-def open_memo_page(job, draft, page, width):
-    open_chaptered_video(job, draft, page, width)
+def open_memo_page(job, draft, page, width, height=850):
+    open_chaptered_video(job, draft, page, width, height)
     page.locator('label:has(input[name="party"][value="client"])').click()
     movie = page.locator("#movie")
     movie.scroll_into_view_if_needed()
@@ -215,8 +215,7 @@ def open_fullscreen_memo(job, draft, page, width):
 def test_memo_shortcut_leaves_a_visible_movie_in_place(job, draft, browser_page, width):
     # Arrange
     page = browser_page
-    movie = open_memo_page(job, draft, page, width)
-    page.set_viewport_size({"width": width, "height": 1_080})
+    movie = open_memo_page(job, draft, page, width, height=1_080)
     entry = page.locator("#entry")
     entry.fill("The queue display was checked.\n" * 40)
     page.keyboard.press("Control+Enter")
@@ -243,9 +242,8 @@ def test_mobile_memo_shortcut_scrolls_only_enough_to_fit_the_entry(
 ):
     # Arrange
     page = browser_page
-    movie = open_memo_page(job, draft, page, 390)
     # A low window, so that the end of the entry is cut off.
-    page.set_viewport_size({"width": 390, "height": 740})
+    movie = open_memo_page(job, draft, page, 390, height=740)
     entry = page.locator("#entry")
     film_before = movie.bounding_box()
     clipped = entry.evaluate("""el => {

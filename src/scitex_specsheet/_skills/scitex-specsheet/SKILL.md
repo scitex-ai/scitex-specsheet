@@ -23,6 +23,7 @@ proposal, then the implementation, with links to video chapters.
 | [06_case-file.md](06_case-file.md) | `case.json`, the source of a page |
 | [07_video.md](07_video.md) | How the chaptered video is made |
 | [08_columns-and-excerpts.md](08_columns-and-excerpts.md) | Display and print columns, quote PDF sources |
+| [09_proof-and-checks.md](09_proof-and-checks.md) | Proof entries and checks that follow a proposal |
 
 ## What this package does
 

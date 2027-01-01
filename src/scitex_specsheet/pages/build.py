@@ -158,10 +158,15 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
     missing = [
         str(row.get("ref", i))
         for i, row in enumerate(case["rows"])
-        if isinstance(row, dict) and "checks" not in row and not (row.get("statements") and len(row["statements"]) == len(row["proposal"]))
+        if isinstance(row, dict)
+        and "checks" not in row
+        and not (
+            row.get("statements") and len(row["statements"]) == len(row["proposal"])
+        )
     ]
     require(
-        not missing or not any("checks" in row for row in case["rows"] if isinstance(row, dict)),
+        not missing
+        or not any("checks" in row for row in case["rows"] if isinstance(row, dict)),
         f"checks missing on rows: {', '.join(missing)}",
     )
     # Every tick records the version of the page it was made on.
@@ -215,7 +220,10 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
             capability_file(row, src, case.get("documents"))
         if row.get("capability"):
             fields(row, "capability capability_source", f"row {i}")
-        require(isinstance(row.get("clips", [] if not video else None), list), f"row {i}.clips must be a list")
+        require(
+            isinstance(row.get("clips", [] if not video else None), list),
+            f"row {i}.clips must be a list",
+        )
         checks = row.get("checks", [])
         done = (
             r"\S(.*\S)?[ただ]" if japanese(case) and not check_ending else r"\S(.*\S)?"
@@ -243,9 +251,7 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
     for where, text, clips in implementation_parts(case):
         check_pictures(text, src, where)
         for clip in clips:
-            require(
-                video, f"{where}.clips: set the main video before adding clips"
-            )
+            require(video, f"{where}.clips: set the main video before adding clips")
             fields(clip, "id title", f"{where}.clip")
             key = clip["id"]
             require(

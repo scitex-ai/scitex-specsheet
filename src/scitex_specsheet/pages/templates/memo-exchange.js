@@ -4,6 +4,7 @@
   const bare = t => t.replace(/\s/g,"");
   const joined = parts => parts.reduce((o,l) => o+(/[\x21-\x7e]$/.test(o) && /^[\x21-\x7e]/.test(l) ? " " : "")+l, "");
   const FILM = "動画へのメモ", FILM_END = "動画へのメモおわり";
+  const ROW_MEMOS = "行のメモ", ROW_MEMOS_END = "行のメモ / END";
   const signs = {"✓":"tick","取消":"untick","追加":"add","変更":"edit","削除":"remove","実装":"text"};
   function parsed(entry) {
     const gap = entry.indexOf(" "), rest = entry.slice(gap+1), at = rest.lastIndexOf("（");
@@ -22,14 +23,14 @@
     for (const l of lines.slice(from+1)) {
       if (film) {
         const m = /^▶ ((?:\d+:)?\d+:\d\d)　(.*)（([^（）]*?) ?(\d{4})\/(\d\d)\/(\d\d) (\d\d):(\d\d)）$/.exec(l);
-        if (l === FILM_END) film = null;
+        if ([FILM_END, ROW_MEMOS_END, "Row memos / END"].includes(l)) film = null;
         else if (m) noted.push({time:m[1].split(":").reduce((a,b) => a*60+Number(b),0),chapter:m[2],who:m[3],
           date:new Date(m[4],m[5]-1,m[6],m[7],m[8]).toISOString(),lines:[]});
         else if (l.startsWith("｜") && noted.length) noted.at(-1).lines.push(l.slice(1));
         else if (l) rest.push(l);
         continue;
       }
-      if (l === FILM) { film = true; continue; }
+      if ([FILM, ROW_MEMOS, "Row memos"].includes(l)) { film = true; continue; }
       if (body) {  // an edited 実装, up to its end; a line without the bar was wrapped by a mail program
         if (l === "実装おわり") body = null;
         else if (l.startsWith("｜")) body.push(l.slice(1));
@@ -53,7 +54,10 @@
       const text = n.lines.join("\n").trim();
       if (!text) continue;
       if (timeline().some(o => o.date.slice(0,16) === n.date.slice(0,16) && bare(o.text) === bare(text))) { known++; continue; }
-      fresh.push({time:n.time,file:mainSource,chapter:n.chapter,rev:1,id:++id,text,date:n.date,party:bare(n.who) === bare(client) ? "client" : "vendor"});
+      const row = / \[row:([^\]]+)\]$/.exec(n.chapter);
+      fresh.push({time:n.time,file:row ? "" : mainSource,row:row ? decodeURIComponent(row[1]) : undefined,
+        chapter:row ? n.chapter.slice(0, row.index) : n.chapter,rev:1,id:++id,text,date:n.date,
+        party:bare(n.who) === bare(client) ? "client" : "vendor"});
     }
     for (const {heading:name,entries} of groups) {
       const list = lists.find(l => bare(heading(l)) === bare(name));
@@ -167,20 +171,23 @@
     let added = 0;
     try {
       const data = JSON.parse(await file.text());
-      if (data.format !== "specsheet-notes/v2" || data.video !== mainSource || !Array.isArray(data.notes)) throw 0;
+      if (data.format !== "specsheet-notes/v2" || !Array.isArray(data.notes)) throw 0;
+      const sameFilm = data.video === mainSource;
+      if (!sameFilm && !data.notes.some(n => n && isRowNote(n))) throw 0;
       const have = new Set(timeline().map(n => n.date+"\n"+n.text));
       // Imported notes are renumbered after ours; their own versions stay together.
       const offset = Math.max(0,...timeline().map(n => n.id));
       const ids = new Map();
       for (const n of data.notes) {
-        if (!valid(n) || have.has(n.date+"\n"+n.text)) continue;
-        if (!ids.has(n.id)) ids.set(n.id, offset+ids.size+1);
+        if (!valid(n) || (!sameFilm && !isRowNote(n)) || have.has(n.date+"\n"+n.text)) continue;
+        const key = memoKey(n);
+        if (!ids.has(key)) ids.set(key, offset+ids.size+1);
         const party = n.party === "client" ? "client" : "vendor";
-        store({time:n.time,file:n.file,chapter:String(n.chapter ?? ""),start:n.start,rev:n.rev,id:ids.get(n.id),
+        store({time:n.time,file:n.file,row:n.row,version:n.version,chapter:String(n.chapter ?? ""),start:n.start,rev:n.rev,id:ids.get(key),
                text:n.text,date:n.date,party});
         added++;
       }
-      added += addTicks(data);
+      if (sameFilm) added += addTicks(data);
       render();
       info.textContent = added+"件の記録を読み込みました。"+info.textContent;
     } catch {

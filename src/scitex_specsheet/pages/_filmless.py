@@ -34,7 +34,7 @@ def layout(html, files, template, lang):
         files["src/viewer.js"], "src/column-print.js" in files
     )
     files["src/memo.js"] = memo(
-        files["src/memo.js"], (template / "row-memos.js").read_bytes(), lang
+        files["src/memo.js"], (template / "row-memos.js").read_bytes()
     )
     files["src/marks.js"] = marks(files["src/marks.js"], lang)
     if "src/column-print.js" in files:
@@ -94,9 +94,8 @@ def viewer(script, columns):
     return script
 
 
-def memo(script, fragment, lang):
+def memo(script, fragment):
     # Keep the existing store, revision history and exchange formats for row notes.
-    row_notes = "行のメモ" if lang == "ja" else "Row memos"
     edits = (
         (b"  read();\n  start(here());", fragment + b"  read();\n  start(here());"),
         (
@@ -112,32 +111,8 @@ def memo(script, fragment, lang):
             b".catch(() => { reportRowSave(item, false, sent); shared =",
         ),
         (
-            b"store({time:item.time,file:item.file,chapter:item.chapter,",
-            b"store({time:item.time,file:item.file,row:item.row,version:item.version,chapter:item.chapter,",
-        ),
-        (
-            b"const jumpTo = button(",
-            b'const jumpTo = item.row ? document.createTextNode("") : button(',
-        ),
-        (
             b'    if (list.querySelector("textarea")) return confirms();\n    list.replaceChildren();',
             b'    const histories = [list, ...Array.from(rowMemos.values(), row => row.history)];\n    if (histories.some(history => history.querySelector("textarea"))) return confirms();\n    for (const history of histories) history.replaceChildren();',
-        ),
-        (
-            b"store({time:n.time,file:n.file,chapter:",
-            b"store({time:n.time,file:n.file,row:n.row,version:n.version,chapter:",
-        ),
-        (
-            b'label(n)+"\xef\xbc\x88"+who(n.party)',
-            b'(label(n) + (n.row ? " [row:" + encodeURIComponent(n.row) + "]" : ""))+"\xef\xbc\x88"+who(n.party)',
-        ),
-        (
-            b"      fresh.push({time:n.time,file:mainSource,chapter:n.chapter,",
-            b"      const row = / \\[row:([^\\]]+)\\]$/.exec(n.chapter);\n      fresh.push({time:n.time,file:mainSource,row:row ? decodeURIComponent(row[1]) : undefined,chapter:row ? n.chapter.slice(0, row.index) : n.chapter,",
-        ),
-        (
-            re.compile(rb'const FILM = "[^"]+", FILM_END = "[^"]+";'),
-            f'const FILM = "{row_notes}", FILM_END = "{row_notes} / END";'.encode(),
         ),
     )
     for anchor, replacement in edits:

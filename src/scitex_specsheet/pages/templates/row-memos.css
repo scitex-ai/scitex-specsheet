@@ -10,6 +10,9 @@ body[data-filmless] > #notebook .noteActions { display:flex; flex-wrap:wrap }
 .rowMemo { grid-column:1/-1; padding:6px 12px; background:#f2f6fb }
 .rowMemo form { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
 .rowMemo textarea { flex:1 1 14em; min-width:0 }
+.rowMemo form[hidden] { display:none }
+.rowMemo .addMemo { border:0; background:none; color:#43536a; padding:3px 7px; min-height:26px }
+.rowMemo .addMemo:hover, .rowMemo .addMemo:focus-visible { background:#eaf1f7; color:#142f49 }
 @media screen and (max-width:600px) {
   .rowMemo { position:sticky; left:44px; box-sizing:border-box; max-width:calc(100vw - 56px) }
 }

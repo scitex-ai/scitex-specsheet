@@ -199,7 +199,7 @@ def page_file(name, lang):
 def outputs(case, rates, saved=(), was=None, client=False, src=None, check_ending="", *, excerpts=None, warn_lists=False):
     video = case.get("video", "")
     columns = configured_columns(case, Path(src) if src is not None else None)
-    filmless = not video and not case.get("draft", False)
+    filmless = not video
     if filmless and columns:
         columns = [column for column in columns if column["key"] != "video"]
     case, matching = prepare_lists(case, columns, warn=warn_lists)

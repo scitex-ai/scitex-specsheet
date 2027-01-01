@@ -205,6 +205,11 @@ MARKS_JS = [
 ]
 
 MEMO_JS = [
+    ('"行 "+refOf(item.row)', '"Row "+refOf(item.row)'),
+    (
+        'const ROW_MEMOS = "行のメモ", ROW_MEMOS_END = "行のメモ / END";',
+        'const ROW_MEMOS = "Row memos", ROW_MEMOS_END = "Row memos / END";',
+    ),
     (
         '"上の「あなたは」を選ぶと使えます"',
         '"Choose \\"You are\\" at the top to use this"',
@@ -284,8 +289,8 @@ MEMO_JS = [
         '"No new ticks or changes since this version."',
     ),
     (
-        '"動画のメモ "+left.size+" 件は、チェックを外してあるので、入れていません。"',
-        '"Video notes left out because they are unticked: "+left.size',
+        '"動画のメモ "+left+" 件は、チェックを外してあるので、入れていません。"',
+        '"Video notes left out because they are unticked: "+left',
     ),
     ('name+" をダウンロードに置きました。"', 'name+" is in your downloads."'),
     (

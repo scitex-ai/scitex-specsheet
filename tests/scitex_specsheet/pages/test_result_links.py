@@ -143,16 +143,17 @@ def test_result_links_render_the_same_after_editing(job, browser_page):
     path = src / "case.json"
     case = json.loads(path.read_text(encoding="utf-8"))
     case["rows"][0]["implementation"] = f"{TARGET}\nInitial reading"
+    case["version"] = "version v1.0 2030-01-01 09:00"
+    case["lang"] = "en"
     case["rows"][0]["checks"] = ["The sample result is readable."]
+    case["rows"][1]["checks"] = ["The receipt is legible."]
     path.write_text(json.dumps(case), encoding="utf-8")
     build.run(job, True)
     page = browser_page
     page.goto((job / "index.html").as_uri())
     page.locator('label:has(input[name="party"][value="vendor"])').click()
     own = page.locator("article[data-row] .own").first
-    expected = (
-        f"{TARGET}\n[Public result](https://example.org/report?lang=en&mode=plain)\n{BRACKETS}"
-    )
+    expected = f"{TARGET}\n[Public result](https://example.org/report?lang=en&mode=plain)\n{BRACKETS}"
     # Act
     own.locator("p").last.dblclick()
     editor = own.locator("textarea")

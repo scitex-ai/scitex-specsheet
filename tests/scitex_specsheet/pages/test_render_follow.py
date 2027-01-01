@@ -11,7 +11,7 @@ browser_page = test_render_agreed.browser_page
 draft = test_render_agreed.draft
 
 
-def open_follow_page(job, draft, page, width):
+def open_follow_page(job, draft, page, width, *, with_checks=False):
     case = draft[1]
     case["lang"] = "en"
     starts = [0, 1, 2, 2, 3, 3.5, 3.6, 3.8]
@@ -27,7 +27,9 @@ def open_follow_page(job, draft, page, width):
         )
         for index, seconds in enumerate(starts, 1)
     ]
-    case["rows"][0]["checks"] = ["The display is legible."]
+    if with_checks:
+        for row in case["rows"]:
+            row["checks"] = ["The display is legible."]
     (job / "src/spec.md").write_text(
         "\n".join(row["spec"] for row in case["rows"]), encoding="utf-8"
     )
@@ -88,7 +90,7 @@ def test_follow_pauses_for_table_writing_but_follows_during_film_memo(
 ):
     # Arrange
     page = browser_page
-    open_follow_page(job, draft, page, 1_440)
+    open_follow_page(job, draft, page, 1_440, with_checks=True)
     page.locator('label:has(input[name="party"][value="vendor"])').click()
     page.locator("article[data-row] .own").first.dblclick()
     editor = page.locator("article[data-row] .own textarea").first
@@ -98,7 +100,7 @@ def test_follow_pauses_for_table_writing_but_follows_during_film_memo(
     # Act
     seek(page, 1.2, 1)
     while_editing = position(page)
-    editor.press("Escape")
+    page.locator("article[data-row] .own .dropText").first.click()
     page.locator("#memo").click()
     page.locator("#entry").fill("Checking the display.")
     seek(page, 2.2, 2)

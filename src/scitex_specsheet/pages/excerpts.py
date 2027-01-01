@@ -234,6 +234,8 @@ def read_part(
         scale = min(2, 1400 / max(clip.width, clip.height))
         image = page.get_pixmap(matrix=pdf.Matrix(scale, scale), clip=clip)
         result["picture"] = b64encode(image.tobytes("png")).decode("ascii")
+        if cutout == "shown":
+            result["paper_size"] = (clip.width, clip.height)
     return result, {
         "kind": "spatial",
         "page": part["page"],
@@ -326,14 +328,14 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
             f"{ref}, {name}: row show_quote must be true or false",
         )
         show_quote = row_show and settings.get("show_quote", True)
-        if not show_quote:
+        cutout = settings.get("cutout", False)
+        if not show_quote or cutout == "shown":
             cell = (
                 " ".join(aligned)
                 if column == "proposal" and aligned
                 else row.get(column, "").translate(BULLETS)
             )
             cell = SPACE.sub("", cell)
-        cutout = settings.get("cutout", False)
         if cutout:
             images.add(name)
         artifact = {"path": name}
@@ -355,11 +357,14 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
                 read_page=read_page,
                 read_box=read_box,
             )
-            if not show_quote:
+            if not show_quote or cutout == "shown":
+                in_cell = SPACE.sub("", display["quote"]) in cell
                 require(
-                    SPACE.sub("", display["quote"]) in cell,
+                    show_quote or in_cell,
                     f"{where}: show_quote is false but the quote is missing from the {column} cell",
                 )
+                if cutout == "shown":
+                    display["quote_in_cell"] = in_cell
             parts.append(display)
             references.append({"artifact": artifact, "selector": selector})
         rendered.setdefault(key, []).append(

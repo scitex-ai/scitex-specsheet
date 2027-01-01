@@ -538,6 +538,7 @@ def shown_case(source):
     with load_pymupdf().open(src / "manual.pdf") as pdf:
         pdf[1].insert_text((40, 110), words)
         pdf.saveIncr()
+    case["rows"][0]["spec"] = "The signal says Green light."
     case["rows"][0]["excerpts"][0]["parts"][1]["quote"] = words
     yield case, src
 
@@ -566,18 +567,18 @@ def test_shown_cutout_places_each_picture_below_its_page_and_words(shown_page):
     labels_and_order = parts.evaluate_all("""parts => parts.map(part => {
       const picture = part.querySelector('.excerptShown img');
       return [part.querySelector('.excerptPage').textContent,
-        part.querySelector('q').compareDocumentPosition(picture),
+        part.querySelector('q')?.compareDocumentPosition(picture) ?? null,
         picture.alt];
     })""")
 
     # Assert
     assert labels_and_order == [
-        ["PDF page 1", 4, "manual.pdf, PDF page 1"],
+        ["PDF page 1", None, "manual.pdf, PDF page 1"],
         ["page 8", 4, "manual.pdf, page 8"],
     ]
 
 
-def test_shown_picture_stands_in_the_legacy_spec_cell(shown_case, browser_page):
+def test_shown_pictures_stand_below_the_legacy_row(shown_case, browser_page):
     # Arrange
     case, src = shown_case
     case.pop("columns")
@@ -587,7 +588,7 @@ def test_shown_picture_stands_in_the_legacy_spec_cell(shown_case, browser_page):
 
     # Act
     browser_page.goto((src.parent / "index.html").as_uri())
-    spec = browser_page.locator("article > div:first-child > .cellBody").first
+    spec = browser_page.locator("article + .shownExcerpts").first
     images = spec.locator(".excerptShown img").count()
 
     # Assert
@@ -619,20 +620,22 @@ def test_shown_cutout_has_no_show_button(shown_page):
 
 
 @pytest.mark.parametrize("width", [1_440, 390], ids=["desktop", "phone"])
-def test_shown_picture_fits_its_column_after_reopening(shown_page, width):
+def test_shown_picture_stays_visible_after_folding(shown_page, width):
     # Arrange
     shown_page.set_viewport_size({"width": width, "height": 800})
     header = shown_page.locator('.columns > [data-column="spec"]')
-    header.locator("[data-fold]").click()
 
     # Act
-    header.locator(".reopen").click()
+    header.locator("[data-fold]").click()
     fits = shown_page.locator(".excerptShown img").last.evaluate("""image => {
       const picture = image.getBoundingClientRect();
-      const column = image.closest('[data-column]').getBoundingClientRect();
-      return picture.width > 0 && picture.width <= image.naturalWidth &&
-        picture.left >= Math.max(column.left, 0) &&
-        picture.right <= Math.min(column.right, innerWidth);
+      const side = image.closest('.shownSide').getBoundingClientRect();
+      const strip = image.closest('.shownExcerpts').getBoundingClientRect();
+      return picture.width > 0 && picture.left >= side.left &&
+        picture.right <= Math.min(side.right, innerWidth) &&
+        Math.abs(side.width - (strip.width - 2 * parseFloat(
+          getComputedStyle(image.closest('.shownExcerpts')).paddingLeft
+        ))) < 1;
     }""")
 
     # Assert
@@ -711,6 +714,134 @@ def test_print_retains_both_shown_pictures_without_splitting(shown_page):
 
     # Assert
     assert pictures == [[True, "avoid"], [True, "avoid"]]
+
+
+@pytest.fixture
+def wide_shown_page(shown_case, browser_page):
+    case, src = shown_case
+    case["columns"].extend(
+        [
+            choice("capability", "Capability"),
+            choice("implementation", "Work"),
+            choice("checks", "Checks"),
+        ]
+    )
+    case["capability_open"] = True
+    words = (
+        "Check the garden entrance, turn the switch and record the indicator status."
+    ).ljust(75, ".")
+    with load_pymupdf().open(src / "manual.pdf") as pdf:
+        pdf[1].insert_text((40, 170), words, fontname="cour", fontsize=10)
+        pdf.saveIncr()
+    row = case["rows"][0]
+    row["proposal"] = words
+    row["excerpts"].append(
+        {
+            "column": "proposal",
+            "document": "manual.pdf",
+            "parts": [{"page": 2, "quote": words}],
+        }
+    )
+    parts, _, _ = prepare_excerpts(case, src)
+    for name, data in outputs(case, {}, excerpts=parts).items():
+        (src.parent / name).write_bytes(data)
+    browser_page.goto((src.parent / "index.html").as_uri())
+    yield browser_page
+
+
+@pytest.mark.parametrize("width, direction", [(1_440, "across"), (390, "down")])
+def test_shown_sides_follow_the_viewport(wide_shown_page, width, direction):
+    # Arrange
+    wide_shown_page.set_viewport_size({"width": width, "height": 800})
+    sides = wide_shown_page.locator(".shownSide")
+
+    # Act
+    layout = sides.evaluate_all("""sides => {
+      const [spec, proposal] = sides.map(side => side.getBoundingClientRect());
+      return spec.right <= proposal.left ? 'across' : spec.bottom <= proposal.top ? 'down' : 'overlap';
+    }""")
+
+    # Assert
+    assert layout == direction
+
+
+def test_a_folded_strip_cannot_cover_the_shown_pictures(wide_shown_page):
+    # Arrange
+    page = wide_shown_page
+    page.set_viewport_size({"width": 1440, "height": 800})
+    capability = page.locator('.columns > [data-column="capability"]')
+    capability.locator("[data-fold]").first.click()
+    picture = page.locator(".shownSide").last.locator("img[style]")
+
+    # Act
+    unobstructed = picture.evaluate("""image => {
+      const {left, top, width, height} = image.getBoundingClientRect();
+      return [1, width / 2, width - 1].every(x =>
+        document.elementFromPoint(left + x, top + height / 2) === image);
+    }""")
+
+    # Assert
+    assert unobstructed
+
+
+def test_wide_cutout_prints_readably_with_five_columns(wide_shown_page):
+    # Arrange
+    original_width = 450
+
+    # Act
+    data = wide_shown_page.pdf(prefer_css_page_size=True, print_background=True)
+    with load_pymupdf().open(stream=data, filetype="pdf") as printed:
+        pictures = [
+            image["bbox"] for page in printed for image in page.get_image_info()
+        ]
+        widest = max(right - left for left, _, right, _ in pictures)
+
+    # Assert
+    assert original_width * 0.65 <= widest <= original_width + 6
+
+
+def test_cutouts_stay_with_their_row_on_paper_when_they_fit(wide_shown_page):
+    # Arrange
+    page = wide_shown_page
+
+    # Act
+    data = page.pdf(prefer_css_page_size=True, print_background=True)
+    with load_pymupdf().open(stream=data, filetype="pdf") as printed:
+        counts = [
+            len(sheet.get_image_info())
+            for sheet in printed
+            if "Test A" in sheet.get_text()
+        ]
+
+    # Assert
+    assert counts == [3]
+
+
+def test_shown_cutout_keeps_the_unchecked_label(shown_case):
+    # Arrange
+    case, src = shown_case
+    case["rows"][0]["excerpts"][0]["parts"] = [
+        {"page": 3, "quote": "Green light", "bbox": [30, 40, 90, 72]}
+    ]
+
+    # Act
+    parts, _, _ = prepare_excerpts(case, src)
+    html = outputs(case, {}, excerpts=parts)["index.html"]
+
+    # Assert
+    assert b"not checked by program" in html
+
+
+def test_short_cutout_keeps_its_paper_width_on_screen(wide_shown_page):
+    # Arrange
+    image = wide_shown_page.locator(".shownSide img[style]").first
+
+    # Act
+    ratio = image.evaluate("""image => image.getBoundingClientRect().width /
+      (parseFloat(image.style.getPropertyValue('--paper-width')) * 4 / 3)""")
+
+    # Assert
+    assert ratio == pytest.approx(1, abs=0.002)
 
 
 @pytest.fixture

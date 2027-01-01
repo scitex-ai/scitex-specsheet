@@ -8,7 +8,7 @@ from pathlib import Path
 from string import Template
 
 from ._case import column_labels, japanese, read_object, require, say
-from ._excerpt_html import render_excerpts, shown_cutout_assets
+from ._excerpt_html import render_excerpts, render_shown_cutouts, shown_cutout_assets
 from ._matching_lists import prepare_lists
 from ._table import (
     CHECKS_LABEL,
@@ -208,8 +208,8 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         else set()
     )
     excerpts = excerpts or {}
-    inline = {
-        key: [excerpt for excerpt in group if columns or excerpt.get("cutout_shown")]
+    text_excerpts = {
+        key: [excerpt for excerpt in group if not excerpt.get("cutout_shown")]
         for key, group in excerpts.items()
     }
     excerpt_labels = column_labels(case) | {column["key"]: column["label"] for column in columns or ()}
@@ -318,12 +318,17 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
                 item_words,
                 columns,
                 matching.get(k),
-                inline.get(k, ()) if f else (),
+                text_excerpts.get(k, ()) if columns and f else (),
                 shared=shared,
             )
             + (
+                render_shown_cutouts(excerpts.get(k, ()), lang, excerpt_labels)
+                if f
+                else ""
+            )
+            + (
                 render_excerpts(
-                    [part for part in excerpts.get(k, ()) if not part.get("cutout_shown")],
+                    text_excerpts.get(k, ()),
                     lang,
                     excerpt_labels,
                 )
@@ -453,7 +458,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
     )
     if shown_cutouts:
         shown_cutout_assets(files)
-    if not columns and (shown_cutouts or shared and 'class="proofSources"' in html):
+    if not columns and shared and 'class="proofSources"' in html:
         files["src/viewer.js"] = files["src/viewer.js"].replace(
             b"article a", b"article a[data-time]"
         )

@@ -23,9 +23,11 @@ def excerpt_part(part, lang, *, label_printed=False, show_quote=True, shown_name
     cutout = ""
     if "picture" in part and shown_name is not None:
         alt = escape(f"{shown_name}, {page}")
+        width, height = part["paper_size"]
         cutout = (
             '<a class="excerptShown excerptOpen" href="#" aria-expanded="false">'
-            f'<img alt="{alt}" src="data:image/png;base64,{part["picture"]}">'
+            f'<img alt="{alt}" style="--paper-width:{width:.4f}pt;'
+            f'--paper-aspect:{width / height:.6f}" src="data:image/png;base64,{part["picture"]}">'
             f'</a><span class="excerptCutout" hidden><span>{label}</span>'
             f'<img alt="{alt}"></span>'
         )
@@ -56,7 +58,6 @@ def render_excerpts(excerpts, lang, labels=None, *, column=None):
                 lang,
                 label_printed=column is not None,
                 show_quote=excerpt.get("show_quote", True),
-                shown_name=source if excerpt.get("cutout_shown") else None,
             )
             for part in excerpt["parts"]
         )
@@ -68,16 +69,42 @@ def render_excerpts(excerpts, lang, labels=None, *, column=None):
     )
 
 
+def render_shown_cutouts(excerpts, lang, labels):
+    """Place the pictures of each source column together beneath the row."""
+    groups = {"spec": [], "proposal": []}
+    for excerpt in excerpts:
+        if not excerpt.get("cutout_shown"):
+            continue
+        source = excerpt.get("label", excerpt["document"])
+        parts = "".join(
+            excerpt_part(
+                part,
+                lang,
+                label_printed=True,
+                show_quote=not part["quote_in_cell"],
+                shown_name=source,
+            )
+            for part in excerpt["parts"]
+        )
+        groups[excerpt["column"]].append(
+            f"<div><strong>{escape(source)}</strong><ol>{parts}</ol></div>"
+        )
+    halves = "".join(
+        f'<div class="shownSide"><strong>{escape(labels[column])}</strong>{"".join(sources)}</div>'
+        for column, sources in groups.items()
+        if sources
+    )
+    return (
+        f'\n<section class="rowExcerpts shownExcerpts">{halves}</section>'
+        if halves
+        else ""
+    )
+
+
 def shown_cutout_assets(files):
     """Enable the same overlay for inline images without changing other pages."""
     from .columns import replace_anchor
 
-    viewer = "src/viewer.js"
-    files[viewer] = replace_anchor(
-        files[viewer],
-        b"cell.getBoundingClientRect().left - sheet.getBoundingClientRect().left",
-        b'cell.getBoundingClientRect().left - byId("steps").getBoundingClientRect().right',
-    )
     js, css = "src/excerpts.js", "src/excerpts.css"
     files[js] = replace_anchor(
         files[js],
@@ -102,13 +129,40 @@ def shown_cutout_assets(files):
     }
     part.addEventListener("pointerenter",""",
     )
+    print_js = "src/column-print.js"
+    if print_js in files:
+        files[print_js] = replace_anchor(
+            files[print_js],
+            b'      } else if (block.matches(".agreementGroup, footer:not(:empty)")) {',
+            b"""      } else if (block.matches(".shownExcerpts") && body) {
+        const cell = add(add(body, "tr"), "td");
+        cell.colSpan = Math.max(1, selected.length);
+        const pictures = block.cloneNode(true);
+        pictures.querySelectorAll(".excerptCutout").forEach(panel => panel.remove());
+        cell.append(pictures);
+      } else if (block.matches(".agreementGroup, footer:not(:empty)")) {""",
+        )
     files[css] += b"""
+.shownExcerpts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:1rem}
+.shownExcerpts>.shownSide{margin:0}
+.shownSide>div+div{margin-top:.5rem}
+body:has(#agreedOnly:checked) .shownExcerpts{display:none}
+@media screen{
+ .sheet:has(.shownExcerpts) .columns>div.folded>.reopen{height:100%}
+ article[hidden]+.shownExcerpts,
+ body:not(:has(#agreedOnly:checked)) article[hidden]+.shownExcerpts+.agreementGroup{display:none}
+}
+@media screen and (max-width:760px){
+ .sheet:has(.shownExcerpts){container-type:inline-size}
+ .shownExcerpts{position:sticky;left:46px;width:min(100%,calc(100cqi - 46px));grid-auto-flow:row}
+}
 .rowExcerpts .excerptOpen{display:block;width:fit-content;max-width:100%;margin:0;padding:0;border:0;cursor:zoom-in}
-.excerptShown img{display:block;max-width:100%;height:auto}
+.excerptShown img{display:block;width:var(--paper-width);max-width:100%;height:auto}
 @media print{
+ article:has(+.shownExcerpts){break-after:avoid}
+ .shownExcerpts{padding:2pt 0;border:0;gap:8pt;break-inside:auto}
  .excerptShown,.excerptShown img{break-inside:avoid}
- .excerptShown img{max-height:140mm}
- .columnPrint :is(tbody,tr):has(.excerptShown),.rowExcerpts:has(.excerptShown){break-inside:auto}
- .rowExcerpts li:has(.excerptShown){break-inside:avoid}
+ .excerptShown img{max-width:min(100%,calc(140mm * var(--paper-aspect)))}
+ .shownExcerpts li{break-inside:avoid}
 }
 """

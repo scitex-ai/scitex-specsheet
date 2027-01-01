@@ -136,6 +136,7 @@ shows the filename and page without a link.
 
 `proof_files` pictures stand below the points and go into the ZIP. Give each
 an optional `caption` and set its SHA-256 in `documents` to check it.
+Export stops if a `proof_files` document has `"share": false`.
 The `proof` column takes row proof out of the implementation's Proof section.
 
 For whole-row proof, use one string or an object with `text`, `clips` or
@@ -161,10 +162,9 @@ Use `sheet validate` to fail on source text omitted from the page.
 
 Run `scitex-specsheet page read FOLDER` on a project root, built page or
 library entry. It reads the current case, or `src/case.json` for a standalone
-sheet. Hints flag long answers, too many rows or points, repeated checks,
-plans under completed work, vague words, long hashes and local paths.
-`--strict` exits 1 if it finds hints. Defaults in `config.yaml`:
-
+sheet. Hints flag long answers, repeated checks, plans under completed work, vague
+words, hashes and local paths. The point limit applies when `proof_check` is off.
+`--strict` exits 1 on hints. Defaults in `config.yaml`:
 ```yaml
 readability:
   max_rows: 60
@@ -182,16 +182,16 @@ quoted specification text. Prototype notes trigger a hint for rows marked
 
 ## Check items that follow a proposal
 
-For a proposal list, use `"statements": [2]` on the row if point 2
-only gives a fact or a reference. It stays visible and needs no tick,
-proof or check item.
-
+Use `"statements": [2]` when point 2 only gives a fact or reference.
+The proposal must be a JSON list. Text with lines starting with dashes is refused.
+The statement stays visible and needs no tick, proof or check item.
 Set `"wording": "ja"` in `proof_check` to compare Japanese ticks to
 promises in order. Set `"check_ending": "ことを確認した"` there to
 compare each check with its tick plus that ending. Use
 `"tick_notes": ["（試作）"]` to allow an extra note at the end of a tick.
 Without `wording`, the check does not compare promises and ticks.
-Read for meaning yourself, including `なし` and `まだです`.
+Under “Read these pairs yourself”, the build lists pairs that passed a looser
+check because it could not reliably form the past tense. Read them for meaning.
 Read proof entries yourself to spot swapped proofs.
 Set `check_items: {ending: "を確認した。"}` in `config.yaml` for `page lint`.
 Use either language. Set `case.version` and rebuild if the page has no

@@ -4,9 +4,9 @@ import json
 
 import pytest
 import test_build
-from scitex_specsheet.pages.proofs import check_proofs
 
 from scitex_specsheet.pages import build
+from scitex_specsheet.pages.proofs import check_proofs
 
 job = test_build.job
 

@@ -43,14 +43,16 @@ def export_names(case):
     """Return the visible files and the supporting files barred from the ZIP."""
     documents = case.get("documents")
     shown, private = set(), set()
-    for row in case["rows"]:
+    for number, row in enumerate(case["rows"], 1):
         for _, files, picture in proof_files(row):
             for item in files:
                 name = item["file"]
-                allowed = (
-                    picture or document_settings(documents, name).get("share") is True
+                share = document_settings(documents, name).get("share")
+                require(
+                    not picture or share is not False,
+                    f"{row.get('ref', number)}: {name} is in proof_files but has share: false",
                 )
-                (shown if allowed else private).add(name)
+                (shown if picture or share is True else private).add(name)
     return sorted(shown), private
 
 

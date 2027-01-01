@@ -8,10 +8,10 @@ from base64 import b64decode
 
 import pytest
 import test_build
-from scitex_specsheet._pdf import load_pymupdf
-from scitex_specsheet.pages.proofs import check_proofs, render_sources
 
+from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages import build
+from scitex_specsheet.pages.proofs import check_proofs, render_sources
 
 job = test_build.job
 SCREEN = b64decode(
@@ -132,12 +132,10 @@ def test_japanese_wording_reports_swapped_ticks_and_changed_check(tmp_path):
             }
         ],
     }
-    expected = "\n".join(
-        [
-            "1.1: proposal[1] '番号を表示する' does not match implementation[1] '控えを印刷した'",
-            "1.1: proposal[3] '控えを印刷する' does not match implementation[2] '番号を表示した'",
-            "1.1: proposal[3]: checks[2] '番号を消したことを確認した' does not match tick '番号を表示した' + 'ことを確認した'",
-        ]
+    expected = (
+        "1.1: proposal[1] '番号を表示する' does not match implementation[1] '控えを印刷した'\n"
+        "1.1: proposal[3] '控えを印刷する' does not match implementation[2] '番号を表示した'\n"
+        "1.1: proposal[3]: checks[2] '番号を消したことを確認した' does not match tick '番号を表示した' + 'ことを確認した'"
     )
     # Act
     # Assert
@@ -685,6 +683,19 @@ def test_zip_delivers_only_shared_records_and_pictures_shown_on_page(proof_job, 
         "src/record.pdf#page=2" in page,
         "record.pdf" in page,
     ) == (share, True, share, True)
+
+
+def test_row_picture_with_explicit_no_share_blocks_export(proof_job):
+    # Arrange
+    folder, case = proof_job
+    case["documents"].setdefault("screen.png", {})["share"] = False
+    (folder / "src/case.json").write_text(json.dumps(case))
+    build.run(folder, True)
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=r"1\.1.*screen\.png.*share"):
+        build.export(folder, folder / "reading-sheet.zip")
 
 
 def test_unshared_point_picture_cannot_be_exported_as_an_inline_picture(proof_job):

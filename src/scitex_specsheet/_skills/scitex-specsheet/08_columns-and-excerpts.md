@@ -38,7 +38,13 @@ lengths produce a warning with the three counts.
 ## PDF excerpts
 
 Install with `python -m pip install 'scitex-specsheet[excerpts]'`.
-Put the PDF in `src/` and add `excerpts` to the row.
+Keep the PDF with the editable case or link it using
+[the project layout](05_project-layout.md). Add `excerpts` to the row.
+
+| Layout | Editable case and PDFs | Built sources and saved references |
+| --- | --- | --- |
+| Standalone | `FOLDER/src/` | `FOLDER/src/` |
+| Repository | `REPOSITORY/.scitex/specsheet/` | `REPOSITORY/.scitex/specsheet/page/src/` |
 
 ```json
 "excerpts": [
@@ -63,12 +69,14 @@ breaks over two lines with a space at the break. If a scan has a text layer,
 the program compares the quote with that layer, not with the picture.
 The viewer shows the quote as written in the case file.
 
-Keep `src/excerpts.references.json` with the case. It records the source
-fingerprints of the previous build. The build stops if that file is empty or
-malformed, or if a referenced PDF changes. Adding a new PDF and quoting it is allowed. After
-checking each affected quote against an intended change, delete
-`src/excerpts.references.json` and build again. To include cut-outs in a
-shareable page, set `"documents": {"manual.pdf": {"cutout": true}}` in the case.
+The build saves PDF fingerprints in `excerpts.references.json` in the built
+sources folder shown above. Keep that file between builds. The build stops
+if it is empty or malformed, or if a referenced PDF changes. You can add a
+new PDF and quote it. To accept an intended change, check the affected
+quotes, remove the saved reference file at that path, and build again.
+
+To include cut-outs in a shareable page, set
+`"documents": {"manual.pdf": {"cutout": true}}` in the case.
 The words and printed page label (or PDF page number) appear on screen and in
 print. Set `documents["manual.pdf"].label` to show a readable name in both places.
 Cut-outs open over the sheet on hover, focus or tap and close with Escape.

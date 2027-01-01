@@ -18,6 +18,7 @@ tags: [scitex-specsheet-cli-reference]
 | `page build FOLDER` | Builds a repository sheet under `.scitex/specsheet/page/` or a standalone sheet in place, then prints the path to `index.html` |
 | `page lint FOLDER [--internal]` | Checks the page and its quotes. `--internal` allows internal wording and skips verbatim quote checks |
 | `page export FOLDER --zip FILE [--include NAME]` | Packs the page and any selected SRT or VTT files from `src/` |
+| `page find-quotes FOLDER [--write]` | Looks for missing PDF excerpts. Without `--write`, reports matches without editing the case. |
 | `page read FOLDER [--strict]` | Checks readability of the current case without building, and fails on hints in strict mode |
 | `page look FOLDER` | Measures the printed sheet and checks text clipping and overlap at both screen widths |
 | `page play FOLDER` | Uses offline Chromium to exercise video links and chapters at desktop and phone widths |

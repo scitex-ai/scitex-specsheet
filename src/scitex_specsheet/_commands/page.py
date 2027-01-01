@@ -163,6 +163,28 @@ def page_play(folder):
         click.echo(f"PASS {width}px: {clips} clips, {chapters} chapters")
 
 
+@page.command("find-quotes")
+@click.argument("folder", type=FOLDER)
+@click.option(
+    "--spec", multiple=True, help="Search this source PDF for specification text."
+)
+@click.option(
+    "--proposal", multiple=True, help="Search this source PDF for proposal text."
+)
+@click.option("--write", is_flag=True, help="Write the matches to case.json.")
+def page_find_quotes(folder, spec, proposal, write):
+    """Find missing excerpts in local PDFs. Preview the matches by default."""
+    from ..pages.finder import find
+
+    try:
+        count, findings = find(folder, write=write, spec=spec, proposal=proposal)
+    except (OSError, ValueError) as error:
+        raise click.ClickException(str(error)) from error
+    for finding in findings:
+        click.echo(finding)
+    click.echo(f"{'Added' if write else 'Would add'} {count} excerpts.")
+
+
 @page.command("read", epilog="\b\nExample:\n  $ scitex-specsheet page read reading-sheet")
 @click.argument("folder", type=FOLDER)
 @click.option("--strict", is_flag=True, help="Exit with status 1 if readability hints are found.")

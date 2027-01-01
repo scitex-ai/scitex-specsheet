@@ -187,13 +187,12 @@ def rotated_page(request, text_page):
     return pdf, page, list(seen.normalize())
 
 
-@pytest.mark.parametrize("boxed", [False, True], ids=["quote", "bbox"])
-def test_rotated_page_is_read_and_shown_as_the_reader_sees_it(rotated_page, boxed):
+@pytest.mark.parametrize("keys", [(), ("bbox",)], ids=["quote", "bbox"])
+def test_rotated_page_is_read_and_shown_as_the_reader_sees_it(rotated_page, keys):
     # Arrange
     pdf, page, bounds = rotated_page
     part = {"page": 1, "quote": "Green light on and the dial turns one notch."}
-    if boxed:
-        part["bbox"] = bounds
+    part.update(dict.fromkeys(keys, bounds))
 
     # Act
     shown, _ = read_part(page, pdf, part, "source", True)

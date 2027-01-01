@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "scitex-specsheet"
-version = "0.2.0"
+version = "0.3.0"
 description = "Verify that a sheet quotes a specification completely and word for word."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -27,10 +27,12 @@ dev = [
     "playwright>=1.48",
     "pymupdf>=1.24,<2",
     "scitex-dev>=0.75",
+    "scitex-clew>=0.75.0",
 ]
 pdf = ["pymupdf>=1.24,<2"]
 play = ["playwright>=1.48"]
-all = ["scitex-specsheet[pdf,play]"]
+excerpts = ["pymupdf>=1.24,<2", "scitex-clew>=0.75.0"]
+all = ["pymupdf>=1.24,<2", "scitex-clew>=0.75.0", "playwright>=1.48"]
 
 [project.urls]
 Homepage = "https://github.com/scitex-ai/scitex-specsheet"

@@ -1,0 +1,559 @@
+from html import escape
+
+import pytest
+import test_render_agreed
+
+from scitex_specsheet._pdf import load_pymupdf
+from scitex_specsheet.pages.columns import configured_columns
+from scitex_specsheet.pages.render import outputs
+
+browser_page = test_render_agreed.browser_page
+
+
+def choice(key="spec", label="Requirements", printed=True):
+    return {"key": key, "label": label, "print": printed}
+
+
+@pytest.mark.parametrize(
+    "columns, error",
+    [
+        (None, "ordered list"),
+        ([choice("unknown")], "unknown"),
+        ([choice(), choice()], "duplicate"),
+        ([choice("proposal")], "required"),
+        ([choice("video"), choice()], "last"),
+        ([choice(printed=1)], "true or false"),
+        ([choice(label=" ")], "nonempty"),
+    ],
+)
+def test_rejects_invalid_columns(columns, error):
+    # Arrange
+    case = {"columns": columns}
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=error):
+        configured_columns(case)
+
+
+def test_project_columns_are_used_as_default(tmp_path):
+    # Arrange
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "config.yaml").write_text(
+        "columns:\n  - {key: spec, label: Project heading, print: true}\n"
+    )
+
+    # Act
+    labels = configured_columns({}, src)
+
+    # Assert
+    assert labels[0]["label"] == "Project heading"
+
+
+def test_case_columns_override_project_columns(tmp_path):
+    # Arrange
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "config.yaml").write_text("columns: pending\n")
+
+    # Act
+    columns = configured_columns({"columns": [choice()]}, src)
+
+    # Assert
+    assert columns == [choice()]
+
+
+def sheet():
+    return {
+        "client": "Example reader",
+        "vendor": "Example maker",
+        "project": "Garden kiosk",
+        "title": "Reading sheet",
+        "date": "2030-01-01",
+        "video": "demo.mp4",
+        "version": "1",
+        "rows": [
+            {
+                "ref": "Test A",
+                "group": "Sample",
+                "source": "Handbook, p. 1",
+                "spec": "The lamp is green.",
+                "proposal": "A green lamp.",
+                "proposal_source": "Plan, p. 2",
+                "implementation": "A lamp was fitted.",
+                "capability": "Assembly instructions.",
+                "clips": [],
+                "checks": ["Check the lamp."],
+            }
+        ],
+    }
+
+
+@pytest.fixture
+def ordered_html():
+    case = sheet()
+    case["columns"] = [
+        choice("implementation", "Work <done>"),
+        choice(),
+        choice("video", "Recording"),
+    ]
+    return outputs(case, {})["index.html"].decode()
+
+
+def test_configured_headings_follow_the_chosen_order(ordered_html):
+    # Arrange
+    heading = escape("Work <done>")
+
+    # Act
+    head = ordered_html.split('<div class="columns">')[1].split("</div></div>")[0]
+
+    # Assert
+    assert head.index(heading) < head.index("Requirements")
+
+
+def test_configured_cells_follow_the_chosen_order(ordered_html):
+    # Arrange
+    implementation = "A lamp was fitted."
+
+    # Act
+    row = ordered_html.split("<article")[1].split("</article>")[0]
+
+    # Assert
+    assert row.index(implementation) < row.index("The lamp is green.")
+
+
+def test_configured_row_omits_the_unselected_proposal(ordered_html):
+    # Arrange
+    proposal = "A green lamp."
+
+    # Act
+    row = ordered_html.split("<article")[1].split("</article>")[0]
+
+    # Assert
+    assert proposal not in row
+
+
+def test_recording_heading_keeps_the_configured_label(ordered_html):
+    # Arrange
+    label = "Recording"
+
+    # Act
+    heading = label + "<button"
+
+    # Assert
+    assert heading in ordered_html
+
+
+@pytest.fixture
+def reordered_spec(tmp_path):
+    case = sheet()
+    case["columns"] = [choice("implementation", "Work"), choice(label="Contract")]
+    path = tmp_path / "index.html"
+    path.write_bytes(outputs(case, {})["index.html"])
+    return path
+
+
+@pytest.mark.parametrize(
+    "field, expected", [(0, "Thelampisgreen."), (1, True), (2, [])]
+)
+def test_verifier_extracts_reordered_spec_column(reordered_spec, field, expected):
+    # Arrange
+    from scitex_specsheet.verify import sheet_html
+
+    # Act
+    words, labels, findings = sheet_html(reordered_spec)
+    fields = (words.text, "Test A" in labels, findings)
+
+    # Assert
+    assert fields[field] == expected
+
+
+def test_capability_can_link_to_a_page_in_supporting_material():
+    # Arrange
+    case = sheet()
+    case["columns"] = [choice(), choice("capability", "Evidence")]
+    case["rows"][0]["capability_link"] = {"file": "example.pdf", "page": 3}
+
+    # Act
+    html = outputs(case, {})["index.html"].decode()
+
+    # Assert
+    assert 'href="src/example.pdf#page=3"' in html
+
+
+@pytest.fixture
+def linked_row(tmp_path):
+    (tmp_path / "example.pdf").write_bytes(b"invented")
+    row = sheet()["rows"][0]
+    row["capability_link"] = {"file": "example.pdf", "page": 3}
+    return row, tmp_path
+
+
+@pytest.mark.parametrize(
+    "documents", [None, {}, {"example.pdf": {"cutout": True}}, {"example.pdf": True}]
+)
+def test_linked_file_without_permission_to_share_is_refused(linked_row, documents):
+    from scitex_specsheet.pages.columns import capability_file
+
+    # Arrange
+    row, src = linked_row
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="all of example.pdf.*share: true"):
+        capability_file(row, src, documents)
+
+
+def test_linked_file_with_permission_to_share_is_accepted(linked_row):
+    from scitex_specsheet.pages.columns import capability_file
+
+    # Arrange
+    row, src = linked_row
+
+    # Act
+    name = capability_file(row, src, {"example.pdf": {"share": True}})
+
+    # Assert
+    assert name == "example.pdf"
+
+
+def test_changed_viewer_anchor_stops_the_build():
+    from scitex_specsheet.pages.columns import column_viewer
+    from scitex_specsheet.pages.render import page_file
+
+    # Arrange
+    script = page_file("viewer.js", "en").replace(
+        "function glide(i, change)", "function glide(index, change)"
+    )
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="function glide"):
+        column_viewer(script.encode(), b"")
+
+
+@pytest.mark.parametrize(
+    "lang,draft,client,expected",
+    [
+        (
+            "en",
+            False,
+            False,
+            "b935e0b639d92e0e2812a4eafc7de6c0589825adecf385840e2cdf2f7471bb1c",
+        ),
+        (
+            "en",
+            False,
+            True,
+            "adc449ab4b54933c2904e3509368c52b580191c3bc9142f497ffe34c9c40d172",
+        ),
+        (
+            "en",
+            True,
+            False,
+            "64d2e286bbb889787ba1587db880809dbd09d2a235947b4909f2344653e89618",
+        ),
+        (
+            "ja",
+            False,
+            False,
+            "4cea87793fd2a3ac7ee90e3b945ecf9c1541b6545d188ff4d21d6601aef02ea7",
+        ),
+        (
+            "ja",
+            False,
+            True,
+            "78bb7ad1166a9e80b552724946748bfe5a7e49618a953937f7d360d01d9558b2",
+        ),
+        (
+            "ja",
+            True,
+            False,
+            "e593dce47d2f5b33519e68c0f277daa3de258da6348bd13792559435ad78c914",
+        ),
+    ],
+)
+def test_legacy_viewer_bytes_match_baseline(lang, draft, client, expected):
+    # Arrange
+    import hashlib
+
+    case = sheet()
+    case.update(lang=lang, draft=draft, video="" if draft else case["video"])
+
+    # Act
+    files = outputs(case, {}, client=client)
+    # Captured on the baseline revision. Includes HTML and print styles.
+    hashes = {
+        key: hashlib.sha256(value).hexdigest() for key, value in sorted(files.items())
+    }
+
+    # Assert
+    assert hashlib.sha256(repr(hashes).encode()).hexdigest() == expected
+
+
+@pytest.fixture
+def configured_page(tmp_path, browser_page):
+    case = sheet()
+    case["columns"] = [
+        choice("checks", "Review"),
+        choice("capability", "Evidence"),
+        choice("spec", "Contract"),
+        choice("implementation", "Work"),
+        choice("proposal", "Answer"),
+        choice("video", "Film"),
+    ]
+    case["capability_open"] = True
+    for name, data in outputs(case, {}).items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+    browser_page.emulate_media(reduced_motion="reduce")
+    browser_page.goto((tmp_path / "index.html").as_uri())
+    return browser_page
+
+
+@pytest.mark.parametrize(
+    "key", ["checks", "capability", "spec", "implementation", "proposal"]
+)
+def test_mouse_can_fold_any_configured_text_column(configured_page, key):
+    # Arrange
+    header = configured_page.locator(f'.columns > [data-column="{key}"]')
+
+    # Act
+    header.locator("[data-fold]").click()
+
+    # Assert
+    assert header.locator(".reopen").is_visible()
+
+
+def test_keyboard_folding_focuses_the_reopen_control(configured_page):
+    # Arrange
+    header = configured_page.locator('.columns > [data-column="spec"]')
+
+    # Act
+    header.locator("[data-fold]").press("Enter")
+
+    # Assert
+    assert header.locator(".reopen").evaluate(
+        "(button) => button === document.activeElement"
+    )
+
+
+def test_keyboard_reopening_focuses_the_fold_control(configured_page):
+    # Arrange
+    header = configured_page.locator('.columns > [data-column="spec"]')
+    fold = header.locator("[data-fold]")
+    fold.press("Enter")
+
+    # Act
+    header.locator(".reopen").press("Space")
+
+    # Assert
+    assert fold.evaluate("(button) => button === document.activeElement")
+
+
+def test_folded_columns_stay_folded_after_reloading(configured_page):
+    # Arrange
+    header = configured_page.locator('.columns > [data-column="checks"]')
+    header.locator("[data-fold]").click()
+
+    # Act
+    configured_page.reload()
+
+    # Assert
+    assert header.locator(".reopen").is_visible()
+
+
+@pytest.fixture
+def closed_video(configured_page):
+    configured_page.locator(".videoHead [data-fold]").click()
+    configured_page.reload()
+    return configured_page
+
+
+def test_video_fold_stays_closed_after_reloading(closed_video):
+    # Arrange
+    selector = "aside"
+
+    # Act
+    panel = closed_video.locator(selector)
+
+    # Assert
+    assert panel.is_hidden()
+
+
+def test_folded_video_keeps_its_reopen_label(closed_video):
+    # Arrange
+    selector = "#right button"
+
+    # Act
+    button = closed_video.locator(selector)
+
+    # Assert
+    assert button.inner_text() == "Film"
+
+
+@pytest.fixture
+def print_case(tmp_path, browser_page):
+    case = sheet()
+    case["columns"] = [
+        choice("implementation", "Work notes", False),
+        choice("spec", "Contract clause"),
+        choice("proposal", "Offer detail"),
+        choice("checks", "Review list", False),
+    ]
+    case["rows"] = [
+        dict(
+            case["rows"][0],
+            ref=f"Clause {n:02d}",
+            source="manual.pdf",
+            spec=f"Start clause {n:02d}.\n"
+            + "The table lamp is green.\n" * 7
+            + f"End clause {n:02d}.",
+        )
+        for n in range(1, 19)
+    ]
+    for name, data in outputs(case, {}).items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+    browser_page.emulate_media(reduced_motion="reduce")
+    browser_page.goto((tmp_path / "index.html").as_uri())
+    browser_page.locator('.columns > [data-column="proposal"] [data-fold]').click()
+    browser_page.locator('.columns > [data-column="checks"] [data-fold]').click()
+    return browser_page.pdf(prefer_css_page_size=True, print_background=True)
+
+
+@pytest.fixture
+def print_document(print_case):
+    with load_pymupdf().open(stream=print_case) as document:
+        yield document
+
+
+@pytest.fixture
+def printed_text(print_document):
+    return "\n".join(page.get_text() for page in print_document)
+
+
+@pytest.mark.parametrize(
+    "notice",
+    ["Work notes (left out)", "Offer detail (folded)", "Review list (left out)"],
+)
+def test_print_has_one_notice_per_missing_column(printed_text, notice):
+    # Arrange
+    expected = 1
+
+    # Act
+    count = printed_text.count(notice)
+
+    # Assert
+    assert count == expected
+
+
+@pytest.mark.parametrize(
+    "words", ["A lamp was fitted.", "A green lamp.", "Check the lamp."]
+)
+def test_print_omits_content_of_missing_columns(printed_text, words):
+    # Arrange
+    expected = False
+
+    # Act
+    present = words in printed_text
+
+    # Assert
+    assert present is expected
+
+
+def test_configured_print_spans_multiple_pages(print_document):
+    # Arrange
+    minimum = 2
+
+    # Act
+    count = len(print_document)
+
+    # Assert
+    assert count >= minimum
+
+
+def test_print_uses_a4_landscape_on_every_page(print_document):
+    # Arrange
+    expected = (842, 595)
+
+    # Act
+    sizes = {
+        (round(page.rect.width), round(page.rect.height)) for page in print_document
+    }
+
+    # Assert
+    assert sizes == {expected}
+
+
+def test_print_repeats_the_chosen_header(print_document):
+    # Arrange
+    label = "Contract clause"
+
+    # Act
+    hits = [page.search_for(label) for page in print_document]
+
+    # Assert
+    assert all(hits)
+
+
+def test_print_keeps_words_within_the_margins(print_document):
+    # Arrange
+    pymupdf = load_pymupdf()
+
+    # Act
+    inside = [
+        (page.rect + (27, 27, -27, -27)).contains(pymupdf.Rect(word[:4]))
+        for page in print_document
+        for word in page.get_text("words")
+    ]
+
+    # Assert
+    assert all(inside)
+
+
+def test_print_uses_at_least_eight_point_text(print_document):
+    # Arrange
+    minimum = 7.99
+
+    # Act
+    sizes = [
+        span["size"]
+        for page in print_document
+        for block in page.get_text("dict")["blocks"]
+        for line in block.get("lines", [])
+        for span in line["spans"]
+    ]
+
+    # Assert
+    assert min(sizes) >= minimum
+
+
+@pytest.mark.parametrize("number", range(1, 19))
+def test_print_keeps_each_row_on_one_page(print_document, number):
+    # Arrange
+    start, end = f"Start clause {number:02d}.", f"End clause {number:02d}."
+
+    # Act
+    count = sum(
+        bool(page.search_for(start)) and bool(page.search_for(end))
+        for page in print_document
+    )
+
+    # Assert
+    assert count == 1
+
+
+def test_printed_source_and_row_number_have_separate_lines(print_case):
+    # Arrange
+    pymupdf = load_pymupdf()
+
+    # Act
+    with pymupdf.open(stream=print_case) as document:
+        text = document[0].get_text()
+
+    # Assert
+    assert "manual.pdf\nClause 01" in text

@@ -1,0 +1,874 @@
+"""Excerpt lookup and rendering against invented PDFs."""
+
+import json
+import zipfile
+from base64 import b64decode
+
+import pytest
+import test_build
+import test_render_agreed
+from test_columns import choice, sheet
+
+from scitex_specsheet._pdf import load_pymupdf
+from scitex_specsheet.pages import build, checkitems
+from scitex_specsheet.pages._excerpt_html import render_excerpts
+from scitex_specsheet.pages._table import row_keys
+from scitex_specsheet.pages.excerpts import prepare_excerpts, read_part
+from scitex_specsheet.pages.quotes import check_verbatim
+from scitex_specsheet.pages.render import outputs
+from scitex_specsheet.verify import validate
+
+browser_page = test_render_agreed.browser_page
+job = test_build.job
+
+
+@pytest.fixture
+def source(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    case = sheet()
+    case["video"] = ""
+    case["draft"] = True
+    case["columns"] = [choice(), choice("proposal", "Plan")]
+    case["rows"][0]["excerpts"] = [
+        {
+            "column": "spec",
+            "document": "manual.pdf",
+            "parts": [
+                {"page": 1, "quote": "Green light"},
+                {"page": 2, "printed_page": 8, "quote": "Turn the dial"},
+            ],
+        }
+    ]
+    with load_pymupdf().open() as pdf:
+        for words in ("Green light", "Turn the dial", ""):
+            page = pdf.new_page()
+            if words:
+                page.insert_text((40, 60), words)
+        pdf.save(src / "manual.pdf")
+    yield case, src
+
+
+@pytest.fixture
+def checked_excerpts(source):
+    case, src = source
+    return prepare_excerpts(case, src)
+
+
+def test_clew_records_each_part_in_order(checked_excerpts):
+    # Arrange
+    _, references, _ = checked_excerpts
+
+    # Act
+    pages = [ref["selector"]["page"] for ref in references]
+
+    # Assert
+    assert pages == [1, 2]
+
+
+def test_clew_records_the_artifact_digest(checked_excerpts):
+    # Arrange
+    _, references, _ = checked_excerpts
+
+    # Act
+    digests = [ref["artifact"]["sha256"] for ref in references]
+
+    # Assert
+    assert all(digests)
+
+
+def test_clew_retains_the_printed_page_number(source, checked_excerpts):
+    # Arrange
+    case, _ = source
+    parts, _, _ = checked_excerpts
+
+    # Act
+    part = parts[row_keys(case["rows"])[0]][0]["parts"][1]
+
+    # Assert
+    assert part["printed_page"] == 8
+
+
+def test_pdf_change_refuses_old_reference(source, checked_excerpts):
+    # Arrange
+    case, src = source
+    _, references, _ = checked_excerpts
+    (src / "excerpts.references.json").write_text(json.dumps(references))
+
+    # Act
+    with load_pymupdf().open(src / "manual.pdf") as pdf:
+        pdf[0].insert_text((40, 120), "Changed")
+        pdf.saveIncr()
+
+    # Assert
+    with pytest.raises(ValueError, match=r"Test A.*manual.pdf.*page 1.*changed"):
+        prepare_excerpts(case, src)
+
+
+@pytest.fixture
+def repeated_words(source):
+    case, src = source
+    with load_pymupdf().open(src / "manual.pdf") as pdf:
+        pdf[0].insert_text((40, 120), "Green light")
+        pdf.saveIncr()
+    yield case, src
+
+
+def test_repeated_words_require_a_selector(repeated_words):
+    # Arrange
+    case, src = repeated_words
+
+    # Act
+    # Assert
+    with pytest.raises(
+        ValueError, match=r"Test A.*manual.pdf.*page 1.*occurrence.*bbox"
+    ):
+        prepare_excerpts(case, src)
+
+
+def test_occurrence_selects_the_second_match(repeated_words):
+    # Arrange
+    case, src = repeated_words
+    case["rows"][0]["excerpts"][0]["parts"][0]["occurrence"] = 2
+
+    # Act
+    _, references, _ = prepare_excerpts(case, src)
+
+    # Assert
+    assert references[0]["selector"]["bbox"][1] > 100
+
+
+def test_box_on_text_page_must_contain_the_quote(source):
+    # Arrange
+    case, src = source
+    case["rows"][0]["excerpts"][0]["parts"][0]["bbox"] = [0, 0, 30, 30]
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="does not equal the quote"):
+        prepare_excerpts(case, src)
+
+
+@pytest.fixture
+def text_page():
+    pdf = load_pymupdf()
+    with pdf.open() as document:
+        yield pdf, document.new_page()
+
+
+@pytest.mark.parametrize(
+    ("lines", "quote", "font"),
+    [
+        (("緑のランプが", "点灯します。"), "緑のランプが点灯します。", "japan"),
+        (("The lamp", "turns green."), "The lamp\tturns green.", "helv"),
+        (("Start the mon", "itor."), "Start the monitor.", "helv"),
+    ],
+    ids=["Japanese", "English", "split-word"],
+)
+def test_wrapped_pdf_quote_keeps_both_lines_in_the_cutout(
+    text_page, lines, quote, font
+):
+    # Arrange
+    pdf, page = text_page
+    page.insert_text((40, 60), lines[0], fontname=font)
+    page.insert_text((40, 85), lines[1], fontname=font)
+
+    # Act
+    shown, selector = read_part(page, pdf, {"page": 1, "quote": quote}, "source", True)
+    image = pdf.Pixmap(b64decode(shown["picture"]))
+    box = pdf.Rect(selector["bbox"])
+    lines_inside = [pdf.Point(41, y) in box for y in (60, 85)]
+
+    # Assert
+    assert (shown["quote"], lines_inside, image.height >= 70) == (
+        quote,
+        [True, True],
+        True,
+    )
+
+
+def test_wrapped_occurrence_can_be_selected(text_page):
+    # Arrange
+    pdf, page = text_page
+    page.insert_text((40, 60), "Green light")
+    page.insert_text((40, 110), "Green")
+    page.insert_text((40, 130), "light")
+    part = {"page": 1, "quote": "Green light", "occurrence": 2}
+
+    # Act
+    _, selector = read_part(page, pdf, part, "source", False)
+    top, bottom = selector["bbox"][1::2]
+
+    # Assert
+    assert 90 < top < 110 and bottom > 130
+
+
+@pytest.mark.parametrize("wrapped", [False, True], ids=["single-line", "wrapped"])
+def test_bbox_matches_the_selected_occurrence(text_page, wrapped):
+    # Arrange
+    pdf, page = text_page
+    page.insert_text((40, 60), "緑のランプ", fontname="japan")
+    page.insert_text((40, 110), "緑の", fontname="japan")
+    page.insert_text((40, 130), "ランプ", fontname="japan")
+    bounds = [30, 95, 180, 140] if wrapped else [30, 40, 180, 70]
+    part = {"page": 1, "quote": "緑のランプ", "bbox": bounds}
+
+    # Act
+    shown, _ = read_part(page, pdf, part, "source", True)
+
+    # Assert
+    assert shown["checked"]
+
+
+@pytest.fixture
+def number_page(text_page):
+    pdf, page = text_page
+    page.insert_text((40, 60), "1")
+    page.insert_text((200, 60), "20 units")
+    page.insert_text((40, 90), "max 1 5 bar")
+    return pdf, page
+
+
+@pytest.mark.parametrize("quote", ["120 units", "max 15 bar", "2 0 units"])
+def test_numbers_joined_or_split_by_a_space_are_refused(number_page, quote):
+    # Arrange
+    pdf, page = number_page
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="quote not found"):
+        read_part(page, pdf, {"page": 1, "quote": quote}, "source", False)
+
+
+def test_numbers_joined_inside_a_box_are_refused(number_page):
+    # Arrange
+    pdf, page = number_page
+    part = {"page": 1, "quote": "max 15 bar", "bbox": [30, 75, 180, 100]}
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="does not equal the quote"):
+        read_part(page, pdf, part, "source", False)
+
+
+@pytest.mark.parametrize("quote", ["1 20 units", "max 1 5 bar", "20units"])
+def test_numbers_spaced_as_in_the_source_are_accepted(number_page, quote):
+    # Arrange
+    pdf, page = number_page
+
+    # Act
+    shown, _ = read_part(page, pdf, {"page": 1, "quote": quote}, "source", False)
+
+    # Assert
+    assert shown["checked"]
+
+
+def test_picture_typed_into_the_case_is_not_taken_over(text_page):
+    # Arrange
+    pdf, page = text_page
+    page.insert_text((40, 60), "Green light")
+    part = {"page": 1, "quote": "Green light", "picture": '"><b>x</b>'}
+
+    # Act
+    shown, _ = read_part(page, pdf, part, "source", False)
+
+    # Assert
+    assert shown == {"page": 1, "quote": "Green light", "checked": True}
+
+
+def test_linked_source_pdf_is_refused(source):
+    # Arrange
+    case, src = source
+    (src / "manual.pdf").rename(src / "other.pdf")
+    (src / "manual.pdf").symlink_to(src / "other.pdf")
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="missing or linked source PDF"):
+        prepare_excerpts(case, src)
+
+
+def test_scan_with_manual_box_is_marked_unchecked(source):
+    # Arrange
+    case, src = source
+    case["rows"][0]["excerpts"][0]["parts"] = [
+        {"page": 3, "bbox": [30, 40, 140, 80], "quote": "Hand read"},
+    ]
+
+    # Act
+    parts, _, _ = prepare_excerpts(case, src)
+    html = outputs(case, {}, excerpts=parts)["index.html"]
+
+    # Assert
+    assert b"not checked by program" in html
+
+
+def test_unmarked_document_is_absent_from_cutout_sources(checked_excerpts):
+    # Arrange
+    _, _, sources = checked_excerpts
+
+    # Act
+    names = list(sources)
+
+    # Assert
+    assert names == []
+
+
+@pytest.fixture(params=[False, True], ids=["finished", "client"])
+def unmarked_output(request, source, checked_excerpts):
+    case, _ = source
+    parts, _, _ = checked_excerpts
+    return outputs(case, {}, client=request.param, excerpts=parts)
+
+
+def test_unmarked_excerpt_has_no_embedded_picture(unmarked_output):
+    # Arrange
+    expected_absent = b"data:image"
+
+    # Act
+    html = unmarked_output["index.html"]
+
+    # Assert
+    assert expected_absent not in html
+
+
+def test_unmarked_excerpt_has_no_picture_asset(unmarked_output):
+    # Arrange
+    suffix = ".png"
+
+    # Act
+    images = [name for name in unmarked_output if name.endswith(suffix)]
+
+    # Assert
+    assert images == []
+
+
+def test_unmarked_excerpt_retains_its_quoted_words(unmarked_output):
+    # Arrange
+    expected = b"Turn the dial"
+
+    # Act
+    html = unmarked_output["index.html"]
+
+    # Assert
+    assert expected in html
+
+
+@pytest.fixture
+def marked_excerpts(source):
+    case, src = source
+    case["documents"] = {"manual.pdf": {"cutout": True}}
+    parts, _, documents = prepare_excerpts(case, src)
+    for name, data in outputs(case, {}, excerpts=parts).items():
+        (src.parent / name).write_bytes(data)
+    return src.parent / "index.html", documents
+
+
+def test_marked_pdf_is_listed_as_a_cutout_source(marked_excerpts):
+    # Arrange
+    expected = {"manual.pdf"}
+
+    # Act
+    _, documents = marked_excerpts
+
+    # Assert
+    assert documents == expected
+
+
+@pytest.fixture
+def cutout_page(marked_excerpts, browser_page):
+    path, _ = marked_excerpts
+    browser_page.goto(path.as_uri())
+    return browser_page
+
+
+@pytest.mark.parametrize("gesture", ["hover", "focus"])
+def test_cutout_opens_by_pointer_and_keyboard(cutout_page, gesture):
+    # Arrange
+    control = cutout_page.get_by_role("button", name="Show PDF cut-out").first
+
+    # Act
+    getattr(control, gesture)()
+
+    # Assert
+    assert cutout_page.locator(".excerptCutout").first.is_visible()
+
+
+def test_escape_closes_the_open_cutout(cutout_page):
+    # Arrange
+    control = cutout_page.get_by_role("button", name="Show PDF cut-out").first
+    control.hover()
+
+    # Act
+    control.press("Escape")
+
+    # Assert
+    assert cutout_page.locator(".excerptCutout").first.is_hidden()
+
+
+@pytest.fixture
+def touch_page(marked_excerpts, browser_page):
+    path, _ = marked_excerpts
+    touch = browser_page.context.browser.new_context(has_touch=True)
+    try:
+        page = touch.new_page()
+        page.goto(path.as_uri())
+        yield page
+    finally:
+        touch.close()
+
+
+def test_cutout_opens_on_touch(touch_page):
+    # Arrange
+    control = touch_page.get_by_role("button", name="Show PDF cut-out").first
+
+    # Act
+    control.tap()
+
+    # Assert
+    assert touch_page.locator(".excerptCutout").first.is_visible()
+
+
+@pytest.fixture
+def printed_excerpt(cutout_page):
+    cutout_page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+    return cutout_page.locator(".columnPrint")
+
+
+def test_printed_excerpt_retains_the_words(printed_excerpt):
+    # Arrange
+    quote = "Turn the dial"
+
+    # Act
+    text = printed_excerpt.text_content()
+
+    # Assert
+    assert quote in text
+
+
+def test_printed_excerpt_contains_no_cutout_element(printed_excerpt):
+    # Arrange
+    picture = printed_excerpt.locator(".excerptCutout")
+
+    # Act
+    count = picture.count()
+
+    # Assert
+    assert count == 0
+
+
+@pytest.fixture
+def excerpt_export(job):
+    src = job / "src"
+    with load_pymupdf().open() as pdf:
+        pdf.new_page().insert_text((40, 60), "Green light")
+        pdf.save(src / "manual.pdf")
+    path = src / "case.json"
+    case = json.loads(path.read_text())
+    case["columns"] = [
+        choice(),
+        choice("implementation", "Work"),
+        choice("video", "Video"),
+    ]
+    case["rows"][0]["excerpts"] = [
+        {
+            "column": "spec",
+            "document": "manual.pdf",
+            "parts": [{"page": 1, "quote": "Green light"}],
+        },
+    ]
+    path.write_text(json.dumps(case))
+    archive = job / "sheet.zip"
+    build.run(job, build=True)
+    build.export(job, archive)
+    with zipfile.ZipFile(archive) as exported:
+        yield src, exported
+
+
+@pytest.fixture
+def linked_evidence(job):
+    src = job / "src"
+    (src / "evidence.pdf").write_bytes(b"invented")
+    path = src / "case.json"
+    case = json.loads(path.read_text())
+    case["columns"] = [
+        choice(),
+        choice("capability", "Evidence"),
+        choice("video", "Video"),
+    ]
+    case["rows"][0]["capability_link"] = {"file": "evidence.pdf", "page": 1}
+    path.write_text(json.dumps(case))
+    return job, path, case
+
+
+def test_linked_file_without_permission_to_share_stops_the_build(linked_evidence):
+    # Arrange
+    job, _, _ = linked_evidence
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="all of evidence.pdf.*share: true"):
+        build.run(job, build=True)
+
+
+def test_export_contains_a_linked_file_that_may_be_shared(linked_evidence):
+    # Arrange
+    job, path, case = linked_evidence
+    case["documents"] = {"evidence.pdf": {"share": True}}
+    path.write_text(json.dumps(case))
+    archive = job / "sheet.zip"
+
+    # Act
+    build.run(job, build=True)
+    build.export(job, archive)
+    with zipfile.ZipFile(archive) as exported:
+        names = exported.namelist()
+
+    # Assert
+    assert "src/evidence.pdf" in names
+
+
+def test_export_keeps_references_with_the_source(excerpt_export):
+    # Arrange
+    src, _ = excerpt_export
+
+    # Act
+    path = src / "excerpts.references.json"
+
+    # Assert
+    assert path.is_file()
+
+
+@pytest.mark.parametrize("words", [b"Green light", b"PDF page 1"])
+def test_export_retains_the_excerpt_words_and_page(excerpt_export, words):
+    # Arrange
+    _, exported = excerpt_export
+
+    # Act
+    html = exported.read("index.html")
+
+    # Assert
+    assert words in html
+
+
+def test_export_html_excludes_unmarked_cutout_data(excerpt_export):
+    # Arrange
+    _, exported = excerpt_export
+
+    # Act
+    html = exported.read("index.html")
+
+    # Assert
+    assert b"data:image/png" not in html
+
+
+def test_export_excludes_unmarked_pdf_and_image_files(excerpt_export):
+    # Arrange
+    _, exported = excerpt_export
+
+    # Act
+    private_files = [
+        name for name in exported.namelist() if name.endswith((".png", ".pdf", ".json"))
+    ]
+
+    # Assert
+    assert private_files == []
+
+
+def test_long_excerpt_stays_inside_its_cell_when_another_column_folds(
+    source, browser_page
+):
+    # Arrange
+    case, src = source
+    case["columns"].append(choice("implementation", "Work"))
+    words = "An invented phrase that should wrap inside its own column. " * 12
+    case["rows"][0]["excerpts"][0]["parts"] = [
+        {"page": 3, "bbox": [30, 40, 140, 80], "quote": words},
+    ]
+    parts, _, _ = prepare_excerpts(case, src)
+    for name, data in outputs(case, {}, excerpts=parts).items():
+        (src.parent / name).write_bytes(data)
+    browser_page.set_viewport_size({"width": 900, "height": 750})
+    browser_page.goto((src.parent / "index.html").as_uri())
+    browser_page.locator(
+        '.columns > [data-column="proposal"] [data-fold]'
+    ).first.click()
+
+    # Act
+    fits = browser_page.locator(".rowExcerpts q").evaluate("""quote => {
+      const cell = quote.closest('article > [data-column="spec"]');
+      const strip = document.querySelector('.columns [data-column="proposal"].folded .reopen');
+      if (!cell || !strip) return false;
+      const boundary = cell.getBoundingClientRect();
+      const folded = strip.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(quote);
+      const lines = [...range.getClientRects()];
+      return lines.length > 1 && lines.every(line =>
+        line.left >= boundary.left && line.right <= Math.min(boundary.right, folded.left)
+      );
+    }""")
+
+    # Assert
+    assert fits
+
+
+@pytest.fixture
+def verification_sheet(source):
+    case, src = source
+    case.update(
+        spec_text="spec.md",
+        proposal_text="proposal.md",
+        version="Version v1.0 2030-01-01 09:00",
+    )
+    case["columns"].append(choice("checks", "Checks"))
+    row = case["rows"][0]
+    row.update(ref="1", spec="1 The lamp is green.", capability="")
+    row["excerpts"].append({**row["excerpts"][0], "column": "proposal"})
+    spec = src / "spec.md"
+    spec.write_text(row["spec"])
+    (src / "proposal.md").write_text(row["proposal"])
+    parts, _, _ = prepare_excerpts(case, src)
+    path = src.parent / "index.html"
+    path.write_bytes(outputs(case, {}, check_ending=".", excerpts=parts)["index.html"])
+    yield case, src, path, spec
+
+
+def test_full_spec_verification_ignores_excerpts(verification_sheet):
+    # Arrange
+    _, _, path, spec = verification_sheet
+
+    # Act
+    result = validate("sheet", path, [spec], keep=False)
+
+    # Assert
+    assert result["result"] == "PASS", result["findings"]
+
+
+def test_verbatim_check_ignores_excerpts_in_both_columns(verification_sheet):
+    # Arrange
+    case, src, _, _ = verification_sheet
+
+    # Act
+    count = check_verbatim(case, src)
+
+    # Assert
+    assert count == 1
+
+
+def test_proposal_check_items_ignore_excerpts(verification_sheet):
+    # Arrange
+    _, _, path, _ = verification_sheet
+
+    # Act
+    result = checkitems.check(path, ".")
+
+    # Assert
+    assert result is None
+
+
+@pytest.mark.parametrize(
+    "lang, printed, expected",
+    [
+        ("en", 7, "page 7"),
+        ("ja", 7, "7 ページ"),
+        ("en", "A-3", "page A-3"),
+        ("ja", "A-3", "A-3 ページ"),
+    ],
+)
+def test_printed_page_labels_include_the_page_word(lang, printed, expected):
+    # Arrange
+    excerpt = {
+        "column": "spec",
+        "document": "manual.pdf",
+        "parts": [
+            {
+                "page": 2,
+                "printed_page": printed,
+                "quote": "Green light",
+                "checked": True,
+            },
+        ],
+    }
+
+    # Act
+    html = render_excerpts([excerpt], lang, column="spec")
+
+    # Assert
+    assert f'<span class="excerptPage">{expected}</span>' in html
+
+
+def test_excerpt_for_a_column_left_out_of_the_page_stops_the_build(source):
+    # Arrange
+    case, src = source
+    case["columns"] = [choice()]
+
+    # Act
+    case["rows"][0]["excerpts"][0]["column"] = "proposal"
+
+    # Assert
+    with pytest.raises(ValueError, match=r"Test A.*manual.pdf.*'proposal' is not in"):
+        prepare_excerpts(case, src)
+
+
+@pytest.fixture
+def wide_cutout(source):
+    case, src = source
+    case["columns"].append(choice("implementation", "Work"))
+    case["documents"] = {"manual.pdf": {"cutout": True}}
+    words = "A long line across the original page, with room for the reader to see every word."
+    with load_pymupdf().open(src / "manual.pdf") as pdf:
+        pdf[0].insert_text((40, 110), words)
+        pdf.saveIncr()
+    case["rows"][0]["excerpts"][0]["parts"] = [{"page": 1, "quote": words}]
+    parts, _, _ = prepare_excerpts(case, src)
+    for name, data in outputs(case, {}, excerpts=parts).items():
+        (src.parent / name).write_bytes(data)
+    yield src.parent / "index.html"
+
+
+@pytest.mark.parametrize("width", [1_600, 390], ids=["desktop", "phone"])
+def test_wide_cutout_overlays_folded_strip_within_screen(
+    wide_cutout, browser_page, width
+):
+    # Arrange
+    browser_page.set_viewport_size({"width": width, "height": 800})
+    browser_page.goto(wide_cutout.as_uri())
+    browser_page.locator(
+        '.columns > [data-column="proposal"] [data-fold]'
+    ).first.click()
+    control = browser_page.locator(".excerptToggle").first
+
+    # Act
+    control.hover()
+    fits = browser_page.locator(".excerptCutout").first.evaluate("""panel => {
+      const rect = panel.getBoundingClientRect();
+      const image = panel.querySelector("img");
+      const strip = document.querySelector(
+        '.columns [data-column="proposal"].folded > .reopen'
+      ).getBoundingClientRect();
+      const x = Math.max(rect.left, strip.left) + 1;
+      const y = Math.max(rect.top, strip.top) + 1;
+      const overlay = x < Math.min(rect.right, strip.right) &&
+        y < Math.min(rect.bottom, strip.bottom) &&
+        panel.contains(document.elementFromPoint(x, y));
+      const widthFits = innerWidth === 390 ? rect.width === 390
+        : rect.width >= 600 && image.getBoundingClientRect().width <= image.naturalWidth;
+      return widthFits && overlay && rect.left >= 0 && rect.top >= 0 &&
+        rect.right <= innerWidth && rect.bottom <= innerHeight;
+    }""")
+
+    # Assert
+    assert fits
+
+
+@pytest.fixture
+def labeled_document(source, browser_page):
+    case, src = source
+    label = "Guide <A>"
+    case["documents"] = {"manual.pdf": {"label": label}}
+    parts, _, _ = prepare_excerpts(case, src)
+    for name, data in outputs(case, {}, excerpts=parts).items():
+        (src.parent / name).write_bytes(data)
+    browser_page.goto((src.parent / "index.html").as_uri())
+    yield browser_page, label
+
+
+def test_document_label_replaces_the_filename_on_screen(labeled_document):
+    # Arrange
+    page, label = labeled_document
+
+    # Act
+    name = page.locator("article .rowExcerpts > div > strong").text_content()
+
+    # Assert
+    assert name == label
+
+
+def test_document_label_replaces_the_filename_in_print(labeled_document):
+    # Arrange
+    page, label = labeled_document
+
+    # Act
+    page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+    name = page.locator(".columnPrint .rowExcerpts > div > strong").text_content()
+
+    # Assert
+    assert name == label
+
+
+def test_invalid_document_label_reports_the_filename(source):
+    # Arrange
+    case, src = source
+    case["documents"] = {"manual.pdf": {"label": 15}}
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=r"Test A.*manual\.pdf.*label must be text"):
+        prepare_excerpts(case, src)
+
+
+@pytest.fixture(params=["row", "document"])
+def hidden_quote(request, source):
+    case, src = source
+    case["documents"] = {"manual.pdf": {"cutout": True}}
+    row = case["rows"][0]
+    excerpt = row["excerpts"][0]
+    excerpt["parts"] = [{"page": 1, "quote": "Green light"}]
+    settings = row if request.param == "row" else case["documents"]["manual.pdf"]
+    settings["show_quote"] = False
+    yield case, src
+
+
+@pytest.mark.parametrize("column", ["spec", "proposal"])
+def test_hidden_quote_keeps_source_page_and_cutout(hidden_quote, column):
+    # Arrange
+    case, src = hidden_quote
+    row = case["rows"][0]
+    row[column] = "Green\u3000li\nght"
+    row["excerpts"][0]["column"] = column
+
+    # Act
+    parts, _, _ = prepare_excerpts(case, src)
+    excerpt = render_excerpts(parts[row_keys(case["rows"])[0]], "en", column=column)
+    shown = [
+        token
+        for token in ("manual.pdf", "PDF page 1", "Show PDF cut-out", "<q>")
+        if token in excerpt
+    ]
+
+    # Assert
+    assert shown == ["manual.pdf", "PDF page 1", "Show PDF cut-out"]
+
+
+def test_hidden_quote_is_refused_if_visible_only_in_other_cell(hidden_quote):
+    # Arrange
+    case, src = hidden_quote
+    case["rows"][0]["proposal"] = "Green light"
+
+    # Act
+    # Assert
+    with pytest.raises(
+        ValueError, match=r"Test A.*manual\.pdf.*page 1.*missing from the spec cell"
+    ):
+        prepare_excerpts(case, src)
+
+
+def test_hidden_quote_is_refused_when_in_an_omitted_list_marker(hidden_quote):
+    # Arrange
+    case, src = hidden_quote
+    case["columns"].extend([choice("implementation"), choice("checks")])
+    row = case["rows"][0]
+    row["proposal"] = "- Green light"
+    row["implementation"] = "- Done"
+    row["checks"] = ["Check lamp"]
+    row["excerpts"][0]["column"] = "proposal"
+    row["excerpts"][0]["parts"][0]["quote"] = "- Green light"
+    with load_pymupdf().open(src / "manual.pdf") as pdf:
+        pdf[0].insert_text((40, 110), "- Green light")
+        pdf.saveIncr()
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="missing from the proposal cell"):
+        prepare_excerpts(case, src)

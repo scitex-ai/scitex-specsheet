@@ -97,6 +97,17 @@ to check actual printed letter sizes and the paper and screen layout.
 [Project layout](https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/05_project-layout.md) ·
 [Examples](https://github.com/scitex-ai/scitex-specsheet/blob/main/examples/README.md)
 
+### Choose columns and show where a quote comes from
+
+Set column order, headings and print choices in `case.json` or the project
+config. A4 landscape print lists folded and omitted columns. PDF excerpts
+show the original words and page number, with a cut-out only for sources
+marked for it.
+
+With `scitex-specsheet[excerpts]` installed, run
+`bash examples/03_columns_and_excerpts.sh ./column-example` from the checkout
+and open the HTML path it prints. The example makes its own PDF.
+
 ## Installation
 
 Use Python 3.10 or later.

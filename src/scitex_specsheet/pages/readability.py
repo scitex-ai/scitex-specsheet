@@ -8,6 +8,8 @@ from pathlib import Path
 from .. import storage
 from . import project
 from ._case import read_object, require
+from ._matching_lists import prepare_lists
+from .columns import configured_columns
 
 LIMITS = {
     "max_rows": 60,
@@ -55,8 +57,8 @@ def _files(folder):
     )
 
 
-def _options(config_path):
-    options = project._config(config_path).get("readability", {})
+def _options(config):
+    options = config.get("readability", {})
     require(isinstance(options, dict), "config.yaml readability must be a mapping")
     words = options.get("forbidden_words", [])
     require(
@@ -191,9 +193,13 @@ def _entry_hints(entry, label, limits, forbidden_words):
 def read(folder):
     case_path, config_path = _files(Path(folder))
     case = read_object(case_path)
-    limits, forbidden_words = _options(config_path)
+    config = project._config(config_path)
+    limits, forbidden_words = _options(config)
     rows = case.get("rows")
     require(isinstance(rows, list), "case.rows must be a list")
+    columns = configured_columns({**config, **case})
+    case, _ = prepare_lists(case, columns)
+    rows = case["rows"]
     notes = case.get("notes", [])
     require(
         isinstance(notes, list) and all(isinstance(note, str) for note in notes),

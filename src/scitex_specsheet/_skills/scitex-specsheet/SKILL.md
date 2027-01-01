@@ -22,6 +22,7 @@ proposal, then the implementation, with links to video chapters.
 | [05_project-layout.md](05_project-layout.md) | Where files go; generated or hand-edited |
 | [06_case-file.md](06_case-file.md) | `case.json`, the source of a page |
 | [07_video.md](07_video.md) | How the chaptered video is made |
+| [08_columns-and-excerpts.md](08_columns-and-excerpts.md) | Display and print columns, quote PDF sources |
 
 ## What this package does
 

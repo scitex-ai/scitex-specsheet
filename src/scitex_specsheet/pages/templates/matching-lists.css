@@ -1,0 +1,4 @@
+.proposalPoints{padding-left:1.25em}
+article[data-matching-list] :is(.proposalPoints,.own>.points,ul.checks){margin:4px 0 0}
+article[data-matching-list] :is(.proposalPoints,.own>.points,ul.checks)>li{box-sizing:border-box;margin:0;padding-top:0;padding-bottom:5px}
+@media print{article[data-matching-list] li{min-height:0!important}}

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0]
+
+- Set column order, labels and A4 printing per page or project.
+- Show PDF excerpts with page labels, verified source references and optional cut-outs.
+- Match PDF quotes across line breaks, open cut-outs over the sheet, and allow
+  readable document names and omission of quotes already visible in their cell.
+- Align corresponding proposal, implementation and checklist items.
+- Require `share: true` before a linked supporting file goes into the ZIP.
+
 ## [0.2.0]
 
 - Inventory checks select the newest matching sheet, report scoped checks as partial,

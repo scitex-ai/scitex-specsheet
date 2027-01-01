@@ -310,6 +310,10 @@ def check_column(case, src, field, key, label):
 
 def check_verbatim(case, src):
     """Both columns verbatim; the 仕様 row number must be the document's own."""
+    from ._matching_lists import prepare_lists
+    from .columns import configured_columns
+
+    case, _ = prepare_lists(case, configured_columns(case, src))
     specs = check_column(case, src, *COLUMNS[0])
     check_column(case, src, *COLUMNS[1])
     quoted = [{**r, "capability": MARKS.sub("", r.get("capability") or "")} for r in case["rows"]]

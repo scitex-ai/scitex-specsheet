@@ -92,6 +92,9 @@ indented points keep their bullets.
 Use the row’s `checks` field for items readers can tick and record. `page read`
 flags an open task in the implementation text.
 
+See [Columns, print and PDF excerpts](08_columns-and-excerpts.md) for column
+settings and PDF quotes.
+
 ## Agreement entries
 
 Add an optional `agreed` array to a row. Amendments appear below the row,

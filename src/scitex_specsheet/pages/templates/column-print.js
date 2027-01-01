@@ -1,0 +1,63 @@
+/* Build a print table from the live cells, including changes made on the page. */
+(() => {
+  function add(parent, tag, text) {
+    const element = document.createElement(tag);
+    if (text !== undefined) element.textContent = text;
+    parent.append(element);
+    return element;
+  }
+
+  function printTable() {
+    const original = document.querySelector(".sheet > .table");
+    document.querySelector(".columnPrint")?.remove();
+    const print = document.createElement("section");
+    print.className = "columnPrint";
+    original.before(print);
+    const headings = [...document.querySelectorAll(".columns > [data-column], .videoHead[data-column]")];
+    const japanese = document.documentElement.lang === "ja";
+    const notices = add(print, "ul");
+    const selected = headings.filter(heading => {
+      const {column, label, print: paper} = heading.dataset;
+      const excluded = paper === "no";
+      const closed = column === "video" ? heading.closest("aside").hidden : heading.classList.contains("folded");
+      if (!excluded && !closed) return true;
+      const reason = excluded ? (japanese ? "印刷対象外" : "left out") : (japanese ? "折りたたみ中" : "folded");
+      add(notices, "li", japanese ? label + "（" + reason + "）" : label + " (" + reason + ")");
+      return false;
+    });
+    const table = add(print, "table");
+    const headers = add(add(table, "thead"), "tr");
+    for (const heading of selected) add(headers, "th", heading.dataset.label).scope = "col";
+    let body;
+    for (const block of original.children) {
+      if (block.matches("article")) {
+        body = add(table, "tbody");
+        const row = add(body, "tr");
+        for (const {dataset: {column}} of selected) {
+          const cell = add(row, "td");
+          if (column === "video") {
+            cell.append(block.querySelector(".videoPrint").content.cloneNode(true));
+            continue;
+          }
+          const content = block.querySelector(':scope > [data-column="' + column + '"]').cloneNode(true);
+          content.querySelectorAll(".excerptCutout, .excerptToggle").forEach(el => el.remove());
+          if (column === "implementation") {
+            content.querySelectorAll("img.thumb, a[data-time]").forEach(el => el.remove());
+          }
+          cell.append(content);
+        }
+      } else if (block.matches(".agreementGroup, footer:not(:empty)")) {
+        body = add(table, "tbody");
+        const cell = add(add(body, "tr"), "td");
+        cell.colSpan = Math.max(1, selected.length);
+        cell.append(block.cloneNode(true));
+      }
+    }
+    document.body.classList.add("columnPrintReady");
+  }
+  window.addEventListener("beforeprint", printTable);
+  window.addEventListener("afterprint", () => {
+    document.body.classList.remove("columnPrintReady");
+    document.querySelector(".columnPrint")?.remove();
+  });
+})();

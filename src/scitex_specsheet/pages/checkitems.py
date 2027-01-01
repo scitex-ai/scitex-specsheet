@@ -5,10 +5,10 @@ import unicodedata
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
-from ..storage import PROJECT_DIR
 from . import project
 from ._case import require
 from ._table import LAST_CHECK, TOGETHER, UNANSWERED, UNANSWERED_EN
+from .columns import config_path
 
 VOID = {
     "area",
@@ -32,10 +32,7 @@ STOPWORDS = {"a", "an", "the", "is", "of", "to", "and", "in", "was", "were"}
 
 
 def ending_for(folder):
-    if folder.parts[-3:] == (*PROJECT_DIR.parts, "page"):
-        path = folder.parent / "config.yaml"
-    else:
-        path = folder / "src/config.yaml"
+    path = config_path(folder)
     options = project._config(path).get("check_items")
     if options is None:
         return ""
@@ -70,6 +67,7 @@ class _FinishedPage(HTMLParser):
         parent, role = self.stack[-1] if self.stack else ("", "")
         if (
             role == "hidden"
+            or "rowExcerpts" in classes
             or "hidden" in attrs
             or tag in {"script", "style", "template"}
         ):
@@ -84,7 +82,11 @@ class _FinishedPage(HTMLParser):
         if self.row is not None:
             if tag == "div" and parent == "article":
                 self.row.columns += 1
-                role = "proposal column" if self.row.columns == 2 else ""
+                key = attrs.get("data-column")
+                proposal = (
+                    key == "proposal" if key is not None else self.row.columns == 2
+                )
+                role = "proposal column" if proposal else ""
             elif role == "proposal column" and "cellBody" in classes:
                 role = "proposal"
             if "hidden" in attrs or tag in {"script", "style", "template"}:

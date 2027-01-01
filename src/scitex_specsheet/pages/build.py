@@ -1,21 +1,31 @@
 """Build or check an offline reading sheet. Python 3.10+, ffprobe, and ffmpeg for stills."""
 
-import base64
 import hashlib
 import json
 import math
 import re
-import subprocess
 import zipfile
-from fractions import Fraction
+
+import click
 
 from ..storage import english_name
 from . import checkitems
 from ._case import (
-    AGREEMENT_KINDS, AGREEMENT_STATES, check_form, column_labels,
-    implementation_parts, japanese, read_object, require,
+    AGREEMENT_KINDS,
+    AGREEMENT_STATES,
+    check_form,
+    column_labels,
+    implementation_parts,
+    japanese,
+    read_object,
+    require,
 )
+from ._matching_lists import prepare_lists
+from ._media import STILL_OFFSET, grab_still, is_jpeg_uri, media_info
+from ._records import saved_records
 from ._table import LAST_CHECK, TOGETHER, pictures
+from .columns import capability_file, configured_columns
+from .excerpts import REFERENCES, prepare_excerpts
 from .quotes import check_verbatim, picture_entries
 from .render import WALKTHROUGH, outputs, row_was
 from .results import render_results
@@ -25,53 +35,10 @@ def fields(obj, names, where):
     require(isinstance(obj, dict), f"{where} must be a JSON object")
     for name in names.split():
         value = obj.get(name)
-        require(isinstance(value, str) and value.strip(), f"{where}.{name} must be non-empty text")
-
-
-def media_info(path):
-    result = subprocess.run(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-select_streams",
-            "v:0",
-            "-show_entries",
-            "stream=codec_type,duration,avg_frame_rate",
-            "-of",
-            "json",
-            str(path),
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=30,
-    )
-    streams = json.loads(result.stdout)["streams"]
-    advice = "Use a playable MP4 with a video stream, duration, and frame rate."
-    require(streams and streams[0]["codec_type"] == "video", f"{path}: no video. {advice}")
-    try:
-        seconds = float(streams[0].get("duration") or 0)
-        rate = float(Fraction(streams[0].get("avg_frame_rate") or 0))
-    except (ValueError, ZeroDivisionError) as error:
-        raise ValueError(f"{path}: invalid video metadata. {advice}") from error
-    require(math.isfinite(seconds) and seconds > 0, f"{path}: invalid duration. {advice}")
-    require(rate > 0, f"{path}: invalid frame rate. {advice}")
-    return seconds, rate
-
-
-JPEG_URI = "data:image/jpeg;base64,"
-
-
-def is_jpeg_uri(value):
-    if not (isinstance(value, str) and value.startswith(JPEG_URI)):
-        return False
-    try:
-        return (
-            base64.b64decode(value[len(JPEG_URI) :], validate=True)[:2] == b"\xff\xd8"
+        require(
+            isinstance(value, str) and value.strip(),
+            f"{where}.{name} must be non-empty text",
         )
-    except ValueError:
-        return False
 
 
 # Wording that must not reach the client: internal labels, and our own test
@@ -103,8 +70,13 @@ def check_proof(entry, where):
     proof = entry.get("proof", "")
     if not isinstance(proof, str):
         require(isinstance(proof, dict), f"{where}.proof must be text or an object")
-        require(isinstance(proof.get("text", ""), str), f"{where}.proof.text must be text")
-        require(isinstance(proof.get("clips", []), list), f"{where}.proof.clips must be a list")
+        require(
+            isinstance(proof.get("text", ""), str), f"{where}.proof.text must be text"
+        )
+        require(
+            isinstance(proof.get("clips", []), list),
+            f"{where}.proof.clips must be a list",
+        )
 
 
 def check_agreements(owner, where, standalone=False):
@@ -115,13 +87,18 @@ def check_agreements(owner, where, standalone=False):
         fields(entry, "kind state text", place)
         kinds = ("added",) if standalone else tuple(AGREEMENT_KINDS)
         require(entry["kind"] in kinds, f"{place}.kind must be {' or '.join(kinds)}")
-        require(entry["state"] in AGREEMENT_STATES, f"{place}.state must be decided or proposed")
+        require(
+            entry["state"] in AGREEMENT_STATES,
+            f"{place}.state must be decided or proposed",
+        )
         keys = ("date", "where", "implementation")
         for key in keys:
             require(isinstance(entry.get(key, ""), str), f"{place}.{key} must be text")
         if entry["state"] == "decided":
             fields(entry, "date where", place)
-        require(isinstance(entry.get("clips", []), list), f"{place}.clips must be a list")
+        require(
+            isinstance(entry.get("clips", []), list), f"{place}.clips must be a list"
+        )
         check_proof(entry, place)
 
 
@@ -132,6 +109,8 @@ def validate(case, src, *, replace_stills=False, check_ending=""):
     if not draft or case.get("video") != "":
         fields(case, "video", "case")
     column_labels(case)
+    columns = configured_columns(case, src)
+    capability = any(column["key"] == "capability" for column in columns or ())
     picture_entries(case)
     for key in ("tab", "version", "notes_mail", "notes_subject"):
         require(isinstance(case.get(key, ""), str), f"case.{key} must be text")
@@ -143,8 +122,12 @@ def validate(case, src, *, replace_stills=False, check_ending=""):
         isinstance(case.get("rows"), list) and case["rows"],
         "case.rows must be a non-empty list of row objects",
     )
+    case, _ = prepare_lists(case, columns)
     notes = case.get("notes", [])
-    require(isinstance(notes, list) and all(isinstance(n, str) for n in notes), "case.notes must be a list of text notes")
+    require(
+        isinstance(notes, list) and all(isinstance(n, str) for n in notes),
+        "case.notes must be a list of text notes",
+    )
     require(
         case.get("order", "spec") in ("spec", "video", "stacked"),
         "order must be 'spec', 'video' or 'stacked'",
@@ -208,7 +191,10 @@ def validate(case, src, *, replace_stills=False, check_ending=""):
     for i, row in enumerate(case["rows"]):
         fields(row, "group ref source spec status", f"row {i}")
         if draft:
-            require(isinstance(row.get("implementation"), str), f"row {i}.implementation must be text")
+            require(
+                isinstance(row.get("implementation"), str),
+                f"row {i}.implementation must be text",
+            )
         else:
             fields(row, "implementation", f"row {i}")
         # The page holds the whole specification, also what our papers do not
@@ -220,11 +206,15 @@ def validate(case, src, *, replace_stills=False, check_ending=""):
         # then refuses any text here, and the page shows a dash.
         if not unanswered and ("proposal_text" in case or row.get("proposal") != ""):
             fields(row, "proposal", f"row {i}")
+        if capability and "capability_link" in row:
+            capability_file(row, src, case.get("documents"))
         if row.get("capability"):
             fields(row, "capability capability_source", f"row {i}")
         require(isinstance(row.get("clips"), list), f"row {i}.clips must be a list")
         checks = row.get("checks", [])
-        done = r"\S(.*\S)?[ただ]" if japanese(case) and not check_ending else r"\S(.*\S)?"
+        done = (
+            r"\S(.*\S)?[ただ]" if japanese(case) and not check_ending else r"\S(.*\S)?"
+        )
         require(
             isinstance(checks, list)
             and all(isinstance(c, str) and re.fullmatch(done, c) for c in checks),
@@ -247,7 +237,9 @@ def validate(case, src, *, replace_stills=False, check_ending=""):
     for where, text, clips in implementation_parts(case):
         check_pictures(text, src, where)
         for clip in clips:
-            require(case["video"], f"{where}.clips: set the main video before adding clips")
+            require(
+                case["video"], f"{where}.clips: set the main video before adding clips"
+            )
             fields(clip, "id title", f"{where}.clip")
             key = clip["id"]
             require(
@@ -336,44 +328,6 @@ def media_manifest(src, names):
     return (json.dumps(digests, ensure_ascii=False, indent=2) + "\n").encode()
 
 
-def saved_records(src):
-    """Ticks and changed items saved with 共有用に保存 and kept in version control as src/records.json:
-    every reader of the next build sees them. The notes in that
-    file are left out on purpose: they can be internal, and the page goes to the client."""
-    path = src / "records.json"
-    if not path.exists():
-        return []
-    require(not path.is_symlink(), "linked records.json")
-    data = read_object(path)
-    require(
-        isinstance(data, dict)
-        and data.get("format") == "specsheet-notes/v2"
-        and isinstance(data.get("checks"), list)
-        and all(isinstance(c, dict) for c in data["checks"]),
-        "records.json: use the file made by 共有用に保存",
-    )
-    keys = {
-        "confirm": (
-            "kind",
-            "row",
-            "item",
-            "party",
-            "on",
-            "list",
-            "section",
-            "date",
-            "version",
-        ),
-        "item": ("kind", "row", "op", "text", "from", "party", "date", "version"),
-        "text": ("kind", "row", "text", "from", "party", "date", "version"),
-    }
-    require(
-        all(isinstance(c.get("kind"), str) and c["kind"] in keys for c in data["checks"]),
-        "records.json: use the original shared records export; a check has an unknown kind",
-    )
-    return [{k: c[k] for k in keys[c["kind"]] if k in c} for c in data["checks"]]
-
-
 def run(folder, build=False):
     """Build or check a page."""
     src = folder / "src"
@@ -384,9 +338,23 @@ def run(folder, build=False):
     ending = checkitems.ending_for(folder)
     rates = validate(case, src, check_ending=ending)
     case = render_results(case, src)
+    excerpts, references, cutouts = prepare_excerpts(case, src)
     files = {"src/media.sha256.json": media_manifest(src, rates)}
+    if references:
+        files[f"src/{REFERENCES}"] = (json.dumps(references, indent=2) + "\n").encode()
+    if build and references:
+        click.echo("PDF cut-outs: " + (", ".join(sorted(cutouts)) or "none"))
     files.update(
-        outputs(case, rates, saved_records(src), row_was(src, case["rows"]), src=src, check_ending=ending)
+        outputs(
+            case,
+            rates,
+            saved_records(src),
+            row_was(src, case["rows"]),
+            src=src,
+            check_ending=ending,
+            excerpts=excerpts,
+            warn_lists=build,
+        )
     )
     for name in files:
         require(not (folder / name).is_symlink(), f"linked output: {name}")
@@ -409,42 +377,6 @@ def run(folder, build=False):
                 f"{path}: missing or stale. Run scitex-specsheet page build FOLDER again.",
             )
     return len(case["rows"])
-
-
-# A print-only still per clip, taken this far into the clip.
-STILL_OFFSET = 1.5
-STILL_WIDTH = 480
-
-
-def grab_still(video, seconds):
-    """One JPEG frame as a data URI, scaled to STILL_WIDTH px wide."""
-    jpg = subprocess.run(
-        [
-            "ffmpeg",
-            "-loglevel",
-            "error",
-            "-ss",
-            str(seconds),
-            "-i",
-            str(video),
-            "-frames:v",
-            "1",
-            "-vf",
-            f"scale={STILL_WIDTH}:-2",
-            "-q:v",
-            "5",
-            "-f",
-            "image2pipe",
-            "-vcodec",
-            "mjpeg",
-            "-",
-        ],
-        check=True,
-        capture_output=True,
-        timeout=60,
-    ).stdout
-    require(jpg[:2] == b"\xff\xd8", f"no frame at {seconds} s: {video}")
-    return "data:image/jpeg;base64," + base64.b64encode(jpg).decode()
 
 
 def stills(folder):
@@ -495,7 +427,9 @@ def export(folder, archive, attachments=()):
     attachments = tuple(attachments)
     for index, name in enumerate(attachments):
         require(
-            english_name(name) and name.endswith((".srt", ".vtt")) and name not in attachments[:index],
+            english_name(name)
+            and name.endswith((".srt", ".vtt"))
+            and name not in attachments[:index],
             f"{name!r}: use a unique subtitle filename such as captions.vtt with --include",
         )
         require(
@@ -510,20 +444,26 @@ def export(folder, archive, attachments=()):
     count = run(folder)
     ending = checkitems.ending_for(folder)
     rates = validate(case, src, check_ending=ending)
+    rendered = render_results(case, src)
+    excerpts, _, _ = prepare_excerpts(rendered, src)
     built = outputs(
-        render_results(case, src),
+        rendered,
         rates,
         saved_records(src),
         was=row_was(src, case["rows"]),
         client=True,
         src=src,
         check_ending=ending,
+        excerpts=excerpts,
     )
     html = built[WALKTHROUGH]
     check_wording(html.decode("utf-8"))
     check_verbatim(read_object(src / "case.json"), src)
     media = read_object(src / "media.sha256.json")
-    shown = [name for _, text, _ in implementation_parts(case) for name in pictures(text)]
+    case, _ = prepare_lists(case, configured_columns(case, src))
+    shown = [
+        name for _, text, _ in implementation_parts(case) for name in pictures(text)
+    ]
     shown += [
         n
         for c in saved_records(src)
@@ -531,6 +471,14 @@ def export(folder, archive, attachments=()):
         for n in pictures(c["text"])
         if (src / n).is_file() and not (src / n).is_symlink()
     ]
+    if any(
+        column["key"] == "capability" for column in configured_columns(case, src) or ()
+    ):
+        shown.extend(
+            capability_file(row, src, case.get("documents"))
+            for row in case["rows"]
+            if "capability_link" in row
+        )
     names = [
         *(name.removeprefix("src/") for name in built if name.startswith("src/")),
         *media,

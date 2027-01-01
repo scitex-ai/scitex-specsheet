@@ -9,7 +9,7 @@ from ._case import AGREEMENT_KINDS, PICTURE, TASK, proof_parts, say
 from ._excerpt_html import render_excerpts
 from ._pdf_mark import mark_buttons
 from .english import ITEM_WORDS
-from .proofs import render_sources
+from .proofs import is_text_file, render_sources, text_file_link
 from .quotes import quote_report
 
 
@@ -312,11 +312,13 @@ def row_proof(row, main, lang, shared, in_column, documents):
     else:
         files = render_sources(proof, lang, shared, documents) if isinstance(proof, dict) else ""
         contents = render_proof(row, main, lang, files, heading=not in_column)
-    pictures = "".join(
-        picture_html(file["file"], escape(file.get("caption", file["file"])), lang)
+    attachments = "".join(
+        "<p>" + text_file_link(file["file"]) + "</p>"
+        if is_text_file(file["file"])
+        else picture_html(file["file"], escape(file.get("caption", file["file"])), lang)
         for file in row.get("proof_files", [])
     )
-    contents += pictures
+    contents += attachments
     if contents and not in_column and (isinstance(proof, list) or not proof):
         contents = f'<section class="proof"><h4>{say(lang, "証拠", "Proof")}</h4>{contents}</section>'
     return contents

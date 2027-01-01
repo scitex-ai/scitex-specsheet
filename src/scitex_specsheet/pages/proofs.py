@@ -16,9 +16,25 @@ from ..storage import english_name
 from ._case import PICTURE, TASK, require, say
 from ._matching_lists import BULLET, points, statement_positions
 from ._media import check_picture
-from ._wording import completed_forms, loose_match
+from ._wording import check_wording, completed_forms, loose_match
 
 PICTURES = {".png", ".jpg", ".jpeg", ".svg"}
+TEXT_FILES = {".csv", ".txt"}
+
+
+def is_text_file(name):
+    return Path(name).suffix.lower() in TEXT_FILES
+
+
+def read_proof_text(path):
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            return data.decode("cp932")
+        except UnicodeDecodeError:
+            raise ValueError(f"{path.name}: use UTF-8 or CP932 text") from None
 
 
 def document_settings(documents, name):
@@ -39,6 +55,21 @@ def proof_files(row):
         yield "proof_files", row["proof_files"], True
 
 
+def check_proof_file_wording(case, src):
+    names = {
+        item["file"]
+        for row in case["rows"]
+        for _, files, _ in proof_files(row)
+        for item in files
+        if is_text_file(item["file"])
+    }
+    for name in sorted(names):
+        try:
+            check_wording(read_proof_text(src / name))
+        except ValueError as error:
+            raise ValueError(f"{name}: {error}") from None
+
+
 def export_names(case):
     """Return the visible files and the supporting files barred from the ZIP."""
     documents = case.get("documents")
@@ -48,6 +79,10 @@ def export_names(case):
             for item in files:
                 name = item["file"]
                 share = document_settings(documents, name).get("share")
+                require(
+                    not is_text_file(name) or share is True,
+                    f"{row.get('ref', number)}: set documents share: true to export {name}",
+                )
                 require(
                     not picture or share is not False,
                     f"{row.get('ref', number)}: {name} is in proof_files but has share: false",
@@ -96,8 +131,9 @@ def _check_file(item, picture, src, documents, pages, digest):
     path = src / name
     suffix = Path(name).suffix
     pdf = suffix.lower() == ".pdf" and not picture
-    if not pdf and suffix not in PICTURES:
-        yield f"{name}: use a {'picture' if picture else 'PDF or picture'}"
+    text = is_text_file(name)
+    if not pdf and not text and suffix not in PICTURES:
+        yield f"{name}: use a {'picture' if picture else 'PDF, picture'}, CSV or TXT"
         return
     if picture and not isinstance(item.get("caption", ""), str):
         yield f"{name}: caption must be text"
@@ -106,7 +142,7 @@ def _check_file(item, picture, src, documents, pages, digest):
     if pdf and not valid_page:
         yield f"{name}: page must be an integer starting at 1"
     if not pdf and "page" in item:
-        yield f"{name}: pictures must not have a page"
+        yield f"{name}: {'text files' if text else 'pictures'} must not have a page"
     if path.is_symlink() or not path.is_file():
         yield f"{name}: file is missing or linked in src/"
         return
@@ -117,7 +153,12 @@ def _check_file(item, picture, src, documents, pages, digest):
                 yield f"{name}: page {page} is outside 1 to {count}"
         except ValueError as error:
             yield str(error)
-    if not pdf:
+    if text:
+        try:
+            read_proof_text(path)
+        except (OSError, ValueError) as error:
+            yield str(error)
+    elif not pdf:
         try:
             check_picture(path, name)
         except ValueError as error:
@@ -142,6 +183,9 @@ def render_sources(proof, lang, shared, documents=None):
     links = []
     for item in proof.get("files", []):
         name = item["file"]
+        if is_text_file(name):
+            links.append(f"<li>{text_file_link(name)}</li>")
+            continue
         title = document_settings(documents, name).get("label")
         label = escape(title if isinstance(title, str) and title.strip() else name)
         page = item.get("page")
@@ -152,6 +196,11 @@ def render_sources(proof, lang, shared, documents=None):
             label = f'<a href="src/{escape(name, quote=True)}{fragment}">{label}</a>'
         links.append(f"<li>{label}</li>")
     return f'<ul class="proofSources">{"".join(links)}</ul>' if links else ""
+
+
+def text_file_link(name):
+    label = escape(name)
+    return f'<a class="proofFile" href="src/{label}" target="_blank" rel="noopener">{label}</a>'
 
 
 def _has_proof(item, text):

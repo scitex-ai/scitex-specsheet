@@ -36,6 +36,10 @@ shows the filename and page without a link.
 `proof_files` pictures stand below the points and go into the ZIP. Give each
 an optional `caption` and set its SHA-256 in `documents` to check it.
 Export stops if a `proof_files` document has `"share": false`.
+CSV and TXT proof files open in a new tab with their file name and no preview.
+Put them in `src/` as UTF-8 or CP932 and set `"share": true` for each file
+under `documents` before exporting. Lint and export check their wording
+against the same rules as the page. Export keeps the original bytes.
 The `proof` column takes row proof out of the implementation's Proof section.
 
 For whole-row proof, use one string or an object with `text`, `clips` or

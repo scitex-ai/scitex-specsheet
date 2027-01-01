@@ -24,9 +24,10 @@ from ._matching_lists import prepare_lists, report_statements
 from ._media import STILL_OFFSET, check_picture, grab_still, is_jpeg_uri, media_info
 from ._records import saved_records
 from ._table import LAST_CHECK, TOGETHER, pictures
+from ._wording import check_wording
 from .columns import capability_file, configured_columns
 from .excerpts import prepare_excerpts
-from .proofs import check_proofs, export_names
+from .proofs import check_proof_file_wording, check_proofs, export_names
 from .quotes import check_verbatim, picture_entries, quote_report
 from .render import WALKTHROUGH, outputs, row_was
 from .results import render_results
@@ -40,31 +41,6 @@ def fields(obj, names, where):
             isinstance(value, str) and value.strip(),
             f"{where}.{name} must be non-empty text",
         )
-
-
-# Wording that must not reach the client: internal labels, and our own test
-# results presented as tallies.
-INTERNAL_MARKERS = (
-    "社内確認用",
-    "社内試作版",
-    "共有不可",
-    "社内限定",
-    "社内試験",
-    "当社試験",
-)
-OWN_TALLY = re.compile(
-    r"\d+\s*件(?:すべて|全て|とも|中\s*\d+\s*件)?\s*(?:が|を)?\s*(?:合格|成功|通過|パス)"
-)
-
-
-def check_wording(text):
-    found = [m for m in INTERNAL_MARKERS if m in text] + OWN_TALLY.findall(text)
-    require(
-        not found,
-        f"review internal wording: {', '.join(found)} "
-        "(a count the client gave is fine: quote it as theirs, or rephrase; "
-        "--internal only for a working copy)",
-    )
 
 
 def check_proof(entry, where):
@@ -432,11 +408,10 @@ def lint(folder, internal=False):
     count = run(folder)
     if not internal:
         check_wording((folder / WALKTHROUGH).read_text(encoding="utf-8"))
-        # The 仕様 column must be the client's specification verbatim.
-        check_verbatim(
-            read_object(folder / "src/case.json"),
-            folder / "src",
-        )
+        src = folder / "src"
+        case = read_object(src / "case.json")
+        check_proof_file_wording(case, src)
+        check_verbatim(case, src)
     return count
 
 
@@ -477,7 +452,8 @@ def export(folder, archive, attachments=()):
     )
     html = built[WALKTHROUGH]
     check_wording(html.decode("utf-8"))
-    check_verbatim(read_object(src / "case.json"), src)
+    check_proof_file_wording(case, src)
+    check_verbatim(case, src)
     media = read_object(src / "media.sha256.json")
     case, _ = prepare_lists(case, configured_columns(case, src))
     shown = [

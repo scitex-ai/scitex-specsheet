@@ -698,6 +698,73 @@ def test_row_picture_with_explicit_no_share_blocks_export(proof_job):
         build.export(folder, folder / "reading-sheet.zip")
 
 
+@pytest.mark.parametrize(
+    "name, encoding", [("readings.csv", "utf-8"), ("readings.txt", "cp932")]
+)
+def test_shared_text_proof_opens_in_new_tab_and_keeps_bytes(proof_job, name, encoding):
+    # Arrange
+    folder, case = proof_job
+    content = "測定結果,42\r\n".encode(encoding)
+    (folder / "src" / name).write_bytes(content)
+    case["rows"][0]["proof_files"].append({"file": name})
+    case["documents"][name] = {"share": True}
+    (folder / "src/case.json").write_text(json.dumps(case))
+    build.run(folder, True)
+    archive = folder / "reading-sheet.zip"
+
+    # Act
+    build.export(folder, archive)
+    with zipfile.ZipFile(archive) as package:
+        stored = package.read(f"src/{name}")
+        page = package.read("index.html").decode()
+
+    # Assert
+    assert (
+        stored,
+        f'<a class="proofFile" href="src/{name}" target="_blank" rel="noopener">{name}</a>'
+        in page,
+    ) == (
+        content,
+        True,
+    )
+
+
+@pytest.mark.parametrize("settings", [{}, {"share": False}])
+def test_text_proof_requires_explicit_share_before_export(proof_job, settings):
+    # Arrange
+    folder, case = proof_job
+    (folder / "src/readings.csv").write_text("reading,42\n")
+    case["rows"][0]["proof_files"].append({"file": "readings.csv"})
+    case["documents"]["readings.csv"] = settings
+    (folder / "src/case.json").write_text(json.dumps(case))
+    build.run(folder, True)
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=r"share: true.*readings\.csv"):
+        build.export(folder, folder / "reading-sheet.zip")
+
+
+@pytest.mark.parametrize("action", ["lint", "export"])
+def test_internal_wording_in_text_proof_names_file(proof_job, action):
+    # Arrange
+    folder, case = proof_job
+    (folder / "src/readings.txt").write_bytes("社内限定".encode("cp932"))
+    case["rows"][0]["proof_files"].append({"file": "readings.txt"})
+    case["documents"]["readings.txt"] = {"share": True}
+    (folder / "src/case.json").write_text(json.dumps(case))
+    build.run(folder, True)
+    command = {
+        "lint": lambda: build.lint(folder),
+        "export": lambda: build.export(folder, folder / "reading-sheet.zip"),
+    }
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=r"readings\.txt: review internal wording"):
+        command[action]()
+
+
 def test_unshared_point_picture_cannot_be_exported_as_an_inline_picture(proof_job):
     # Arrange
     folder, case = proof_job

@@ -121,11 +121,19 @@ def render_results(case, src):
     for entry in entries:
         if "proof" not in entry:
             continue
+        if isinstance(entry["proof"], list):
+            entry["proof"] = [
+                {**item, "text": TOKEN.sub(replace, item.get("text", ""))}
+                if isinstance(item, dict)
+                else TOKEN.sub(replace, item)
+                for item in entry["proof"]
+            ]
+            continue
         text, clips = proof_parts(entry)
         filled = TOKEN.sub(replace, text)
         if filled != text:
             entry["proof"] = (
-                {"text": filled, "clips": clips}
+                {**entry["proof"], "text": filled}
                 if isinstance(entry["proof"], dict)
                 else filled
             )

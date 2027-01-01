@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import math
 import re
 import zipfile
 
@@ -13,6 +12,7 @@ from . import checkitems
 from ._case import (
     AGREEMENT_KINDS,
     AGREEMENT_STATES,
+    REFERENCES,
     check_form,
     column_labels,
     implementation_parts,
@@ -20,13 +20,14 @@ from ._case import (
     read_object,
     require,
 )
-from ._matching_lists import prepare_lists
-from ._media import STILL_OFFSET, grab_still, is_jpeg_uri, media_info
+from ._matching_lists import prepare_lists, report_statements
+from ._media import STILL_OFFSET, check_picture, grab_still, is_jpeg_uri, media_info
 from ._records import saved_records
 from ._table import LAST_CHECK, TOGETHER, pictures
 from .columns import capability_file, configured_columns
-from .excerpts import REFERENCES, prepare_excerpts
-from .quotes import check_verbatim, picture_entries
+from .excerpts import prepare_excerpts
+from .proofs import check_proofs, export_names
+from .quotes import check_verbatim, picture_entries, quote_report
 from .render import WALKTHROUGH, outputs, row_was
 from .results import render_results
 
@@ -102,7 +103,7 @@ def check_agreements(owner, where, standalone=False):
         check_proof(entry, place)
 
 
-def validate(case, src, *, replace_stills=False, check_ending=""):
+def validate(case, src, *, replace_stills=False, check_ending="", report=False):
     fields(case, "client vendor project title date", "case")
     draft = case.get("draft", False)
     require(type(draft) is bool, "case.draft must be true or false")
@@ -122,6 +123,8 @@ def validate(case, src, *, replace_stills=False, check_ending=""):
         isinstance(case.get("rows"), list) and case["rows"],
         "case.rows must be a non-empty list of row objects",
     )
+    check_proofs(case, src, report=report)
+    check_ending = check_ending or (case.get("proof_check") or {}).get("check_ending")
     case, _ = prepare_lists(case, columns)
     notes = case.get("notes", [])
     require(
@@ -153,10 +156,10 @@ def validate(case, src, *, replace_stills=False, check_ending=""):
     missing = [
         str(row.get("ref", i))
         for i, row in enumerate(case["rows"])
-        if isinstance(row, dict) and "checks" not in row
+        if isinstance(row, dict) and "checks" not in row and not (row.get("statements") and len(row["statements"]) == len(row["proposal"]))
     ]
     require(
-        len(missing) in (0, len(case["rows"])),
+        not missing or not any("checks" in row for row in case["rows"] if isinstance(row, dict)),
         f"checks missing on rows: {', '.join(missing)}",
     )
     # Every tick records the version of the page it was made on.
@@ -190,7 +193,7 @@ def validate(case, src, *, replace_stills=False, check_ending=""):
     ids = set()
     for i, row in enumerate(case["rows"]):
         fields(row, "group ref source spec status", f"row {i}")
-        if draft:
+        if draft or row.get("statements"):
             require(
                 isinstance(row.get("implementation"), str),
                 f"row {i}.implementation must be text",
@@ -233,7 +236,8 @@ def validate(case, src, *, replace_stills=False, check_ending=""):
             f"row {i}.accept: approval controls were removed",
         )
         check_agreements(row, f"row {i}")
-        check_proof(row, f"row {i}")
+        if not isinstance(row.get("proof"), list):
+            check_proof(row, f"row {i}")
     for where, text, clips in implementation_parts(case):
         check_pictures(text, src, where)
         for clip in clips:
@@ -304,16 +308,10 @@ def check_pictures(text, src, where):
             path.is_file() and not path.is_symlink(),
             f"{where}: missing or linked picture: src/{name}",
         )
-        data = path.read_bytes()
-        kind = name.rsplit(".", 1)[1]
-        fine = (
-            data[:8] == b"\x89PNG\r\n\x1a\n"
-            if kind == "png"
-            else data[:2] == b"\xff\xd8"
-            if kind != "svg"
-            else b"<svg" in data[:2000] and b"<script" not in data.lower()
-        )
-        require(fine, f"{where}: src/{name} is not a plain {kind} picture")
+        try:
+            check_picture(path, name)
+        except ValueError as error:
+            raise ValueError(f"{where}: {error}") from error
 
 
 def media_manifest(src, names):
@@ -336,7 +334,7 @@ def run(folder, build=False):
     )
     case = read_object(src / "case.json")
     ending = checkitems.ending_for(folder)
-    rates = validate(case, src, check_ending=ending)
+    rates = validate(case, src, check_ending=ending, report=build)
     case = render_results(case, src)
     excerpts, references, cutouts = prepare_excerpts(
         case,
@@ -382,6 +380,9 @@ def run(folder, build=False):
                 path.is_file() and path.read_bytes() == data,
                 f"{path}: missing or stale. Run scitex-specsheet page build FOLDER again.",
             )
+    report_statements(case["rows"])
+    if build and case.get("spec_text"):
+        click.echo(quote_report(case, src)[1])
     return len(case["rows"])
 
 
@@ -415,6 +416,10 @@ def lint(folder, internal=False):
     """Check without writing; a client-facing page also fails on internal wording."""
     ending = checkitems.ending_for(folder)
     if ending and (folder / WALKTHROUGH).is_file():
+        src = folder / "src"
+        case = read_object(src / "case.json")
+        if isinstance(case.get("rows"), list):
+            check_proofs(case, src)
         checkitems.check(folder / WALKTHROUGH, ending)
     count = run(folder)
     if not internal:
@@ -485,12 +490,17 @@ def export(folder, archive, attachments=()):
             for row in case["rows"]
             if "capability_link" in row
         )
+    proof_shown, proof_private = export_names(case)
     names = [
         *(name.removeprefix("src/") for name in built if name.startswith("src/")),
         *media,
-        *dict.fromkeys(shown),
+        *dict.fromkeys([*shown, *proof_shown]),
         *attachments,
     ]
+    for name in sorted(proof_private.intersection(names)):
+        raise ValueError(
+            f"{name}: used elsewhere in the sheet; set documents share: true to export it"
+        )
     for name in names:
         require(english_name(name), f"{name}: use an English file name in the ZIP")
     with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED) as package:

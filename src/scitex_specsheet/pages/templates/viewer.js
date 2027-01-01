@@ -717,8 +717,7 @@ function showHint(e) {
   const rect = bar.getBoundingClientRect();
   const x = Math.min(rect.width, Math.max(0, e.clientX-rect.left));
   const t = video.duration*x/rect.width;
-  const item = chapters[chapterIndex(t)];
-  hint.textContent = stamp(item.start)+"　"+item.title;
+  hint.textContent = stamp(t)+"　"+chapters[chapterIndex(t)].title;
   hint.hidden = false;
   hint.style.left = Math.max(0,Math.min(rect.width-hint.offsetWidth,x-hint.offsetWidth/2))+"px";
   return t;
@@ -740,7 +739,7 @@ bar.onpointerup = e => {
   if (pointer?.id !== e.pointerId) return;
   const t = showHint(e);
   if (pointer.dragged) seekTo(t);
-  else play(source, chapters[chapterIndex(t)].start);
+  else play(source, t);
   pointer = null;
   hint.hidden = true;
 };

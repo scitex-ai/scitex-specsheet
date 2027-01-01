@@ -25,7 +25,7 @@ from ._table import (
     unanswered,
 )
 from .bare import bare
-from .columns import column_headers, column_viewer, configured_columns
+from .columns import column_headers, column_viewer, configured_columns, proof_assets
 from .english import ITEM_WORDS, translate
 
 WALKTHROUGH = "index.html"
@@ -179,12 +179,19 @@ def page_file(name, lang):
     """Load the template, applying common download names before translating its text."""
     text = (TEMPLATE / name).read_text(encoding="utf-8")
     if name == "memo.js":
+        # These fragments share one closure and one translation pass.
+        for part in ("memo-exchange.js", "memo-checks.js"):
+            text += (TEMPLATE / part).read_text(encoding="utf-8")
         for old, new in MEMO_FILENAMES:
             require(
                 text.count(old) == 1, f"{name}: download template not found: {old!r}"
             )
             text = text.replace(old, new)
-    return text if lang == "ja" else translate(name, text)
+    if lang != "ja":
+        text = translate(name, text)
+    if name == "memo.js":
+        text = page_file("memo-editor.js", lang) + "\n" + text
+    return text
 
 
 def outputs(case, rates, saved=(), was=None, client=False, src=None, check_ending="", *, excerpts=None, warn_lists=False):
@@ -197,6 +204,17 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
             if i in matching
         }
     keys = {column["key"] for column in columns or ()}
+    documents = case.get("documents")
+    shared = (
+        {
+            name
+            for name, options in documents.items()
+            if isinstance(options, dict) and options.get("share") is True
+        }
+        if isinstance(documents, dict)
+        else set()
+    )
+    excerpts = excerpts or {}
     excerpt_labels = column_labels(case) | {column["key"]: column["label"] for column in columns or ()}
     extra = "checks" in keys if columns else has_checks(case)
     lang = "ja" if japanese(case) else "en"
@@ -218,7 +236,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
     work_fold = 3 if able else 2
     standalone = case.get("agreed", [])
     agreements = bool(standalone or any(row.get("agreed") for row in case["rows"]))
-    proof = any(row.get("proof") for row in case["rows"])
+    proof = any(row.get("proof") or row.get("proof_files") for row in case["rows"])
     toggle = say(lang, "協議で決まった事だけ", "Agreed items only")
     assets = [
         "viewer.css",
@@ -303,9 +321,19 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
                 item_words,
                 columns,
                 matching.get(k),
-                excerpts.get(k, ()) if columns and f and excerpts else (),
+                excerpts.get(k, ()) if columns and f else (),
+                shared=shared,
+                documents=case.get("documents"),
             )
-            + (render_excerpts(excerpts.get(k), lang, excerpt_labels) if not columns and f and excerpts else "")
+            + (
+                render_excerpts(
+                    excerpts.get(k, ()),
+                    lang,
+                    excerpt_labels,
+                )
+                if not columns and f and excerpts
+                else ""
+            )
             + (
                 "\n" + render_agreements(r["agreed"], case["video"], lang, r["ref"])
                 if f and r.get("agreed")
@@ -419,6 +447,13 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
             files["src/viewer.js"],
             (TEMPLATE / "column-folds.js").read_bytes(),
             agreements=agreements,
+        )
+    statements = any(row.get("statements") for row in case["rows"])
+    if "proof" in keys or statements:
+        proof_assets(files, matching, proof_column="proof" in keys, statements=statements)
+    if not columns and shared and 'class="proofSources"' in html:
+        files["src/viewer.js"] = files["src/viewer.js"].replace(
+            b"article a", b"article a[data-time]"
         )
     if client:  # a client's copy carries no comments
         files = {name: bare(name, data) for name, data in files.items()}

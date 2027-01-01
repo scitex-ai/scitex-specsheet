@@ -449,7 +449,11 @@ class _PageRows(HTMLParser):
         if tag == "article" and "again" not in classes:
             self.row = {"label": [], "body": []}
             self.rows.append(self.row)
-        if tag in {"script", "style", "template"} or "hidden" in attrs:
+        if (
+            tag in {"script", "style", "template"}
+            or "hidden" in attrs
+            or "rowExcerpts" in classes
+        ):
             role = "hidden"
         if self.row is not None and role != "hidden":
             if "cellBody" in classes:

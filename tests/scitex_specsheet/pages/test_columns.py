@@ -1,3 +1,4 @@
+import re
 from html import escape
 
 import pytest
@@ -6,6 +7,36 @@ import test_render_agreed
 from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages.columns import configured_columns
 from scitex_specsheet.pages.render import outputs
+
+
+def test_columns_report_all_faults_at_once():
+    # Arrange
+    case = {
+        "columns": [
+            {"key": []},
+            {"key": "video", "label": ""},
+            {"key": "other", "print": "yes"},
+        ]
+    }
+    expected = "\n".join(
+        [
+            "case.columns[0]: unknown column key []",
+            "case.columns[0]: label must be nonempty text",
+            "case.columns[0]: print must be true or false",
+            "case.columns[1]: video must be last",
+            "case.columns[1]: label must be nonempty text",
+            "case.columns[1]: print must be true or false",
+            "case.columns[2]: unknown column key 'other'",
+            "case.columns[2]: label must be nonempty text",
+            "case.columns[2]: print must be true or false",
+            "case.columns: spec is required",
+        ]
+    )
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=re.escape(expected)):
+        configured_columns(case)
+
 
 browser_page = test_render_agreed.browser_page
 
@@ -240,37 +271,37 @@ def test_changed_viewer_anchor_stops_the_build():
             "en",
             False,
             False,
-            "b935e0b639d92e0e2812a4eafc7de6c0589825adecf385840e2cdf2f7471bb1c",
+            "30e452859f9a549c1c8c9285cf4f3a7e346ebb839a0bc8e6b12f470470c5e018",
         ),
         (
             "en",
             False,
             True,
-            "adc449ab4b54933c2904e3509368c52b580191c3bc9142f497ffe34c9c40d172",
+            "3fe8cd74ed984231f57788b7462a4865cd84e80f80dac188ae3ee0abc951de9e",
         ),
         (
             "en",
             True,
             False,
-            "64d2e286bbb889787ba1587db880809dbd09d2a235947b4909f2344653e89618",
+            "ffbfbf1e167c2e336cb7d1574131451bac6527ab3f62743ada7087a072c6ecb8",
         ),
         (
             "ja",
             False,
             False,
-            "4cea87793fd2a3ac7ee90e3b945ecf9c1541b6545d188ff4d21d6601aef02ea7",
+            "afd0d2bc4a7e6d3568ae9febc05094efd491df7a5bd37134c1f89106ba835386",
         ),
         (
             "ja",
             False,
             True,
-            "78bb7ad1166a9e80b552724946748bfe5a7e49618a953937f7d360d01d9558b2",
+            "b74e572caf343f2fb1412cbb3eb24bcf72fef18f1bdd5e2e1a364b4b8d3278a2",
         ),
         (
             "ja",
             True,
             False,
-            "e593dce47d2f5b33519e68c0f277daa3de258da6348bd13792559435ad78c914",
+            "5aa795d19db00068ad30d316060bcbed7f8b948b7a0f89d85cfbbca00c5e9f35",
         ),
     ],
 )
@@ -283,7 +314,7 @@ def test_legacy_viewer_bytes_match_baseline(lang, draft, client, expected):
 
     # Act
     files = outputs(case, {}, client=client)
-    # Captured on the baseline revision. Includes HTML and print styles.
+    # Includes the HTML and its asset version strings for the memo notice.
     hashes = {
         key: hashlib.sha256(value).hexdigest() for key, value in sorted(files.items())
     }
@@ -311,6 +342,64 @@ def configured_page(tmp_path, browser_page):
     browser_page.emulate_media(reduced_motion="reduce")
     browser_page.goto((tmp_path / "index.html").as_uri())
     return browser_page
+
+
+@pytest.fixture
+def statement_page(tmp_path, browser_page):
+    case = sheet()
+    case["columns"] = [
+        choice(key, key)
+        for key in ("spec", "proposal", "implementation", "proof", "checks")
+    ]
+    case["rows"][0].update(
+        proposal=["Show 42.", "See the annex.", "Print a receipt."],
+        statements=[2],
+        implementation="- [x] Showed 42.\n- [x] Printed a receipt.",
+        proof=["Screen record.", "Sample receipt."],
+        checks=["Screen checked.", "Receipt checked."],
+    )
+    for name, data in outputs(case, {}).items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+    browser_page.goto((tmp_path / "index.html").as_uri())
+    return browser_page
+
+
+def test_second_promise_aligns_across_the_statement_gap(statement_page):
+    # Arrange
+    selectors = [
+        ".proposalPoints li:nth-child(3)",
+        ".own .points li:nth-child(2)",
+        ".proofPoints li:nth-child(2)",
+        ".checks li:nth-child(2)",
+    ]
+    # Act
+    aligned = statement_page.wait_for_function(
+        """selectors => {
+            const row = document.querySelector("article[data-statements]");
+            const tops = selectors.map(selector => row.querySelector(selector).getBoundingClientRect().top);
+            return Math.max(...tops) - Math.min(...tops) < 1;
+        }""",
+        arg=selectors,
+    )
+    # Assert
+    assert aligned.json_value() is True
+
+
+def test_print_leaves_three_empty_cells_beside_the_statement(statement_page):
+    # Arrange
+    statement_page.emulate_media(media="print")
+    # Act
+    statement_page.evaluate('dispatchEvent(new Event("beforeprint"))')
+    cells = (
+        statement_page.locator(".columnPrint .proofPrint tr")
+        .nth(2)
+        .locator("td")
+        .all_inner_texts()
+    )
+    # Assert
+    assert cells == ["See the annex.", "", "", ""]
 
 
 @pytest.mark.parametrize(
@@ -557,3 +646,53 @@ def test_printed_source_and_row_number_have_separate_lines(print_case):
 
     # Assert
     assert "manual.pdf\nClause 01" in text
+
+
+@pytest.mark.parametrize(
+    "settings,heading_count",
+    [
+        ({}, 1),
+        ({"columns": [choice(), choice("proof", "Proof")]}, 0),
+    ],
+)
+@pytest.mark.parametrize("proof", ["Display log", {"text": "Display log"}])
+def test_whole_row_proof_heading_appears_only_without_proof_column(
+    settings, heading_count, proof
+):
+    # Arrange
+    case = sheet()
+    case.update(settings)
+    case["rows"][0]["proof"] = proof
+
+    # Act
+    html = outputs(case, {})["index.html"].decode()
+
+    # Assert
+    assert (
+        html.count('<section class="proof"><h4>Proof</h4>'),
+        "Display log" in html,
+    ) == (heading_count, True)
+
+
+def test_row_key_stays_the_same_across_clips_and_builds():
+    # Arrange
+    case = sheet()
+    row = case["rows"][0]
+    row["clips"] = [
+        {"id": "a", "start": 0, "title": "First"},
+        {"id": "b", "start": 1, "title": "Second"},
+    ]
+    case["order"] = "video"
+    before = outputs(case, {})["index.html"].decode()
+    row["implementation"] = "The lamp was replaced."
+    row["clips"][0]["start"] = 2
+
+    # Act
+    after = outputs(case, {})["index.html"].decode()
+    keys = [
+        re.findall(r'<article[^>]+\bdata-row="([^"]+)"', html)
+        for html in (before, after)
+    ]
+
+    # Assert
+    assert len(keys[0]) == 2 and len(set(keys[0])) == 1 and keys[0] == keys[1]

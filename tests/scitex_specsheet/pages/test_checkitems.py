@@ -26,6 +26,33 @@ def configure(job, proposal, items, ending, language):
     )
 
 
+def test_build_and_lint_report_statement_count_and_ignore_its_words(job):
+    # Arrange
+    configure(
+        job,
+        ["Show the queue number.", "See the annex."],
+        ["The queue number was checked."],
+        "was checked.",
+        "en",
+    )
+    path = job / "src/case.json"
+    case = json.loads(path.read_text())
+    case["rows"][0]["statements"] = [2]
+    path.write_text(json.dumps(case))
+    runner = CliRunner()
+    # Act
+    built = runner.invoke(main, ["page", "build", str(job)])
+    lint = runner.invoke(main, ["page", "lint", "--internal", str(job)])
+    # Assert
+    line = "Statements without a promise: 1 points in 1 rows"
+    assert (
+        built.exit_code,
+        lint.exit_code,
+        built.output.count(line),
+        lint.output.count(line),
+    ) == (0, 0, 1, 1), (built.output, lint.output)
+
+
 @pytest.mark.parametrize(
     "language,proposal,ending,checks",
     [

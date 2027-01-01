@@ -4,19 +4,21 @@ import json
 import shutil
 import zipfile
 from base64 import b64decode
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 import pytest
 import test_build
 import test_render_agreed
 from click.testing import CliRunner
-from scitex_specsheet._pdf import load_pymupdf
-from scitex_specsheet.pages._excerpt_html import render_excerpts
-from scitex_specsheet.pages.excerpts import prepare_excerpts, read_part
 from test_columns import choice, sheet
 
 from scitex_specsheet._cli import main
+from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages import build, checkitems
+from scitex_specsheet.pages._excerpt_html import render_excerpts
 from scitex_specsheet.pages._table import row_keys
+from scitex_specsheet.pages.excerpts import prepare_excerpts, read_part
 from scitex_specsheet.pages.quotes import check_verbatim
 from scitex_specsheet.pages.render import outputs
 from scitex_specsheet.verify import validate
@@ -517,6 +519,43 @@ def test_printed_excerpt_contains_no_cutout_element(printed_excerpt):
     assert count == 0
 
 
+@pytest.mark.parametrize("cutout", [None, 1, "true", "always", [], {}])
+def test_cutout_mode_rejects_values_outside_the_document_choices(source, cutout):
+    # Arrange
+    case, src = source
+    case["documents"] = {"manual.pdf": {"cutout": cutout}}
+    choices = r"(?=.*manual\.pdf)(?=.*\btrue\b)(?=.*\bfalse\b)"
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=choices):
+        prepare_excerpts(case, src)
+
+
+def test_shown_cutout_mode_tells_the_reader_to_use_true(source):
+    # Arrange
+    case, src = source
+    case["documents"] = {"manual.pdf": {"cutout": "shown"}}
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=r'manual\.pdf.*use "cutout": true'):
+        prepare_excerpts(case, src)
+
+
+def test_false_cutout_mode_keeps_the_quote_without_a_picture(source):
+    # Arrange
+    case, src = source
+    case["documents"] = {"manual.pdf": {"cutout": False}}
+
+    # Act
+    parts, _, _ = prepare_excerpts(case, src)
+    html = outputs(case, {}, excerpts=parts)["index.html"]
+
+    # Assert
+    assert (b"Turn the dial" in html, b"data:image" in html) == (True, False)
+
+
 @pytest.fixture
 def excerpt_job(job):
     src = job / "src"
@@ -1007,9 +1046,11 @@ def wide_cutout(source):
     yield src.parent / "index.html"
 
 
-@pytest.mark.parametrize("width", [1_600, 390], ids=["desktop", "phone"])
+@pytest.mark.parametrize(
+    "width,gesture", [(1_600, "hover"), (390, "click")], ids=["desktop", "phone"]
+)
 def test_wide_cutout_overlays_folded_strip_within_screen(
-    wide_cutout, browser_page, width
+    wide_cutout, browser_page, width, gesture
 ):
     # Arrange
     browser_page.set_viewport_size({"width": width, "height": 800})
@@ -1020,7 +1061,7 @@ def test_wide_cutout_overlays_folded_strip_within_screen(
     control = browser_page.locator(".excerptToggle").first
 
     # Act
-    control.hover()
+    getattr(control, gesture)()
     fits = browser_page.locator(".excerptCutout").first.evaluate("""panel => {
       const rect = panel.getBoundingClientRect();
       const image = panel.querySelector("img");
@@ -1029,7 +1070,9 @@ def test_wide_cutout_overlays_folded_strip_within_screen(
       ).getBoundingClientRect();
       const x = Math.max(rect.left, strip.left) + 1;
       const y = Math.max(rect.top, strip.top) + 1;
-      const overlay = x < Math.min(rect.right, strip.right) &&
+      const overlay = innerWidth === 390
+        ? panel.contains(document.elementFromPoint(rect.left + 2, rect.top + 2))
+        : x < Math.min(rect.right, strip.right) &&
         y < Math.min(rect.bottom, strip.bottom) &&
         panel.contains(document.elementFromPoint(x, y));
       const widthFits = innerWidth === 390 ? rect.width === 390
@@ -1134,7 +1177,8 @@ def test_hidden_quote_is_refused_if_visible_only_in_other_cell(hidden_quote):
         prepare_excerpts(case, src)
 
 
-def test_hidden_quote_is_refused_when_in_an_omitted_list_marker(hidden_quote):
+@pytest.mark.parametrize("marker", ["- ", "・"])
+def test_hidden_quote_may_include_a_rendered_list_marker(hidden_quote, marker):
     # Arrange
     case, src = hidden_quote
     case["columns"].extend([choice("implementation"), choice("checks")])
@@ -1143,12 +1187,75 @@ def test_hidden_quote_is_refused_when_in_an_omitted_list_marker(hidden_quote):
     row["implementation"] = "- Done"
     row["checks"] = ["Check lamp"]
     row["excerpts"][0]["column"] = "proposal"
-    row["excerpts"][0]["parts"][0]["quote"] = "- Green light"
+    row["excerpts"][0]["parts"][0]["quote"] = f"{marker}Green light"
     with load_pymupdf().open(src / "manual.pdf") as pdf:
-        pdf[0].insert_text((40, 110), "- Green light")
+        pdf[0].insert_text((40, 110), f"{marker}Green light", fontname="japan")
+        pdf.saveIncr()
+
+    # Act
+    parts, _, _ = prepare_excerpts(case, src)
+
+    # Assert
+    assert parts[row_keys(case["rows"])[0]][0]["parts"][0]["checked"]
+
+
+def test_hidden_quote_with_inline_markers_explains_line_breaks(hidden_quote):
+    # Arrange
+    case, src = hidden_quote
+    row = case["rows"][0]
+    row["proposal"] = "- Green light\n- Red light"
+    row["excerpts"][0]["column"] = "proposal"
+    quote = "・Green light ・Red light"
+    row["excerpts"][0]["parts"][0]["quote"] = quote
+    with load_pymupdf().open(src / "manual.pdf") as pdf:
+        pdf[0].insert_text((40, 110), quote, fontname="japan")
         pdf.saveIncr()
 
     # Act
     # Assert
-    with pytest.raises(ValueError, match="missing from the proposal cell"):
+    with pytest.raises(
+        ValueError, match="write the quote with the same line breaks as the cell"
+    ):
         prepare_excerpts(case, src)
+
+
+def test_phone_cutout_opens_at_paper_size_and_scrolls(wide_cutout, browser_page):
+    # Arrange
+    page = browser_page
+    page.set_viewport_size({"width": 390, "height": 800})
+    page.goto(wide_cutout.as_uri())
+    control = page.locator(".excerptToggle").first
+    panel = control.locator("xpath=following-sibling::*[1]")
+    scroll = panel.locator(".cutoutScroll")
+
+    # Act
+    control.click()
+    panel.locator("img").evaluate("image => image.decode()")
+    initial = scroll.evaluate("""box => {
+        const image = box.querySelector('img');
+        const pt = parseFloat(image.style.getPropertyValue('--paper-width'));
+        return [box.scrollLeft, image.offsetWidth >= pt * 4 / 3 - 1,
+                image.getBoundingClientRect().left <= 1];
+    }""")
+    scroll.press("ArrowRight")
+    step = scroll.evaluate("box => box.scrollLeft")
+    scroll.hover()
+    page.mouse.wheel(2000, 0)
+    page.wait_for_function("""() => {
+        const box = document.querySelector('.excerptCutout:popover-open .cutoutScroll');
+        return box.scrollLeft === box.scrollWidth - box.clientWidth;
+    }""")
+    page.screenshot(
+        path=Path(unquote(urlsplit(page.url).path)).parent / "phone-cutout.png"
+    )
+    close = panel.get_by_role("button", name="Close")
+    width = close.bounding_box()["width"]
+    close.click()
+
+    # Assert
+    assert (initial, step > 0, width, panel.is_visible()) == (
+        [0, True, True],
+        True,
+        44,
+        False,
+    )

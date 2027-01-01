@@ -10,12 +10,14 @@ from functools import lru_cache
 from .._pdf import load_pymupdf
 from ..source import BULLETS, SPACE
 from ..storage import english_name
+from ._case import REFERENCES as REFERENCES
 from ._case import require
 from ._matching_lists import prepare_lists
 from ._table import row_keys
 from .columns import configured_columns
 
-REFERENCES = "excerpts.references.json"
+LIST_MARKER = re.compile(r"(?m)^[ \t\u3000]*(?:・|-[ \t]+)")
+INLINE_LIST_MARKER = re.compile(r"・|(?<!\S)-[ \t]+")
 
 
 def clew_functions():
@@ -234,6 +236,7 @@ def read_part(
         scale = min(2, 1400 / max(clip.width, clip.height))
         image = page.get_pixmap(matrix=pdf.Matrix(scale, scale), clip=clip)
         result["picture"] = b64encode(image.tobytes("png")).decode("ascii")
+        result["paper_size"] = (clip.width, clip.height)
     return result, {
         "kind": "spatial",
         "page": part["page"],
@@ -271,10 +274,9 @@ def prepare_excerpts(case, src, *, on_new_source=None):
             f"{where}: missing or linked source PDF",
         )
         settings = documents.get(name, {})
-        require(
-            isinstance(settings, dict) and type(settings.get("cutout", False)) is bool,
-            f"{where}: cutout must be true or false",
-        )
+        cutout = settings.get("cutout", False) if isinstance(settings, dict) else None
+        require(cutout != "shown", f'{where}: use "cutout": true instead of "shown"')
+        require(type(cutout) is bool, f"{where}: cutout must be true or false")
         require(
             type(settings.get("show_quote", True)) is bool,
             f"{where}: document show_quote must be true or false",
@@ -306,6 +308,20 @@ def prepare_excerpts(case, src, *, on_new_source=None):
     return rendered, captured, images
 
 
+def _cell_words(text):
+    return SPACE.sub("", LIST_MARKER.sub("", text))
+
+
+def _missing_quote(quote, cell, where, column):
+    message = (
+        f"{where}: show_quote is false but the quote is missing from the {column} cell"
+    )
+    without_markers = SPACE.sub("", INLINE_LIST_MARKER.sub("", quote))
+    if without_markers and without_markers in cell:
+        message += "; write the quote with the same line breaks as the cell"
+    return ValueError(message)
+
+
 def render_parts(entries, rows, documents, previous, opened, pdf):
     @lru_cache(maxsize=32)
     def load_page(name, number):
@@ -325,14 +341,14 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
             f"{ref}, {name}: row show_quote must be true or false",
         )
         show_quote = row_show and settings.get("show_quote", True)
+        cutout = settings.get("cutout", False)
         if not show_quote:
             cell = (
-                " ".join(aligned)
+                "\n".join(aligned)
                 if column == "proposal" and aligned
                 else row.get(column, "").translate(BULLETS)
             )
-            cell = SPACE.sub("", cell)
-        cutout = settings.get("cutout", False)
+            cell = _cell_words(cell)
         if cutout:
             images.add(name)
         artifact = {"path": name}
@@ -354,11 +370,8 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
                 read_page=read_page,
                 read_box=read_box,
             )
-            if not show_quote:
-                require(
-                    SPACE.sub("", display["quote"]) in cell,
-                    f"{where}: show_quote is false but the quote is missing from the {column} cell",
-                )
+            if not show_quote and _cell_words(display["quote"]) not in cell:
+                raise _missing_quote(display["quote"], cell, where, column)
             parts.append(display)
             references.append({"artifact": artifact, "selector": selector})
         rendered.setdefault(key, []).append(

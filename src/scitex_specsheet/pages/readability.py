@@ -139,9 +139,9 @@ def _text_hints(text):
         yield f"vague wording: {', '.join(vague)}."
 
 
-def _answer_hints(answer, status, limits):
+def _answer_hints(answer, status, limits, *, check_points):
     points = len(POINT.findall(answer))
-    if points > limits["max_points"]:
+    if check_points and points > limits["max_points"]:
         yield f"{points} points exceeds the per-answer limit of {limits['max_points']}."
     length = _length(answer)
     if length > limits["max_answer_chars"]:
@@ -153,7 +153,7 @@ def _answer_hints(answer, status, limits):
         yield "a plan appears among completed work."
 
 
-def _entry_hints(entry, label, limits, forbidden_words):
+def _entry_hints(entry, label, limits, forbidden_words, *, allow_open=False):
     require(isinstance(entry, dict), f"{label} must be an object")
     reason = entry.get("read_exception")
     if reason is not None:
@@ -172,6 +172,15 @@ def _entry_hints(entry, label, limits, forbidden_words):
     proof = entry.get("proof", "")
     if isinstance(proof, dict):
         proof = proof.get("text", "")
+    elif isinstance(proof, list):
+        lines = [
+            item.get("text", "") if isinstance(item, dict) else item for item in proof
+        ]
+        require(
+            all(isinstance(line, str) for line in lines),
+            f"{label}.proof must contain text",
+        )
+        proof = "\n".join(lines)
     require(isinstance(proof, str), f"{label}.proof must contain text")
     yield from (f"{label}: {hint}" for hint in _text_hints("\n".join([*text, proof])))
     checks = entry.get("checks", [])
@@ -182,10 +191,13 @@ def _entry_hints(entry, label, limits, forbidden_words):
     for key in ("implementation", "proposal"):
         answer = entry.get(key, "")
         if answer:
-            if key == "implementation" and OPEN_TASK.search(answer):
+            if key == "implementation" and not allow_open and OPEN_TASK.search(answer):
                 yield f"{label} {key}: contains an open task box."
             for hint in _answer_hints(
-                answer, status if key == "implementation" else "", limits
+                answer,
+                status if key == "implementation" else "",
+                limits,
+                check_points=not allow_open,
             ):
                 yield f"{label} {key}: {hint}"
 
@@ -218,8 +230,17 @@ def read(folder):
         )
     repeated = Counter()
     for index, row in enumerate(rows, 1):
-        label = f"Row {index}"
-        hints.extend(_entry_hints(row, label, limits, forbidden_words))
+        ref = row.get("ref", index) if isinstance(row, dict) else index
+        label = f"Row {ref}"
+        hints.extend(
+            _entry_hints(
+                row,
+                label,
+                limits,
+                forbidden_words,
+                allow_open=isinstance(case.get("proof_check"), dict),
+            )
+        )
         if not row.get("read_exception"):
             if prototype and _marked_implemented(row):
                 hints.append(

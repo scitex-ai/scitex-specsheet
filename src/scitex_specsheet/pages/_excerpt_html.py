@@ -23,10 +23,12 @@ def excerpt_part(part, lang, *, label_printed=False, show_quote=True):
     cutout = ""
     if "picture" in part:
         button = say(lang, "PDF の切り抜きを表示", "Show PDF cut-out")
+        size = part.get("paper_size")
+        style = f' style="--paper-width:{size[0]:.4f}pt"' if size else ""
         cutout = (
             f' <button type="button" class="excerptToggle" aria-expanded="false">{button}</button>'
             f'<span class="excerptCutout" hidden><span>{label}</span>'
-            f'<img alt="" src="data:image/png;base64,{part["picture"]}"></span>'
+            f'<img alt=""{style} src="data:image/png;base64,{part["picture"]}"></span>'
         )
     return f'<li><span class="excerptPage">{label}</span>{status}{quote}{cutout}</li>'
 
@@ -38,7 +40,8 @@ def render_excerpts(excerpts, lang, labels=None, *, column=None):
     for excerpt in excerpts:
         if column is not None and excerpt["column"] != column:
             continue
-        name = escape(excerpt.get("label", excerpt["document"]))
+        source = excerpt.get("label", excerpt["document"])
+        name = escape(source)
         if column is None:
             name = f"{escape(labels[excerpt['column']])} · {name}"
         parts = "".join(

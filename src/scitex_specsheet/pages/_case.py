@@ -3,6 +3,13 @@
 import json
 import re
 
+REFERENCES = "excerpts.references.json"
+
+TASK = re.compile(r"\[([ xX])\][ \t]+(\S.*)")
+PICTURE = re.compile(
+    r"[ \t\u3000]*!\[([^\]\n]+)\]\(src/([A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:png|jpe?g|svg))\)[ \t]*"
+)
+
 
 def read_object(path):
     try:
@@ -71,7 +78,7 @@ def implementation_parts(case):
     )
     for entry, where in groups:
         yield where, entry.get("implementation", ""), entry.get("clips", [])
-        if "proof" in entry:
+        if "proof" in entry and not isinstance(entry["proof"], list):
             text, clips = proof_parts(entry)
             yield where + ".proof", text, clips
 

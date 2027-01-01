@@ -1,10 +1,12 @@
 (() => {
   let active;
   let pinned = false;
+  const mobile = matchMedia("(max-width:480px)");
 
   function close() {
     if (!active) return;
     active.nextElementSibling.hidePopover();
+    document.documentElement.classList.remove("cutoutModal");
     active.setAttribute("aria-expanded", "false");
     active = undefined;
     pinned = false;
@@ -13,6 +15,8 @@
   function place() {
     if (!active) return;
     const panel = active.nextElementSibling;
+    document.documentElement.classList.toggle("cutoutModal", mobile.matches);
+    if (mobile.matches) return;
     const anchor = active.parentElement.getBoundingClientRect();
     const {clientWidth: width, clientHeight: height} = document.documentElement;
     if (!anchor.width || anchor.bottom < 0 || anchor.top > height) {
@@ -32,7 +36,14 @@
     if (active !== control) {
       close();
       active = control;
-      control.nextElementSibling.showPopover();
+      const panel = control.nextElementSibling;
+      panel.showPopover();
+      if (mobile.matches) {
+        const scroll = panel.querySelector(".cutoutScroll");
+        scroll.scrollLeft = 0;
+        scroll.scrollTop = 0;
+        scroll.focus({preventScroll: true});
+      }
       control.setAttribute("aria-expanded", "true");
     }
     place();
@@ -43,18 +54,37 @@
     const part = control.parentElement;
     panel.setAttribute("popover", "manual");
     panel.hidden = false;
+    const image = panel.querySelector("img");
+    const scroll = document.createElement("span");
+    scroll.className = "cutoutScroll";
+    scroll.tabIndex = 0;
+    image.before(scroll);
+    scroll.append(image);
+    const dismiss = document.createElement("button");
+    dismiss.className = "cutoutClose";
+    dismiss.type = "button";
+    dismiss.textContent = "×";
+    dismiss.setAttribute("aria-label", document.documentElement.lang === "ja" ? "閉じる" : "Close");
+    dismiss.addEventListener("click", close);
+    panel.prepend(dismiss);
+    scroll.addEventListener("keydown", event => {
+      if (!mobile.matches || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      scroll.scrollLeft += event.key === "ArrowLeft" ? -80 : 80;
+    });
     panel.querySelector("img").addEventListener("load", () => {
       if (active === control) place();
     });
     part.addEventListener("pointerenter", event => {
-      if (event.pointerType === "mouse" && !pinned) open(control);
+      if (!mobile.matches && event.pointerType === "mouse" && !pinned) open(control);
     });
     part.addEventListener("pointerleave", () => {
       if (active === control && !pinned && document.activeElement !== control) close();
     });
-    control.addEventListener("focus", () => open(control));
+    control.addEventListener("focus", () => { if (!mobile.matches) open(control); });
     control.addEventListener("blur", () => {
-      if (active === control) close();
+      if (!mobile.matches && active === control) close();
     });
     control.addEventListener("click", () => {
       if (active === control && pinned) close();

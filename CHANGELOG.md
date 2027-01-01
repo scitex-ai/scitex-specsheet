@@ -1,6 +1,26 @@
 # Changelog
 
+## [0.5.0]
+
+- Check proof with `proof_check`: each promise needs its tick, its proof and its
+  check item. Supporting files are checked by page and SHA-256. Proof can have
+  its own column.
+- Mark proposal lines that promise nothing with `statements`. The build says how
+  many there are.
+- Compare Japanese promises, ticks and check items in order with `wording`.
+- PDF cut-outs open at paper size on phones and scroll sideways.
+- Ctrl+M keeps the video in view, and notes can be written in full screen.
+- Click the seek bar to play from that exact time. The hint shows the time and chapter.
+- `version diff` leaves out excerpt labels and button text. `page read` names rows
+  by their number in the specification.
+- Name all wrong column settings in one message.
+- The line on how the quotation was checked moves from the page to the build
+  output. A red line stays when a part is missing or a clause has no answer.
+- Keep row keys and saved records stable for scripts added to your own copy.
+
 ## [0.4.0]
+
+Not published separately. These changes are part of 0.5.0.
 
 - Stop a repository build when an excerpted PDF changed since the last build.
   Versions 0.3.0 and 0.3.1 checked this only for standalone sheets.

@@ -8,55 +8,61 @@ tags: [scitex-specsheet-case-file]
 # The case file
 
 `case.json` lives in the [repository sheet directory](05_project-layout.md).
-`scitex-specsheet page build FOLDER` copies it into the built page's `src/` and
-prints the path to `index.html`. Use `page lint FOLDER` to check the built page
-or `page export FOLDER --zip sheet.zip` to pack it for handover. Rebuild after
-editing the repository case or adding stills.
+`scitex-specsheet page build FOLDER` copies it to the built page's `src/` and
+prints the path to `index.html`. Rebuild after edits or new stills.
 
-To start from an original with readable PDF text, run
-`scitex-specsheet sheet create FOLDER ORIGINAL.pdf`. The generated draft uses the
-original headings when detected and otherwise uses one row per readable page.
-The command verifies the draft HTML against the PDF. A case with
-`"draft": true` can build and lint with empty answers and no video. To
-export, fill in the answers, add a finished MP4 and its clips, set
-`"draft": false`, rebuild, and lint.
+`scitex-specsheet sheet create FOLDER ORIGINAL.pdf` uses the PDF's headings
+or one row per readable page, then verifies the draft against the PDF.
+`"draft": true` permits empty answers and no video. Before export, fill in
+the answers, add the MP4 and clips, set `"draft": false`, rebuild and lint.
 
 ## Example (invented)
 
-Run this in Bash with SpecSheet, `ffmpeg` and `ffprobe` installed.
-It creates a complete standalone sheet in a fresh folder.
+Run in Bash with SpecSheet, `ffmpeg` and `ffprobe` to build, lint and export a standalone sheet.
 
 ```bash
 demo=$(mktemp -d)
 mkdir "$demo/src"
 printf '1.1 The kiosk shall show the queue number.\n' > "$demo/src/spec.md"
-printf 'The display shows the queue number.\n' > "$demo/src/proposal.md"
+printf '%s\n' 'Show the queue number.' 'Print a receipt.' 'Have staff guide visitors.' \
+  > "$demo/src/proposal.md"
 ffmpeg -nostdin -n -loglevel error -f lavfi -i color=c=steelblue:s=320x240:d=4 \
   -c:v libx264 -pix_fmt yuv420p "$demo/src/demo.mp4"
-cat > "$demo/src/case.json" <<'JSON'
+ffmpeg -nostdin -n -loglevel error -i "$demo/src/demo.mp4" -frames:v 1 "$demo/src/screen.png"
+ffmpeg -nostdin -n -loglevel error -f lavfi -i color=c=gold:s=320x240 \
+  -frames:v 1 "$demo/src/record.png"
+digest=$(python -c 'import hashlib, pathlib, sys
+print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$demo/src/record.png")
+cat > "$demo/src/case.json" <<JSON
 {
-  "client": "Example Library",
-  "vendor": "Sample Maker",
-  "project": "Queue kiosk",
-  "title": "Queue number display",
-  "date": "2030-01-01",
-  "version": "version v1.0 2030-01-01 09:00",
-  "draft": false,
-  "video": "demo.mp4",
-  "spec_text": "spec.md",
-  "proposal_text": "proposal.md",
+  "client": "Example Library", "vendor": "Sample Maker",
+  "project": "Queue kiosk", "title": "Queue number display",
+  "date": "2030-01-01", "version": "version v1.0 2030-01-01 09:00",
+  "draft": false, "video": "demo.mp4",
+  "spec_text": "spec.md", "proposal_text": "proposal.md",
+  "columns": [
+    {"key": "spec", "label": "Specification", "print": true},
+    {"key": "proposal", "label": "Proposal", "print": true},
+    {"key": "implementation", "label": "Implementation", "print": true},
+    {"key": "proof", "label": "Proof", "print": true},
+    {"key": "video", "label": "Demonstration", "print": false}
+  ],
+  "proof_check": {"pending": "Pending:"},
+  "documents": {"record.png": {"sha256": "$digest"}},
   "chapters": [{"start": 0, "title": "Show the number"}],
-  "rows": [
-    {
+  "rows": [{
       "group": "Display", "ref": "1.1", "source": "Specification",
       "spec": "1.1 The kiosk shall show the queue number.",
-      "proposal_source": "Proposal",
-      "proposal": "The display shows the queue number.",
-      "status": "shown",
-      "implementation": "The number is shown on the main screen.",
+      "proposal_source": "Proposal", "status": "shown",
+      "proposal": ["Show the queue number.", "Print a receipt.", "Have staff guide visitors."],
+      "implementation": ["[x] Tested the display", "[ ] Set up the printer", "Staff guide visitors"],
+      "proof": [
+        {"text": "Captured a frame in the display test.", "files": [{"file": "record.png"}]},
+        "Pending: waiting for the printer.", "—"
+      ],
+      "proof_files": [{"file": "screen.png", "caption": "Sample kiosk display"}],
       "clips": [{"id": "c1", "start": 0, "title": "Show the number"}]
-    }
-  ]
+  }]
 }
 JSON
 scitex-specsheet page build "$demo"
@@ -67,12 +73,10 @@ scitex-specsheet page export "$demo" --zip "$demo-sheet.zip"
 ## Required
 
 - Top level: `client`, `vendor`, `project`, `title`, `date`, `video`, `rows`.
-- Row: `group`, `ref`, `source`, `spec`, `status`, `implementation`, `clips`
-  (may be empty). `proposal` and `proposal_source` are both filled, or both `""`
-  when nothing answers the clause; the page then says so.
-- With `draft` false or absent, use an MP4 in `src/` and at least one clip.
-  Each clip needs a unique `id`, a `title`, and a `start` in seconds.
-  Set a clip's optional `video` to use another MP4.
+- Row: `group`, `ref`, `source`, `spec`, `status`, `implementation`, `clips`.
+  Fill both `proposal` and `proposal_source` or use `""` for both if unanswered.
+- Outside drafts, put an MP4 in `src/` and add at least one clip. Each clip
+  needs a unique `id`, a `title` and a `start` in seconds. Use `video` to override its MP4.
 
 `status` is a working marker, hidden unless `show_status` is true.
 
@@ -91,81 +95,76 @@ scitex-specsheet page export "$demo" --zip "$demo-sheet.zip"
 | `column_labels`, `tab`, `notes`, `default_rate` | Headings, tab name, footer, starting speed |
 | `implementation_form` | `"state"` enforces one Japanese form for the implementation column |
 
-In `implementation`, `## ` is a heading, `- ` a point, `**…**` bold, and
-`![caption](src/name.png)` alone on a line a picture.
-Write `- [x] Finished work` (or `- [X]`) and `- [ ] Open work` for
-static task signs. Indent a task to put it under another point. Ordinary
-indented points keep their bullets.
-Use the row’s `checks` field for items readers can tick and record. `page read`
-flags an open task in the implementation text.
-
-See [Columns, print and PDF excerpts](08_columns-and-excerpts.md) for column
-settings and PDF quotes.
+In `implementation`, use `## ` for headings, `- ` for bullets, `**…**` for bold
+and `![caption](src/name.png)` alone on a line for pictures. Indent bullets or
+tasks under a point. Write `- [x] Finished` (or `- [X]`) and `- [ ] Open` for
+fixed task signs. `page read` flags open tasks. Readers can tick row `checks`.
+See [Columns, print and PDF excerpts](08_columns-and-excerpts.md).
 
 ## Agreement entries
 
-Add an optional `agreed` array to a row. Amendments appear below the row,
-so keep `spec` verbatim. Give each entry a `kind` (`adjusted`, `added`, or
-`settled`), a `state` (`decided` or `proposed`), and `text`. A decided
-entry requires a nonempty `date` and `where` (for example, a meeting or mail).
-Optional `implementation` and `clips` use the same format as on a row.
-Put an `added` entry with no related row in the top-level `agreed` array.
-It appears under Standalone additions after the table rows.
-
-Choose **Agreed items only** to see and print just the decided entries.
-Clear the option to return to the full sheet and print it for `sheet validate`.
+Keep `spec` verbatim and put amendments in the row's `agreed` list. Each needs
+`kind` (`adjusted`, `added` or `settled`), `state` (`decided` or `proposed`) and
+`text`. For `decided` entries also give `date` and `where`. The row format
+works for `implementation`, `clips` and `proof`. Use the top-level `agreed`
+list for standalone `added` entries. **Agreed items only** shows and prints
+decided entries and their proof. Clear it to print the sheet for `sheet validate`.
 
 ## Proof
 
-On a row or an agreement entry, set `proof` to a string in the implementation
-format, or to an object with `text` and `clips`. For example:
+Use a row's `proof` list to give one proof per proposal point. With
+`proof_check`, proposal, implementation, proof and any row `checks` must
+have the same counts. The box from `every_row` never counts. Build and lint
+report the row and position of each fault.
 
-```json
-{
-  "proof": {
-    "text": "The receipt shows the queue number.\n![Printed receipt](src/receipt.png)",
-    "clips": [{"id": "receipt-proof", "start": 12.5, "title": "Read the receipt"}]
-  }
-}
-```
+Without a `pending` prefix, each proof must be nonempty and `"—"` is allowed
+for any mark. If you set a nonempty `proof_check.pending`, a point marked
+`[x]` needs actual proof, `[ ]` needs text starting with the prefix and an
+unmarked point needs proof or `"—"`. The prefix is only for open tasks.
 
-Proof appears at the end of the implementation, including in print. The
-agreed-only view includes the proof attached to each displayed agreement.
+Set `"ticks_only": true` in `proof_check` to limit implementation lines to
+`- [x] …`, `- [ ] …`, a picture or `"—"`. Headings, bold labels and other lines
+fail with the row and line number. The default is false.
+
+A proof point can be text or an object with `text` and `files`. Put files in
+the sheet sources and use a filename, such as `{"file": "record.pdf", "page": 2}`.
+PDF pages start at 1 and are checked with Poppler's `pdfinfo`. Pictures omit
+`page`. Set the SHA-256 under the filename in `documents`. Build and lint
+report the measured hash if yours is missing or differs. With `"share": true`
+in the document settings, the ZIP includes the whole file. Otherwise the sheet
+shows the filename and page without a link.
+
+`proof_files` pictures stand below the points and go into the ZIP. Give each
+an optional `caption` and set its SHA-256 in `documents` to check it.
+Export stops if a `proof_files` document has `"share": false`.
+The `proof` column takes row proof out of the implementation's Proof section.
+
+For whole-row proof, use one string or an object with `text`, `clips` or
+`files`. With `proof_check`, it must be nonempty (`"—"` is allowed) and it
+does not count as a point. Proposal, implementation and any row checks
+still need matching counts. On an agreement use proof text or `text` and `clips`.
 
 ### Proof from tests
 
-Add `"results": {"server": "server.xml"}` at the top level and make the
-JUnit XML file available as a sheet source. In proof text, use
-`{server.passed}`, `{server.failed}`, `{server.skipped}`, or
-`{server.date}`. Failures and errors both count as failed. The date is
-the earliest date in a report timestamp and is required only when used.
-The date is taken as written. A UTC timestamp ending in `Z` can have a date one day earlier than the local date.
-Exported sheets contain the rendered proof values.
+Set `"results": {"server": "server.xml"}` and add the JUnit XML to the sources.
+Use `{server.passed}`, `{server.failed}`, `{server.skipped}` or `{server.date}`
+in proof. Errors count as failures. When used, the date is the earliest report
+date as written, which can differ from the local date. The ZIP shows the values.
 
 ## Checks
 
-The page builder validates fields, clip times and pictures. Its lint and export
-steps also require each `spec` and `proposal` to stand in its source document
-(ignoring whitespace), each `ref` to be a number used in the specification, and
-words listed in `spec_pictures` to appear in a row. Text left out is stated on the
-page but does not fail lint; use `sheet validate` for completeness.
+Build checks fields, clip times and pictures. Lint and export also check
+`spec` and `proposal` against source words, ignoring whitespace, and require
+each `ref` in the specification and each `spec_pictures` word in a row.
+Use `sheet validate` to fail on source text omitted from the page.
 
 ## Readability hints
 
-Run `scitex-specsheet page read FOLDER` to check the case without building.
-For a managed sheet, the project root, generated page folder, and library
-entry all use the current `.scitex/specsheet/case.json`, even if the page
-has yet to be rebuilt. For a standalone copy, pass the folder containing
-`index.html`; the check reads its bundled `src/case.json`.
-
-Hints cover long answers and sentences, too many rows or list points,
-repeated checks, plans under completed work, vague wording, and technical
-text such as hashes of 12 or more characters and local paths. Quoted
-specification text is excluded. `--strict` exits with status 1 when hints are found.
-
-You can set project limits and list wording to flag in `config.yaml`
-(defaults shown):
-
+Run `scitex-specsheet page read FOLDER` on a project root, built page or
+library entry. It reads the current case, or `src/case.json` for a standalone
+sheet. Hints flag long answers, repeated checks, plans under completed work, vague
+words, hashes and local paths. The point limit applies when `proof_check` is off.
+`--strict` exits 1 on hints. Defaults in `config.yaml`:
 ```yaml
 readability:
   max_rows: 60
@@ -175,25 +174,27 @@ readability:
   forbidden_words: []
 ```
 
-Use a list of nonempty text for `forbidden_words`. The check looks for
-literal phrases, ignoring case, in row and agreement wording (including
-check labels) and in case notes. Original specification text is excluded.
-Findings name the row, agreement, or note and omit the matched phrase.
-
-A row marked `implemented`, `実装済み`, or `実装した` is flagged when
-the case notes call the work a prototype. A bold `**Status: Implemented**`
-or `**状態：実装した**` line in the implementation text can also mark the row.
-
-Add `"read_exception": "Reason for keeping this wording"` to an individual
-row whose wording needs an exception.
+`forbidden_words` matches nonempty phrases, ignoring case, in rows, agreements,
+check labels and notes. It omits the matched phrase from findings and skips
+quoted specification text. Prototype notes trigger a hint for rows marked
+`implemented`, `実装済み`, `実装した` or with bold `Status: Implemented` or
+`状態：実装した` lines. Give a row's `read_exception` a reason to keep its wording.
 
 ## Check items that follow a proposal
 
-Set `check_items: {ending: "を確認した。"}` in `config.yaml` to enable this
-check in `page lint`. The ending can be set in either language. Lint reads
-the version shown on the finished page, the finished proposal, and visible
-check labels. Set `case.version` and rebuild if the finished page has no
-version. Each proposal sentence needs a matching item in the same order.
-The common final and joint-review
-items must use the ending and are exempt from pairing. A standalone
-`同上。` or `As above.` needs no paired item.
+Use `"statements": [2]` when point 2 only gives a fact or reference.
+The proposal must be a JSON list. Text with lines starting with dashes is refused.
+The statement stays visible and needs no tick, proof or check item.
+Set `"wording": "ja"` in `proof_check` to compare Japanese ticks to
+promises in order. Set `"check_ending": "ことを確認した"` there to
+compare each check with its tick plus that ending. Use
+`"tick_notes": ["（試作）"]` to allow an extra note at the end of a tick.
+Without `wording`, the check does not compare promises and ticks.
+Under “Read these pairs yourself”, the build lists pairs that passed a looser
+check because it could not reliably form the past tense. Read them for meaning.
+Read proof entries yourself to spot swapped proofs.
+Set `check_items: {ending: "を確認した。"}` in `config.yaml` for `page lint`.
+Use either language. Set `case.version` and rebuild if the page has no
+version. Each visible check label must use the ending and each proposal sentence
+needs a paired check in order. Common final and joint checks, and standalone
+`同上。` or `As above.`, need no pair.

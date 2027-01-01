@@ -16,56 +16,63 @@ editing the repository case or adding stills.
 To start from an original with readable PDF text, run
 `scitex-specsheet sheet create FOLDER ORIGINAL.pdf`. The generated draft uses the
 original headings when detected and otherwise uses one row per readable page.
-The command verifies the generated HTML against the PDF. The draft leaves
-answers and video empty so the reader can fill them in.
+The command verifies the draft HTML against the PDF. A case with
+`"draft": true` can build and lint with empty answers and no video. To
+export, fill in the answers, add a finished MP4 and its clips, set
+`"draft": false`, rebuild, and lint.
 
 ## Example (invented)
 
-```json
+Run this in Bash with SpecSheet, `ffmpeg` and `ffprobe` installed.
+It creates a complete standalone sheet in a fresh folder.
+
+```bash
+demo=$(mktemp -d)
+mkdir "$demo/src"
+printf '1.1 The kiosk shall show the queue number.\n' > "$demo/src/spec.md"
+printf 'The display shows the queue number.\n' > "$demo/src/proposal.md"
+ffmpeg -nostdin -n -loglevel error -f lavfi -i color=c=steelblue:s=320x240:d=4 \
+  -c:v libx264 -pix_fmt yuv420p "$demo/src/demo.mp4"
+cat > "$demo/src/case.json" <<'JSON'
 {
   "client": "Example Library",
   "vendor": "Sample Maker",
   "project": "Queue kiosk",
-  "title": "Specification, proposal and implementation",
-  "date": "Reading meeting",
+  "title": "Queue number display",
+  "date": "2030-01-01",
   "version": "version v1.0 2030-01-01 09:00",
+  "draft": false,
   "video": "demo.mp4",
-  "spec_text": "spec.pdf",
-  "proposal_text": "proposal.pdf",
-  "chapters": [
-    {"start": 0, "title": "Take a number"},
-    {"start": 12.5, "title": "Print a receipt"}
-  ],
+  "spec_text": "spec.md",
+  "proposal_text": "proposal.md",
+  "chapters": [{"start": 0, "title": "Show the number"}],
   "rows": [
     {
-      "group": "Display", "ref": "1.1", "source": "Specification p.1",
-      "spec": "The kiosk shall show the queue number.",
-      "proposal_source": "Proposal p.2",
-      "proposal": "The number appears after the button is pressed.",
+      "group": "Display", "ref": "1.1", "source": "Specification",
+      "spec": "1.1 The kiosk shall show the queue number.",
+      "proposal_source": "Proposal",
+      "proposal": "The display shows the queue number.",
       "status": "shown",
-      "implementation": "## Done\n- The number is shown on the main screen.",
-      "clips": [{"id": "c1", "start": 0, "title": "Take a number"}]
-    },
-    {
-      "group": "Printing", "ref": "1.2", "source": "Specification p.1",
-      "spec": "The kiosk shall print a receipt.",
-      "proposal_source": "", "proposal": "",
-      "status": "shown",
-      "implementation": "A receipt is printed.",
-      "clips": [{"id": "c2", "start": 12.5, "title": "Print a receipt"}]
+      "implementation": "The number is shown on the main screen.",
+      "clips": [{"id": "c1", "start": 0, "title": "Show the number"}]
     }
   ]
 }
+JSON
+scitex-specsheet page build "$demo"
+scitex-specsheet page lint "$demo"
+scitex-specsheet page export "$demo" --zip "$demo-sheet.zip"
 ```
 
 ## Required
 
-- Top level: `client`, `vendor`, `project`, `title`, `date`, `video` (an MP4 in `src/`), `rows`.
+- Top level: `client`, `vendor`, `project`, `title`, `date`, `video`, `rows`.
 - Row: `group`, `ref`, `source`, `spec`, `status`, `implementation`, `clips`
   (may be empty). `proposal` and `proposal_source` are both filled, or both `""`
   when nothing answers the clause; the page then says so.
-- Clip: unique `id`, `title`, `start` in seconds; optional `video` for another MP4.
-  The page needs at least one clip.
+- With `draft` false or absent, use an MP4 in `src/` and at least one clip.
+  Each clip needs a unique `id`, a `title`, and a `start` in seconds.
+  Set a clip's optional `video` to use another MP4.
 
 `status` is a working marker, hidden unless `show_status` is true.
 

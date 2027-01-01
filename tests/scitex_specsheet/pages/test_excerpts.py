@@ -1,6 +1,7 @@
 """Excerpt lookup and rendering against invented PDFs."""
 
 import json
+import shutil
 import zipfile
 from base64 import b64decode
 
@@ -564,6 +565,32 @@ def test_build_refuses_empty_or_malformed_saved_references(excerpt_job, records)
         ValueError, match=r"(missing|expected).*Delete .*excerpts\.references\.json"
     ):
         build.run(job, build=True)
+
+
+@pytest.fixture
+def built_repository(excerpt_job):
+    job, _ = excerpt_job
+    kept = job / "repository/.scitex/specsheet"
+    shutil.copytree(job / "src", kept)
+    first = CliRunner().invoke(main, ["page", "build", str(job / "repository")])
+    assert first.exit_code == 0, first.output
+    return job / "repository", kept / "manual.pdf"
+
+
+@pytest.mark.parametrize("builds", [1, 2])
+def test_changed_pdf_stops_every_later_repository_build(built_repository, builds):
+    # Arrange
+    folder, original = built_repository
+    with load_pymupdf().open(original) as pdf:
+        pdf[0].insert_text((40, 120), "A later change")
+        pdf.saveIncr()
+
+    # Act
+    for _ in range(builds):
+        result = CliRunner().invoke(main, ["page", "build", str(folder)])
+
+    # Assert
+    assert (result.exit_code, "source PDF changed" in result.output) == (1, True)
 
 
 @pytest.fixture

@@ -9,6 +9,7 @@ from pathlib import Path
 import yaml
 
 from .. import storage
+from .excerpts import REFERENCES
 
 PROJECT_DIR = storage.PROJECT_DIR
 NOT_SOURCES = {"config.yaml", "notes.jsonl", "page"}
@@ -290,6 +291,17 @@ def _stage_links(kept, inventory, previous, aliases):
             pending.replace(inventory)
 
 
+def _clear(source):
+    """Empty the generated sources, but keep the fingerprints of the last build."""
+    for entry in source.iterdir():
+        if entry.name == REFERENCES:
+            continue
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink()
+
+
 def prepare(folder, clean=False):
     """Stage repository sources in page/src or build a standalone page in place."""
     folder = legacy_repository(folder) or repository(folder)
@@ -323,7 +335,7 @@ def prepare(folder, clean=False):
     page.mkdir(exist_ok=True)
     _stage_links(kept, inventory, previous, aliases)
     if clean and source.exists():
-        shutil.rmtree(source)
+        _clear(source)
     source.mkdir(parents=True, exist_ok=True)
     for name, path in paths.items():
         target = source / name

@@ -31,6 +31,22 @@ def test_linked_sources_are_copied_into_the_page(repository):
     ]
 
 
+def test_a_clean_build_keeps_only_the_saved_fingerprints(repository):
+    # Arrange
+    src = project.prepare(repository) / "src"
+    (src / "excerpts.references.json").write_text("[1]", encoding="utf-8")
+    (src / "old.txt").write_text("old", encoding="utf-8")
+    (src / "old").mkdir()
+    # Act
+    project.prepare(repository, clean=True)
+    # Assert
+    assert sorted(p.name for p in src.iterdir()) == [
+        "case.json",
+        "excerpts.references.json",
+        "spec.md",
+    ]
+
+
 def test_a_link_out_of_the_repository_is_refused(repository, tmp_path):
     # Arrange
     (tmp_path / "outside.txt").write_text("no", encoding="utf-8")

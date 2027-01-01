@@ -130,8 +130,10 @@ aside:not(:fullscreen) video{max-height:calc(100dvh - 230px)}
 
 
 
-/* an icon in front of every column title. with no room for the title on one line, the icon alone. */
+/* Table headings wrap beside their icons. */
 .label{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.columns .label{min-width:0;white-space:normal;line-height:1.15}
+.columns .label>span{min-width:0;overflow-wrap:anywhere}
 .label.iconOnly>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .label.short .rest{display:none}
 .mark{flex:none;width:20px;height:20px}
@@ -288,10 +290,6 @@ ul.checks li{position:relative}
  .columns{position:static;background:#142F49;color:white;-webkit-print-color-adjust:exact;print-color-adjust:exact;break-after:avoid}
  .columns>div,.columns>div.todo:not(.folded){padding:4px 6px;font-size:9pt}
  .columns [data-fold]{display:none}
- /* On paper a title may take two lines: never only its icon, which has no tooltip there. */
- .columns .label,.columns .label.iconOnly{white-space:normal}
- .columns .label.short .rest{display:inline}
- .columns .label.iconOnly>span{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
  .mark{width:12pt;height:12pt}
  article,article[hidden]{display:grid!important;break-inside:avoid;page-break-inside:avoid;border-bottom:1.5px solid #555}
  /* The first row may split: kept whole, a long one would leave page 1 empty. */

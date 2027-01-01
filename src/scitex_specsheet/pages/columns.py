@@ -5,9 +5,18 @@ from html import escape
 
 from ..storage import PROJECT_DIR, english_name
 from . import project
-from ._case import require, say
+from ._case import japanese, require, say
 
 KEYS = ("spec", "proposal", "capability", "implementation", "proof", "checks", "video")
+
+
+
+def default_heading(key, lang):
+    if key == "implementation":
+        return say(lang, "実装等", "Implementation")
+    if key == "proof":
+        return say(lang, "技術裏付け等", "Proof")
+    return None
 
 
 def config_path(folder):
@@ -30,7 +39,8 @@ def configured_columns(case, src=None):
     else:
         return None
     require(isinstance(columns, list), f"{where}: use an ordered list")
-    keys, faults = set(), []
+    keys, faults, resolved = set(), [], []
+    lang = "ja" if japanese(case) else "en"
     for index, column in enumerate(columns):
         item = f"{where}[{index}]"
         if not isinstance(column, dict):
@@ -45,7 +55,8 @@ def configured_columns(case, src=None):
             keys.add(key)
         if key == "video" and index != len(columns) - 1:
             faults.append(f"{item}: video must be last")
-        label = column.get("label")
+        label = column.get("label", default_heading(key, lang))
+        resolved.append({**column, "label": label})
         if not isinstance(label, str) or not label.strip():
             faults.append(f"{item}: label must be nonempty text")
         if type(column.get("print")) is not bool:
@@ -53,7 +64,7 @@ def configured_columns(case, src=None):
     if "spec" not in keys:
         faults.append(f"{where}: spec is required")
     require(not faults, "\n".join(faults))
-    return columns
+    return resolved
 
 
 def capability_file(row, src, documents):

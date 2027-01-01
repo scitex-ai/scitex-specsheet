@@ -27,10 +27,10 @@ main.sized .table:not(.collapsed)~aside{flex-basis:min(var(--video),calc(100% - 
 </div></div>
 </header>
 <output id="whoHint" hidden></output>
-<nav aria-label="表の列へ移動"><button>$spec_label</button><button>$proposal_label</button>$capability_nav<button>実装</button>$extra_nav</nav>
+<nav aria-label="表の列へ移動"><button>$spec_label</button><button>$proposal_label</button>$capability_nav<button>$work_label</button>$extra_nav</nav>
 <main>
 <div id="left" class="rail"></div>
-<div class="sheet" tabindex="0" aria-label="$spec_label・$proposal_label・実装の対応表">
+<div class="sheet" tabindex="0" aria-label="$spec_label・$proposal_label・${work_label}の対応表">
 <div id="steps" role="group" aria-label="項目を移る">
 <button id="prevRow" title="前の項目へ（P）" aria-label="前の項目へ"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
 <button id="nextRow" title="次の項目へ（N）" aria-label="次の項目へ"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
@@ -39,7 +39,7 @@ main.sized .table:not(.collapsed)~aside{flex-basis:min(var(--video),calc(100% - 
 <div class="head"><div class="columns">
 <div><button data-fold="0" data-side="left">‹</button>$spec_label</div>
 <div><button data-fold="1" data-side="left">‹</button>$proposal_label<button data-fold="1" data-side="right">›</button></div>$capability_head
-<div><button data-fold="$work_fold" data-side="left">‹</button>実装<button data-fold="$work_fold" data-side="right">›</button></div>$extra_head
+<div><button data-fold="$work_fold" data-side="left">‹</button>$work_label<button data-fold="$work_fold" data-side="right">›</button></div>$extra_head
 </div></div>
 $rows$standalone_agreements
 <p id="empty" hidden>該当する項目がありません。</p>

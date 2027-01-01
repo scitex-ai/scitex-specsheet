@@ -271,37 +271,37 @@ def test_changed_viewer_anchor_stops_the_build():
             "en",
             False,
             False,
-            "30e452859f9a549c1c8c9285cf4f3a7e346ebb839a0bc8e6b12f470470c5e018",
+            "1a07ce40165f967fb7c9524d2bcab3e389be96a9e5efbc87186920d2d18ed47d",
         ),
         (
             "en",
             False,
             True,
-            "3fe8cd74ed984231f57788b7462a4865cd84e80f80dac188ae3ee0abc951de9e",
+            "2478c235aa9c2c8353dd33544650e0bdb38e78088f00867902f585ca5804af6b",
         ),
         (
             "en",
             True,
             False,
-            "ffbfbf1e167c2e336cb7d1574131451bac6527ab3f62743ada7087a072c6ecb8",
+            "16831592814cd7a75b9b1391edc7703d4bd9bd417336a9096799e50f1a2a634a",
         ),
         (
             "ja",
             False,
             False,
-            "afd0d2bc4a7e6d3568ae9febc05094efd491df7a5bd37134c1f89106ba835386",
+            "b2092e225b54792c35585500a3001aa00e9c13b410a98f3db3d4aee7d90dd15b",
         ),
         (
             "ja",
             False,
             True,
-            "b74e572caf343f2fb1412cbb3eb24bcf72fef18f1bdd5e2e1a364b4b8d3278a2",
+            "422529a226b269803f1241b5428ed2b8fc773ba3bc33d0e43d60e999ba6e5f89",
         ),
         (
             "ja",
             True,
             False,
-            "5aa795d19db00068ad30d316060bcbed7f8b948b7a0f89d85cfbbca00c5e9f35",
+            "935da696a911df6f654e422c579ccf3fd4159f0af04ef146fc557482f110aa52",
         ),
     ],
 )
@@ -696,3 +696,91 @@ def test_row_key_stays_the_same_across_clips_and_builds():
 
     # Assert
     assert len(keys[0]) == 2 and len(set(keys[0])) == 1 and keys[0] == keys[1]
+
+
+def test_japanese_column_defaults():
+    # Arrange
+    case = {
+        "lang": "ja",
+        "columns": [
+            choice(),
+            {"key": "proof", "print": True},
+            {"key": "implementation", "print": True},
+        ],
+    }
+
+    # Act
+    names = [column["label"] for column in configured_columns(case)]
+
+    # Assert
+    assert names == ["Requirements", "技術裏付け等", "実装等"]
+
+
+@pytest.mark.parametrize("width", [1440, 1280, 390])
+def test_long_heading_is_readable_in_six_columns(tmp_path, browser_page, width):
+    # Arrange
+    case = sheet()
+    case["lang"] = "ja"
+    case["columns"] = [
+        choice("spec", "仕様"),
+        choice("proposal", "提案"),
+        choice("capability", "機能"),
+        choice("implementation", "実装等"),
+        choice("proof", "技術裏付け等"),
+        choice("checks", "確認事項"),
+    ]
+    for name, data in outputs(case, {}).items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+    browser_page.set_viewport_size({"width": width, "height": 850})
+    browser_page.goto((tmp_path / "index.html").as_uri())
+    heading = browser_page.locator('.columns [data-column="proof"]')
+    heading.scroll_into_view_if_needed()
+
+    # Act
+    readable = heading.evaluate("""cell => {
+      const label = cell.querySelector(".label");
+      const name = label.lastElementChild;
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      const area = cell.getBoundingClientRect();
+      return !label.classList.contains("iconOnly") &&
+        Array.from(range.getClientRects()).every(rect =>
+          rect.left >= area.left - 1 && rect.right <= area.right + 1);
+    }""")
+    browser_page.screenshot(path=str(tmp_path / f"column-heading-{width}.png"))
+
+    # Assert
+    assert readable
+
+
+def test_renamed_column_still_reads_saved_implementation(tmp_path, browser_page):
+    # Arrange
+    case = sheet()
+    case["lang"] = "ja"
+    row = re.search(
+        r'<article .*?data-row="([^"]+)"', outputs(case, {})["index.html"].decode()
+    )[1]
+    old_record = {
+        "kind": "text",
+        "row": row,
+        "from": "A lamp was fitted.",
+        "text": "The green lamp was tested.",
+        "date": "2030-01-01T00:00:00Z",
+        "party": "vendor",
+    }
+    for name, data in outputs(case, {}, saved=[old_record]).items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+
+    # Act
+    browser_page.goto((tmp_path / "index.html").as_uri())
+    result = (
+        browser_page.locator("nav button", has_text="実装等").count(),
+        browser_page.locator("article .own").inner_text(),
+    )
+
+    # Assert
+    assert result == (1, "The green lamp was tested.")

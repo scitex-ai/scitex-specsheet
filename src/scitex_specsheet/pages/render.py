@@ -26,7 +26,7 @@ from ._table import (
     unanswered,
 )
 from .bare import bare
-from .columns import column_headers, column_viewer, configured_columns, proof_assets
+from .columns import column_headers, column_viewer, configured_columns, default_heading, proof_assets
 from .english import ITEM_WORDS, translate
 
 WALKTHROUGH = "index.html"
@@ -288,6 +288,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         tab=escape(case.get("tab") or case["project"]),
         spec_label=escape(column_labels(case)["spec"]),
         proposal_label=escape(column_labels(case)["proposal"]),
+        work_label=default_heading("implementation", lang),
         extra_nav=f"<button>{label}</button>" if extra else "",
         video_fold=work_fold + (2 if extra else 1),
         work_fold=work_fold,

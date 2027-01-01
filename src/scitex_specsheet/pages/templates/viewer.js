@@ -114,10 +114,9 @@ function drawing(i) {
   label.title = name.textContent;
   label.append(drawing(i), name);
 });
-// A title that would need a second line first drops its part in brackets, then gives
-// way to its icon; the whole name stays as a tooltip and for screen readers.
+// The video heading can shrink when the split pane is narrow.
 function fitTitles() {
-  for (const label of document.querySelectorAll(".columns .label,.videoHead .label")) {
+  for (const label of document.querySelectorAll(".videoHead .label")) {
     const cell = label.parentElement, name = label.lastElementChild;
     label.classList.remove("iconOnly", "short");
     if (!cell.clientWidth) continue;
@@ -129,7 +128,6 @@ function fitTitles() {
     label.classList.toggle("iconOnly", full());
   }
 }
-new ResizeObserver(fitTitles).observe(document.querySelector(".columns"));
 new ResizeObserver(fitTitles).observe(document.querySelector(".videoHead"));
 // A folded column is a strip that names itself: icon on top, the title written
 // downwards, the whole strip opens it (the collapsed panel of

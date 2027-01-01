@@ -31,9 +31,8 @@ INDEX = [
         'title="Print: the table, checks and notes (also to save a PDF)" aria-label="Print"',
     ),
     ('aria-label="表の列へ移動"', 'aria-label="Go to a column"'),
-    ("<button>実装</button>", "<button>Implementation</button>"),
     (
-        'aria-label="$spec_label・$proposal_label・実装の対応表"',
+        'aria-label="$spec_label・$proposal_label・${work_label}の対応表"',
         'aria-label="$spec_label, $proposal_label and implementation"',
     ),
     ('aria-label="項目を移る"', 'aria-label="Move between items"'),
@@ -44,10 +43,6 @@ INDEX = [
     (
         'title="次の項目へ（N）" aria-label="次の項目へ"',
         'title="Next item (N)" aria-label="Next item"',
-    ),
-    (
-        '>実装<button data-fold="$work_fold" data-side="right">',
-        '>Implementation<button data-fold="$work_fold" data-side="right">',
     ),
     ("該当する項目がありません。", "No matching items."),
     ("列の名前を押すと、その列が開きます。", "Press a column's name to open it."),

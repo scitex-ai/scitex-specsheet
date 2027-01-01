@@ -8,12 +8,33 @@ function setupMemoEditor({refresh, clear, record, askWho}) {
   const fullscreenNote = () => panel.classList.contains("noting");
   let leavingByEscape = false;
 
+  function unlockEscape() {
+    try { navigator.keyboard?.unlock?.(); } catch {}
+  }
+
+  function lockEscape() {
+    // Browsers may keep Escape for themselves, even when Keyboard Lock is available.
+    try {
+      navigator.keyboard?.lock?.(["Escape"])?.then(() => {
+        if (!fullscreenNote()) unlockEscape();
+      }).catch(() => {});
+    } catch {}
+  }
+
   function closeFullscreenNote() {
     video.focus({preventScroll:true});
     panel.classList.remove("noting");
+    unlockEscape();
   }
   document.addEventListener("fullscreenchange", () => {
     if (document.fullscreenElement !== panel && fullscreenNote()) closeFullscreenNote();
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || e.isComposing || e.keyCode === 229 ||
+        e.defaultPrevented || !fullscreenNote()) return;
+    e.preventDefault();
+    closeFullscreenNote();
   });
 
   function showEntry() {
@@ -35,8 +56,9 @@ function setupMemoEditor({refresh, clear, record, askWho}) {
     if (folded.delete(VIDEO)) layout();
     refresh();
     memoButton.setAttribute("aria-pressed", "true");
-    if (document.fullscreenElement === panel) {
+    if (document.fullscreenElement === panel && !fullscreenNote()) {
       panel.classList.add("noting");
+      lockEscape();
       info.textContent = "";
     }
     showEntry();
@@ -59,7 +81,10 @@ function setupMemoEditor({refresh, clear, record, askWho}) {
     if (!leavingByEscape && !fullscreenNote() && document.activeElement !== entry) save(false);
   };
   // Escape leaves text in the box without the focus; keep it when the page closes.
-  window.addEventListener("pagehide", () => { if (entry.value) save(false); });
+  window.addEventListener("pagehide", () => {
+    try { if (entry.value) save(false); }
+    finally { if (fullscreenNote()) unlockEscape(); }
+  });
   byId("saveSeparate").onclick = () => save(true);
   entry.onkeydown = e => {
     if (e.isComposing || e.keyCode === 229) return;
@@ -71,6 +96,11 @@ function setupMemoEditor({refresh, clear, record, askWho}) {
         try { video.focus({preventScroll:true}); }
         finally { leavingByEscape = false; }
       }
+    } else if (fullscreenNote() && e.ctrlKey && !e.altKey && !e.metaKey &&
+               !e.shiftKey && e.key.toLowerCase() === "m") {
+      // The viewer capture handler leaves textarea keys to the editor.
+      e.preventDefault();
+      closeFullscreenNote();
     } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
       e.preventDefault();
       saveButton.click();

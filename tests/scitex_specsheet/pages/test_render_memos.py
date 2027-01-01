@@ -146,17 +146,20 @@ def test_fullscreen_save_without_company_keeps_the_draft(job, draft, browser_pag
 
 
 @pytest.mark.parametrize("width", [1_440, 390])
-def test_escape_closes_a_fullscreen_memo_without_saving_its_draft(
-    job, draft, browser_page, width
+@pytest.mark.parametrize("key", ["Escape", "Control+m"])
+def test_key_closes_a_fullscreen_memo_without_saving_its_draft(
+    job, draft, browser_page, width, key
 ):
+    """Check the page handler. Native two-step Escape is not tested on GitHub."""
     # Arrange
     page = browser_page
     entry = open_fullscreen_memo(job, draft, page, width)
     entry.fill("Still checking.")
 
     # Act
-    page.keyboard.press("Escape")
+    page.keyboard.press(key)
     state = page.evaluate("""() => [
+        !!document.fullscreenElement,
         document.activeElement?.id,
         document.querySelector('#entry').value,
         !!document.querySelector('#entry').getClientRects().length,
@@ -164,7 +167,25 @@ def test_escape_closes_a_fullscreen_memo_without_saving_its_draft(
     ]""")
 
     # Assert
-    assert state == ["movie", "Still checking.", False, 0]
+    assert state == [True, "movie", "Still checking.", False, 0]
+
+
+def test_escape_closes_the_box_when_playback_has_focus(job, draft, browser_page):
+    """Check the page handler. Native two-step Escape is not tested on GitHub."""
+    # Arrange
+    page = browser_page
+    entry = open_fullscreen_memo(job, draft, page, 1_440)
+    entry.fill("Still checking.")
+    page.locator("#movie").focus()
+
+    # Act
+    page.keyboard.press("Escape")
+
+    # Assert
+    assert page.evaluate("""() => [
+        !!document.fullscreenElement, document.querySelector("aside").classList.contains("noting"),
+        document.querySelector("#entry").value,
+    ]""") == [True, False, "Still checking."]
 
 
 def test_escape_returns_playback_keys_without_saving_the_memo(job, draft, browser_page):

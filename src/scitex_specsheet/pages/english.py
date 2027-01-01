@@ -132,7 +132,14 @@ INDEX = [
     ("<strong>キー操作</strong>", "<strong>Keys</strong>"),
     ("次・前の仕様項目", "Next / previous item"),
     ("<dd>検索</dd>\n<dt>Ctrl ＋ M</dt>", "<dd>Search</dd>\n<dt>Ctrl ＋ M</dt>"),
-    ("時刻付きメモ", "Note at a time"),
+    (
+        "時刻付きメモ。全画面で入力中はもう一度押すと閉じます。",
+        "Note at a time. Press again while typing in fullscreen to close the memo box.",
+    ),
+    (
+        "対応するブラウザーでは全画面のメモ欄を先に閉じます。",
+        "Close the fullscreen memo box first in browsers that support it.",
+    ),
     ("K / 空白", "K / Space"),
     ("再生・一時停止", "Play / pause"),
     ("10秒戻る・進む", "Back / forward 10 s"),

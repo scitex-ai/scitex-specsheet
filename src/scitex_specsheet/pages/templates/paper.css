@@ -1,0 +1,10 @@
+/* The small PDF mark in the head of a cell, the place beside it, and the whole page (paper.js). */
+.cellHead button.paperOpen{float:right;display:inline-flex;align-items:center;gap:4px;width:auto;margin:0 0 2px 6px;padding:1px 6px;border:1px solid #C5D0DA;border-radius:4px;background:white;color:#3B5168;font:inherit;font-size:11px;line-height:1.7;white-space:nowrap;cursor:pointer}
+.cellHead button.paperOpen:is(:hover,:focus-visible){border-color:#142F49;background:#FFF8D6}.cellHead button.paperOpen svg{flex:none;width:10px;height:13px;fill:none;stroke:#B3261E;stroke-width:1.4}
+#peek{position:fixed;z-index:60;box-sizing:border-box;padding:8px 10px 10px;border:1px solid #7F93A6;border-radius:6px;background:white;box-shadow:0 3px 12px #0003;pointer-events:none}#peek[hidden]{display:none}#peek small{display:block;margin:0 0 6px;color:#5D6B82;font-size:12px}
+#peek .view{position:relative;overflow:hidden}#peek .leaf{position:absolute}.leaf img{display:block;width:100%;height:auto}
+#paper{box-sizing:border-box;max-width:96vw;max-height:96dvh;margin:auto;overflow:hidden;padding:14px 18px 18px;border:1px solid #7F93A6;border-radius:8px;background:white;color:#142F49}#paper::backdrop{background:#142f4966}
+#paper strong{display:block;margin:4px 48px 12px 0;font-size:13px}#paper>button{position:absolute;right:12px;top:10px;width:34px;height:30px;margin:0;padding:0;border:1px solid #C5D0DA;border-radius:6px;background:white;color:#142F49;font-size:20px;line-height:1;cursor:pointer}
+#paper .roll{max-height:calc(96dvh - 82px);overflow:auto}#paper .leaf{position:relative;box-sizing:border-box;width:min(1000px,90vw);border:1px solid #C5D0DA}#paper .leaf.lies{width:min(1123px,90vw)}:is(#peek,#paper) mark{position:absolute;border-radius:2px;background:#FFE98A;opacity:.55;mix-blend-mode:multiply}
+@media (max-width:700px){#paper{padding:8px}#paper .leaf{width:760px}#paper .leaf.lies{width:1000px}}  /* large enough to read, pushed with a finger */
+@media print{#paper,#peek,.cellHead button.paperOpen{display:none!important}}

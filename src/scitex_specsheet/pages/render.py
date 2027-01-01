@@ -8,8 +8,11 @@ from pathlib import Path
 from string import Template
 
 from ._case import column_labels, japanese, read_object, require, say
+from ._credit import credit_image
 from ._excerpt_html import render_excerpts
+from ._filmless import layout as filmless_layout
 from ._matching_lists import prepare_lists
+from ._pdf_mark import has_pdf_marks
 from ._table import (
     CHECKS_LABEL,
     LAST_CHECK,
@@ -25,7 +28,7 @@ from ._table import (
     unanswered,
 )
 from .bare import bare
-from .columns import column_headers, column_viewer, configured_columns, proof_assets
+from .columns import column_headers, column_viewer, configured_columns, default_heading, proof_assets, replace_anchor
 from .english import ITEM_WORDS, translate
 
 WALKTHROUGH = "index.html"
@@ -69,15 +72,15 @@ def table_rows(case):
     table can be read alongside the video; supplementary files come after the
     main recording and rows without a clip come last.
     """
-    main = case["video"]
+    main = case.get("video", "")
     keys = row_keys(case["rows"])
     if case.get("order") == "stacked":
         for i, row in enumerate(case["rows"]):
-            yield row, list(row["clips"]), True, keys[i]
+            yield row, list(row.get("clips", [])), True, keys[i]
         return
     items = []
     for i, row in enumerate(case["rows"]):
-        for k, clip in enumerate(row["clips"] or [None]):
+        for k, clip in enumerate(row.get("clips") or [None]):
             items.append((i, k, row, clip))
     if case.get("order") == "video":
         items.sort(
@@ -194,8 +197,24 @@ def page_file(name, lang):
     return text
 
 
-def outputs(case, rates, saved=(), was=None, client=False, src=None, check_ending="", *, excerpts=None, warn_lists=False):
+def outputs(
+    case,
+    rates,
+    saved=(),
+    was=None,
+    client=False,
+    src=None,
+    check_ending="",
+    *,
+    excerpts=None,
+    warn_lists=False,
+    result_names=None,
+):
+    video = case.get("video", "")
     columns = configured_columns(case, Path(src) if src is not None else None)
+    filmless = not video
+    if filmless and columns:
+        columns = [column for column in columns if column["key"] != "video"]
     case, matching = prepare_lists(case, columns, warn=warn_lists)
     if matching:
         matching = {
@@ -263,7 +282,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
             f'\n<h2 class="agreementPrintTitle">{toggle}</h2>' if agreements else ""
         ),
         standalone_agreements=(
-            "\n" + render_agreements(standalone, case["video"], lang)
+            "\n" + render_agreements(standalone, video, lang, result_names=result_names)
             if standalone
             else ""
         ),
@@ -287,6 +306,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         tab=escape(case.get("tab") or case["project"]),
         spec_label=escape(column_labels(case)["spec"]),
         proposal_label=escape(column_labels(case)["proposal"]),
+        work_label=default_heading("implementation", lang),
         extra_nav=f"<button>{label}</button>" if extra else "",
         video_fold=work_fold + (2 if extra else 1),
         work_fold=work_fold,
@@ -299,7 +319,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         **{
             k: escape(case[k]) for k in ("client", "vendor", "project", "title", "date")
         },
-        video_source=f' src="src/{escape(case["video"])}"' if case["video"] else "",
+        video_source=f' src="src/{escape(video)}"' if video else "",
         rates=escape(json.dumps(rates)),
         # Playback speed the video starts at.
         default_rate=escape(str(case.get("default_rate", 1))),
@@ -307,7 +327,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         rows="\n".join(
             render_row(
                 r,
-                case["video"],
+                video,
                 c,
                 f,
                 k,
@@ -321,9 +341,10 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
                 item_words,
                 columns,
                 matching.get(k),
-                excerpts.get(k, ()) if columns and f else (),
+                excerpts.get(k, ()) if f else (),
                 shared=shared,
                 documents=case.get("documents"),
+                result_names=result_names,
             )
             + (
                 render_excerpts(
@@ -335,7 +356,10 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
                 else ""
             )
             + (
-                "\n" + render_agreements(r["agreed"], case["video"], lang, r["ref"])
+                "\n"
+                + render_agreements(
+                    r["agreed"], video, lang, r["ref"], result_names=result_names
+                )
                 if f and r.get("agreed")
                 else ""
             )
@@ -344,13 +368,17 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         notes="".join(f"<p>{escape(n)}</p>" for n in case.get("notes", [])),
         notes_mail=escape(case.get("notes_mail", "")),
         notes_subject=escape(case.get("notes_subject", "")),
+        credit_icon=credit_image(case),
         version=escape(case.get("version", "")),
         # Inside a script element only "</" could end it early.
         saved=json.dumps(saved, ensure_ascii=False).replace("</", "<\\/"),
         row_was=json.dumps(was or {}, ensure_ascii=False).replace("</", "<\\/"),
     )
+    if result_names:
+        index = f'<script type="application/json" id="resultLinkFiles">{json.dumps(result_names)}</script>'
+        html = html.replace("</head>", index + "</head>", 1)
     if columns:
-        html = column_headers(html, columns, lang, capability_open(case))
+        html = column_headers(html, columns, lang, case)
         assets.extend(("column-print.css", "column-print.js"))
         html = html.replace(
             "</head>", '<link rel="stylesheet" href="src/column-print.css"></head>', 1
@@ -362,6 +390,10 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         assets.extend(("excerpts.css", "excerpts.js"))
         html = html.replace("</head>", '<link rel="stylesheet" href="src/excerpts.css"></head>', 1)
         html = html.replace("</body>", '<script src="src/excerpts.js"></script></body>', 1)
+    if has_pdf_marks(excerpts):
+        assets.extend(("paper.css", "paper.js"))
+        html = html.replace("</head>", '<link rel="stylesheet" href="src/paper.css"></head>', 1)
+        html = html.replace("</body>", '<script src="src/paper.js"></script></body>', 1)
     if matching:
         assets.extend(("matching-lists.css", "matching-lists.js"))
         html = html.replace("</head>", '<link rel="stylesheet" href="src/matching-lists.css"></head>', 1)
@@ -428,7 +460,8 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
             f'<script type="application/json" id="itemWords">{words}</script>\n{section}',
         )
     files = {"src/" + n: page_file(n, lang).encode() for n in assets}
-    if not case["video"]:
+    if not video:
+        html = replace_anchor(html, re.compile(r'<button id="follow"[^<]*</button>\n'), "")
         html = html.replace(
             "</head>",
             "<style>aside,#split,#memo{display:none!important}</style></head>",
@@ -451,10 +484,15 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
     statements = any(row.get("statements") for row in case["rows"])
     if "proof" in keys or statements:
         proof_assets(files, matching, proof_column="proof" in keys, statements=statements)
-    if not columns and shared and 'class="proofSources"' in html:
+    if not columns and (
+        'class="sourcePdf"' in html or
+        'class="proofFile"' in html or (shared and 'class="proofSources"' in html)
+    ):
         files["src/viewer.js"] = files["src/viewer.js"].replace(
             b"article a", b"article a[data-time]"
         )
+    if filmless:
+        html = filmless_layout(html, files, TEMPLATE, lang)
     if client:  # a client's copy carries no comments
         files = {name: bare(name, data) for name, data in files.items()}
     # Over http a browser may keep an old script beside the new page: the address changes

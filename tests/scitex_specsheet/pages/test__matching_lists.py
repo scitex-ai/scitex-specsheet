@@ -70,7 +70,7 @@ def test_matching_items_realign_at_a_shorter_height_after_fold(matching_page):
     before = matching_page.evaluate(POSITIONS)[0]
 
     # Act
-    matching_page.locator('.columns > [data-column="proposal"] [data-fold]').click()
+    matching_page.locator('.columns > [data-column="proposal"] [data-side=left]').click()
     matching_page.wait_for_function(
         f"limit => {{ const ys = ({POSITIONS})(); return ys.length === 2 && ys[0] === ys[1] && ys[0] < limit; }}",
         arg=before,

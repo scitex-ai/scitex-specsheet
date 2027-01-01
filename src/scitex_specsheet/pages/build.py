@@ -20,14 +20,19 @@ from ._case import (
     read_object,
     require,
 )
+from ._case_fields import unknown_fields
+from ._credit import check_credit_icon
+from ._excerpt_html import shared_source_pdfs
 from ._matching_lists import prepare_lists, report_statements
 from ._media import STILL_OFFSET, check_picture, grab_still, is_jpeg_uri, media_info
 from ._records import saved_records
 from ._table import LAST_CHECK, TOGETHER, pictures
+from ._wording import check_wording
 from .columns import capability_file, configured_columns
 from .excerpts import prepare_excerpts
-from .proofs import check_proofs, export_names
+from .proofs import check_proof_file_wording, check_proofs, export_names
 from .quotes import check_verbatim, picture_entries, quote_report
+from .result_links import result_files, wording_text
 from .render import WALKTHROUGH, outputs, row_was
 from .results import render_results
 
@@ -40,31 +45,6 @@ def fields(obj, names, where):
             isinstance(value, str) and value.strip(),
             f"{where}.{name} must be non-empty text",
         )
-
-
-# Wording that must not reach the client: internal labels, and our own test
-# results presented as tallies.
-INTERNAL_MARKERS = (
-    "社内確認用",
-    "社内試作版",
-    "共有不可",
-    "社内限定",
-    "社内試験",
-    "当社試験",
-)
-OWN_TALLY = re.compile(
-    r"\d+\s*件(?:すべて|全て|とも|中\s*\d+\s*件)?\s*(?:が|を)?\s*(?:合格|成功|通過|パス)"
-)
-
-
-def check_wording(text):
-    found = [m for m in INTERNAL_MARKERS if m in text] + OWN_TALLY.findall(text)
-    require(
-        not found,
-        f"review internal wording: {', '.join(found)} "
-        "(a count the client gave is fine: quote it as theirs, or rephrase; "
-        "--internal only for a working copy)",
-    )
 
 
 def check_proof(entry, where):
@@ -107,9 +87,12 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
     fields(case, "client vendor project title date", "case")
     draft = case.get("draft", False)
     require(type(draft) is bool, "case.draft must be true or false")
-    if not draft or case.get("video") != "":
+    video = case.get("video", "")
+    require(isinstance(video, str), "case.video must be text")
+    if video:
         fields(case, "video", "case")
     column_labels(case)
+    check_credit_icon(case, src)
     columns = configured_columns(case, src)
     capability = any(column["key"] == "capability" for column in columns or ())
     picture_entries(case)
@@ -156,10 +139,15 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
     missing = [
         str(row.get("ref", i))
         for i, row in enumerate(case["rows"])
-        if isinstance(row, dict) and "checks" not in row and not (row.get("statements") and len(row["statements"]) == len(row["proposal"]))
+        if isinstance(row, dict)
+        and "checks" not in row
+        and not (
+            row.get("statements") and len(row["statements"]) == len(row["proposal"])
+        )
     ]
     require(
-        not missing or not any("checks" in row for row in case["rows"] if isinstance(row, dict)),
+        not missing
+        or not any("checks" in row for row in case["rows"] if isinstance(row, dict)),
         f"checks missing on rows: {', '.join(missing)}",
     )
     # Every tick records the version of the page it was made on.
@@ -187,8 +175,8 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
             )
             lengths[name] = media_info(path)
 
-    if case["video"]:
-        check_video(case["video"])
+    if video:
+        check_video(video)
     check_agreements(case, "case", standalone=True)
     ids = set()
     for i, row in enumerate(case["rows"]):
@@ -213,7 +201,10 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
             capability_file(row, src, case.get("documents"))
         if row.get("capability"):
             fields(row, "capability capability_source", f"row {i}")
-        require(isinstance(row.get("clips"), list), f"row {i}.clips must be a list")
+        require(
+            isinstance(row.get("clips", [] if not video else None), list),
+            f"row {i}.clips must be a list",
+        )
         checks = row.get("checks", [])
         done = (
             r"\S(.*\S)?[ただ]" if japanese(case) and not check_ending else r"\S(.*\S)?"
@@ -241,9 +232,7 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
     for where, text, clips in implementation_parts(case):
         check_pictures(text, src, where)
         for clip in clips:
-            require(
-                case["video"], f"{where}.clips: set the main video before adding clips"
-            )
+            require(video, f"{where}.clips: set the main video before adding clips")
             fields(clip, "id title", f"{where}.clip")
             key = clip["id"]
             require(
@@ -256,14 +245,14 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
                     is_jpeg_uri(clip["thumb"]),
                     f"clip thumb must be a data:image/jpeg URI: {key}",
                 )
-            name = clip.get("video", case["video"])
+            name = clip.get("video", video)
             check_video(name)
             t = clip.get("start")
             require(
                 type(t) in (int, float) and 0 <= t < lengths[name][0],
                 f"clip {key}: set start to a time in seconds within {name}",
             )
-    require(ids or draft and not case["video"], "at least one clip is required")
+    require(ids or not video, "at least one clip is required")
     # Switched on by each case once its texts are in the form.
     require(
         case.get("implementation_form") in (None, "state"),
@@ -272,7 +261,7 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
     if case.get("implementation_form"):
         check_form(case["rows"])
     if "chapters" in case:
-        require(case["video"], "case.chapters: set the main video first")
+        require(video, "case.chapters: set the main video first")
         chapters = case["chapters"]
         require(isinstance(chapters, list) and chapters, "chapters")
         previous = -1
@@ -281,7 +270,7 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
             t = chapter.get("start")
             require(
                 type(t) in (int, float)
-                and previous < t < lengths[case["video"]][0]
+                and previous < t < lengths[video][0]
                 and (i > 0 or t == 0),
                 f"chapter time: {i}",
             )
@@ -289,7 +278,7 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
         starts = {item["start"] for item in chapters}
         for _, _, clips in implementation_parts(case):
             for clip in clips:
-                if clip.get("video", case["video"]) == case["video"]:
+                if clip.get("video", video) == video:
                     require(
                         clip["start"] in starts, f"chapter missing for {clip['id']}"
                     )
@@ -326,15 +315,21 @@ def media_manifest(src, names):
     return (json.dumps(digests, ensure_ascii=False, indent=2) + "\n").encode()
 
 
-def run(folder, build=False):
+def run(folder, build=False, *, strict_fields=False, warn_links=True):
     """Build or check a page."""
     src = folder / "src"
     require(
         not src.is_symlink() and not (src / "case.json").is_symlink(), "linked source"
     )
     case = read_object(src / "case.json")
+    diagnostics = list(unknown_fields(case))
+    if strict_fields:
+        require(not diagnostics, "\n".join(diagnostics))
+    for diagnostic in diagnostics:
+        click.echo(f"Warning: {diagnostic}", err=True)
     ending = checkitems.ending_for(folder)
     rates = validate(case, src, check_ending=ending, report=build)
+    linked = result_files(case, src, strict=not build, warn=warn_links)
     case = render_results(case, src)
     excerpts, references, cutouts = prepare_excerpts(
         case,
@@ -358,6 +353,7 @@ def run(folder, build=False):
             check_ending=ending,
             excerpts=excerpts,
             warn_lists=build,
+            result_names=linked,
         )
     )
     for name in files:
@@ -376,8 +372,13 @@ def run(folder, build=False):
                 "recording changed since build: check main and supplemental videos",
             )
         else:
+            actual = path.read_bytes() if path.is_file() else None
+            if name == WALKTHROUGH and actual is not None:
+                # Saved attachments can disappear without changing the sheet.
+                index = rb'<script type="application/json" id="resultLinkFiles">[^<]*</script>'
+                actual, data = re.sub(index, b"", actual), re.sub(index, b"", data)
             require(
-                path.is_file() and path.read_bytes() == data,
+                actual == data,
                 f"{path}: missing or stale. Run scitex-specsheet page build FOLDER again.",
             )
     report_statements(case["rows"])
@@ -393,6 +394,7 @@ def stills(folder):
     require(not src.is_symlink() and not path.is_symlink(), "linked source")
     case = read_object(path)
     validate(case, src, replace_stills=True, check_ending=checkitems.ending_for(folder))
+    result_files(case, src, warn=True)
     clips = [clip for _, _, clips in implementation_parts(case) for clip in clips]
     lengths = {}
     for clip in clips:
@@ -421,14 +423,14 @@ def lint(folder, internal=False):
         if isinstance(case.get("rows"), list):
             check_proofs(case, src)
         checkitems.check(folder / WALKTHROUGH, ending)
-    count = run(folder)
+    count = run(folder, strict_fields=True)
     if not internal:
-        check_wording((folder / WALKTHROUGH).read_text(encoding="utf-8"))
-        # The 仕様 column must be the client's specification verbatim.
-        check_verbatim(
-            read_object(folder / "src/case.json"),
-            folder / "src",
-        )
+        src = folder / "src"
+        case = read_object(src / "case.json")
+        html = (folder / WALKTHROUGH).read_text(encoding="utf-8")
+        check_wording(wording_text(html, result_files(case, src)))
+        check_proof_file_wording(case, src)
+        check_verbatim(case, src)
     return count
 
 
@@ -452,9 +454,10 @@ def export(folder, archive, attachments=()):
         case.get("draft") is not True,
         "Finish the draft answers and video, set draft to false in case.json, and rebuild before exporting.",
     )
-    count = run(folder)
+    count = run(folder, warn_links=False)
     ending = checkitems.ending_for(folder)
     rates = validate(case, src, check_ending=ending)
+    linked = result_files(case, src, sharing=True, warn=True)
     rendered = render_results(case, src)
     excerpts, _, _ = prepare_excerpts(rendered, src)
     built = outputs(
@@ -466,10 +469,12 @@ def export(folder, archive, attachments=()):
         src=src,
         check_ending=ending,
         excerpts=excerpts,
+        result_names=linked,
     )
     html = built[WALKTHROUGH]
-    check_wording(html.decode("utf-8"))
-    check_verbatim(read_object(src / "case.json"), src)
+    check_wording(wording_text(html.decode("utf-8"), linked))
+    check_proof_file_wording(case, src)
+    check_verbatim(case, src)
     media = read_object(src / "media.sha256.json")
     case, _ = prepare_lists(case, configured_columns(case, src))
     shown = [
@@ -491,6 +496,10 @@ def export(folder, archive, attachments=()):
             if "capability_link" in row
         )
     proof_shown, proof_private = export_names(case)
+    shown.extend(shared_source_pdfs(excerpts, case.get("documents")))
+    shown.extend(linked)
+    if "credit_icon" in case:
+        shown.append(case["credit_icon"])
     names = [
         *(name.removeprefix("src/") for name in built if name.startswith("src/")),
         *media,

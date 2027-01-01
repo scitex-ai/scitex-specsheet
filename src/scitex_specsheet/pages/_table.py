@@ -6,10 +6,12 @@ from html import escape
 
 from ..source import BULLETS
 from ._case import AGREEMENT_KINDS, PICTURE, TASK, proof_parts, say
-from ._excerpt_html import render_excerpts
+from ._excerpt_html import render_excerpts, source_label
+from ._pdf_mark import mark_buttons
 from .english import ITEM_WORDS
-from .proofs import render_sources
+from .proofs import is_text_file, render_sources, text_file_link
 from .quotes import quote_report
+from .result_links import link_html
 
 
 def render_link(clip, main):
@@ -47,7 +49,7 @@ def has_checks(case):
 def render_checks(row, key, every=False, lang="en", words=None):
     """The checklist of one row. A tick is recorded under the item's own text: when
     the text changes it has to be ticked again, and moving an item keeps its tick."""
-    alone = "" if row["clips"] else " data-alone"  # had no clip: memo.js carry()
+    alone = "" if row.get("clips") else " data-alone"  # had no clip: memo.js carry()
     # Records keep the Japanese words of the two added items; only what is shown differs.
     if words is None:
         words = ITEM_WORDS if lang == "en" else {}
@@ -93,7 +95,7 @@ def render_state(name):
     return f'<p><b class="state {kind}">{name}</b></p>'
 
 
-def render_marks(text, lang="en", *, task_lists=True):
+def render_marks(text, lang="en", *, task_lists=True, result_names=None):
     """Our own text (実装) with its structure: easy to look over.
 
     Markdown: ``- `` (or ``・``) starts a point, an indented one a point below it,
@@ -108,7 +110,11 @@ def render_marks(text, lang="en", *, task_lists=True):
     lines = [
         line
         if PICTURE.fullmatch(line) or STATE.fullmatch(line)
-        else re.sub(r"\*\*([^*\n]+)\*\*", r"<b>\1</b>", line)
+        else re.sub(
+            r"\*\*([^*\n]+)\*\*",
+            r"<b>\1</b>",
+            link_html(line, result_names) if task_lists else line,
+        )
         for line in escape(text).replace("\r\n", "\n").split("\n")
     ]
     if not any(
@@ -288,40 +294,52 @@ def render_links(clips, main):
     )
 
 
-def render_proof(entry, main, lang, files="", *, heading=True):
+def render_proof(entry, main, lang, files="", *, heading=True, result_names=None):
     text, clips = proof_parts(entry)
     if not (text.strip() or clips or files):
         return ""
-    label = f'<h4>{say(lang, "証拠", "Proof")}</h4>' if heading else ""
+    label = f"<h4>{say(lang, '証拠', 'Proof')}</h4>" if heading else ""
     return (
         f'<section class="proof">{label}'
-        f"{render_marks(text, lang=lang)}{render_links(clips, main)}{files}</section>"
+        f"{render_marks(text, lang=lang, result_names=result_names)}{render_links(clips, main)}{files}</section>"
     )
 
 
-def row_proof(row, main, lang, shared, in_column, documents):
+def row_proof(row, main, lang, shared, in_column, documents, result_names=None):
     proof = row.get("proof")
     if isinstance(proof, list):
         items = []
         for item in proof:
             data = item if isinstance(item, dict) else {"text": item}
-            text = escape(data.get("text", "")).replace("\n", "<br>")
-            items.append(f"<li>{text}{render_sources(data, lang, shared, documents)}</li>")
+            text = link_html(escape(data.get("text", "")), result_names).replace(
+                "\n", "<br>"
+            )
+            items.append(
+                f"<li>{text}{render_sources(data, lang, shared, documents)}</li>"
+            )
         contents = f'<ul class="proofPoints">{"".join(items)}</ul>' if items else ""
     else:
-        files = render_sources(proof, lang, shared, documents) if isinstance(proof, dict) else ""
-        contents = render_proof(row, main, lang, files, heading=not in_column)
-    pictures = "".join(
-        picture_html(file["file"], escape(file.get("caption", file["file"])), lang)
+        files = (
+            render_sources(proof, lang, shared, documents)
+            if isinstance(proof, dict)
+            else ""
+        )
+        contents = render_proof(
+            row, main, lang, files, heading=not in_column, result_names=result_names
+        )
+    attachments = "".join(
+        "<p>" + text_file_link(file["file"]) + "</p>"
+        if is_text_file(file["file"])
+        else picture_html(file["file"], escape(file.get("caption", file["file"])), lang)
         for file in row.get("proof_files", [])
     )
-    contents += pictures
+    contents += attachments
     if contents and not in_column and (isinstance(proof, list) or not proof):
         contents = f'<section class="proof"><h4>{say(lang, "証拠", "Proof")}</h4>{contents}</section>'
     return contents
 
 
-def render_agreements(entries, main, lang, ref=""):
+def render_agreements(entries, main, lang, ref="", *, result_names=None):
     if not entries:
         return ""
     title = (
@@ -343,9 +361,11 @@ def render_agreements(entries, main, lang, ref=""):
             for part in (ref, entry.get("date"), entry.get("where"))
             if part
         )
-        explanation = render_marks(entry.get("implementation", ""), lang=lang)
+        explanation = render_marks(
+            entry.get("implementation", ""), lang=lang, result_names=result_names
+        )
         clips = render_links(entry.get("clips", []), main)
-        proof = render_proof(entry, main, lang)
+        proof = render_proof(entry, main, lang, result_names=result_names)
         sections.append(
             f'<section class="agreement {entry["state"]}">'
             f'<div class="agreementBody"><div class="agreementMeta"><strong>{label}</strong> '
@@ -374,6 +394,7 @@ def render_row(
     excerpts=(),
     shared=(),
     documents=None,
+    result_names=None,
 ):
     """One table row with at most one play button.
 
@@ -410,14 +431,16 @@ def render_row(
     )
     # Every cell has a head (source, number) and a body, so that the text of all
     # columns starts at one height, also where the head is empty.
-    spec_excerpts = render_excerpts(excerpts, lang, column="spec")
+    spec_excerpts = render_excerpts(excerpts, lang, column="spec") if columns else ""
+    spec_marks = mark_buttons(excerpts, lang, "spec")
+    spec_source = source_label(r["source"], excerpts, shared, "spec")
     spec = (
-        f'<div><div class="cellHead"><small>{r["source"]}</small><strong>{r["ref"]}</strong></div>'
+        f'<div><div class="cellHead"><small>{spec_source}</small><strong>{r["ref"]}</strong>{spec_marks}</div>'
         f'<div class="cellBody"><p>{r["spec"]}</p>{spec_excerpts}</div></div>'
     )
     # The explanation comes first and the play buttons after it.
     # It can be edited on the page, so its source text goes along.
-    own = render_marks(row["implementation"], lang=lang)
+    own = render_marks(row["implementation"], lang=lang, result_names=result_names)
     if draft and not row["implementation"].strip():
         own = f"<p>{say(lang, '未回答', 'Unanswered')}</p>"
     if checks:
@@ -433,7 +456,11 @@ def render_row(
     statements = set(row.get("statements", []))
     if (proof_aligned or statements) and not checks:
         own = f'<div class="proofAlignedWork">{own}</div>'
-    proof = row_proof(row, main, lang, shared, proof_column, documents) if first else ""
+    proof = (
+        row_proof(row, main, lang, shared, proof_column, documents, result_names)
+        if first
+        else ""
+    )
     if first:
         proposal = r["proposal"] or (
             f"<b>{say(lang, UNANSWERED, UNANSWERED_EN)}</b>" if open_row else "—"
@@ -458,9 +485,13 @@ def render_row(
         proposal = same
         implementation = link + status
         attributes = f'data-group="{r["group"]}" data-row="{escape(key)}" class="again"'
-    proposal_excerpts = render_excerpts(excerpts, lang, column="proposal")
+    proposal_excerpts = (
+        render_excerpts(excerpts, lang, column="proposal") if columns else ""
+    )
+    proposal_marks = mark_buttons(excerpts, lang, "proposal")
+    proposal_source = source_label(r["proposal_source"], excerpts, shared, "proposal")
     proposal = (
-        f'<div><div class="cellHead"><small>{r["proposal_source"]}</small></div>'
+        f'<div><div class="cellHead"><small>{proposal_source}</small>{proposal_marks}</div>'
         f'<div class="cellBody">{proposal}{proposal_excerpts}</div></div>'
     )
     implementation = f'<div><div class="cellHead"></div><div class="cellBody">{implementation}</div></div>'

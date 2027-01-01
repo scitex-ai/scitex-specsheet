@@ -17,8 +17,10 @@
   // notes in this browser are not shown.
   const extra = byId("notebook").dataset.scope;
   const filmParts = JSON.parse(byId("filmParts")?.textContent || "{}"); // file: title of its chapter
-  const scope = JSON.stringify(extra ? [parties,project,mainSource,extra] : [parties,project,mainSource]);
+  const memoScope = film => JSON.stringify(extra ? [parties,project,film,extra] : [parties,project,film]);
+  const scope = memoScope(mainSource), rowScope = memoScope("");
   const prefix = "specsheet-notes/v3/" + scope + "/";
+  const rowPrefix = "specsheet-notes/v3/" + rowScope + "/";
   byId("notebook").dataset.prefix = prefix;
   const legacy = key => key.startsWith("specsheet-notes/v2/") && key.includes(scope.slice(1)+"/");
   // Served over http by the meeting server, notes are also kept there so the
@@ -67,7 +69,7 @@
       !!item.text.trim() && item.party === "vendor";
     return item && typeof item.text === "string" && Number.isFinite(item.time) &&
       Number.isInteger(item.id) && Number.isInteger(item.rev) && typeof item.date === "string" &&
-      (item.file === mainSource || filmParts[item.file] || links.some(a => a.dataset.video === item.file));
+      (typeof item.row === "string" || item.file === mainSource || filmParts[item.file] || links.some(a => a.dataset.video === item.file));
   }
   // What was saved to a file and built into the page (version control).
   const saved = JSON.parse(byId("savedRecords").textContent);
@@ -75,8 +77,10 @@
     try {
       const old = [];
       for (const key of Object.keys(localStorage)) {
-        if (!key.startsWith(prefix) && !legacy(key)) continue;
+        const samePage = key.startsWith(prefix) || legacy(key);
+        if (!samePage && !key.startsWith(rowPrefix)) continue;
         const item = JSON.parse(localStorage.getItem(key));
+        if (!samePage && (!item?.row || item.kind)) continue;
         if (!valid(item)) continue;
         if (item.kind === "confirm" && /^row-\d+$/.test(item.row)) old.push([key,item]);
         else records.set(identity(item),item);
@@ -108,21 +112,26 @@
     }
   }
   let shared = "";
+  const isRowNote = item => !!item.row && !item.kind;
   function store(item) {
-    const key = prefix+item.date+"-"+Math.random();
+    const key = (isRowNote(item) ? rowPrefix : prefix)+item.date+"-"+Math.random();
     records.set(identity(item),item);
     try { localStorage.setItem(key,JSON.stringify(item)); } catch { temporary = true; }
     if (remote) fetch("api/notes",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({scope,item})})
+        body:JSON.stringify({scope:isRowNote(item) ? rowScope : scope,item})})
       .then(r => { shared = r.ok ? "共有先に保存しました。" : "共有先に保存できませんでした。"; render(); })
       .catch(() => { shared = "共有先に保存できませんでした。"; render(); });
   }
   async function pull() {
     if (!remote) return;
     try {
-      const r = await fetch("api/notes?scope="+encodeURIComponent(scope),{cache:"no-store"});
-      if (!r.ok) throw 0;
-      for (const item of await r.json()) if (valid(item)) records.set(identity(item),item);
+      for (const from of new Set([scope, rowScope])) {
+        const r = await fetch("api/notes?scope="+encodeURIComponent(from),{cache:"no-store"});
+        if (!r.ok) throw 0;
+        for (const item of await r.json()) {
+          if ((from === scope || isRowNote(item)) && valid(item)) records.set(identity(item),item);
+        }
+      }
       shared = "";
     } catch { shared = "共有先に接続できません。このブラウザだけに記録しています。"; }
   }
@@ -141,6 +150,7 @@
   const filmTables = [...JSON.parse(byId("filmWas")?.textContent || "[]"), chapterData]; // oldest first
   const chapterAt = (table, time) => table.filter(c => c.start <= time+.002).pop();
   function placed(n) {
+    if (isRowNote(n)) return n;
     if (filmParts[n.file]) { // a separate film that is a chapter of the main one now
       const c = chapterData.find(c => c.title === filmParts[n.file]);
       return c ? {...n, file:mainSource, chapter:c.title, start:c.start, time:c.start+n.time} : n;
@@ -157,16 +167,22 @@
   function timeline() {
     return notes().map(placed).sort((a,b) => a.date.localeCompare(b.date));
   }
-  const OUT = "specsheet-notes-left-out:"+scope;
-  const IN = "specsheet-notes-included:"+scope;
   function readChoices(key) {
     try { return new Set(JSON.parse(localStorage.getItem(key) || "[]")); }
     catch { return new Set(); }
   }
-  const leftOut = readChoices(OUT), included = readChoices(IN);
-  const chosen = n => !leftOut.has(n.id) &&
-    (included.has(n.id) || document.body.dataset.exportDefault !== "off");
-  function choose(id, on) {
+  const choices = new Map([...new Set([scope, rowScope])].map(key => {
+    const out = "specsheet-notes-left-out:"+key, inKey = "specsheet-notes-included:"+key;
+    return [key, {out, inKey, leftOut:readChoices(out), included:readChoices(inKey)}];
+  }));
+  const choiceOf = n => choices.get(isRowNote(n) ? rowScope : scope);
+  const chosen = n => {
+    const {leftOut,included} = choiceOf(n);
+    return !leftOut.has(n.id) && (included.has(n.id) || document.body.dataset.exportDefault !== "off");
+  };
+  function choose(item, on) {
+    const id = item.id;
+    const {out,inKey,leftOut,included} = choiceOf(item);
     if (on) {
       leftOut.delete(id);
       included.add(id);
@@ -175,11 +191,11 @@
       included.delete(id);
     }
     try {
-      localStorage.setItem(OUT, JSON.stringify([...leftOut]));
-      localStorage.setItem(IN, JSON.stringify([...included]));
+      localStorage.setItem(out, JSON.stringify([...leftOut]));
+      localStorage.setItem(inKey, JSON.stringify([...included]));
     } catch { /* kept until the page closes */ }
   }
-  const label = n => stamp(n.time)+"　"+n.chapter+(n.gone ? "（動画が変わりました）" : "");
+  const label = n => stamp(n.time)+"　"+(isRowNote(n) ? refOf(n.row) : n.chapter)+(n.gone ? "（動画が変わりました）" : "");
   const version = n => "メモ "+n.id+"　第"+n.rev+"版";
   function here() {
     const time = video.currentTime;
@@ -204,30 +220,34 @@
   window.addEventListener("pagehide", () => { if (document.activeElement?.matches("textarea")) document.activeElement.blur(); });
   const dropped = new Map();
   // A change or a removal (empty text) is a new version of the note; the old ones stay in the history.
+  const memoKey = n => JSON.stringify([isRowNote(n), n.id]);
   function keepNote(item, text) {
     read();
-    const last = Math.max(...timeline().filter(n => n.id === item.id).map(n => n.rev));
-    store({time:item.time,file:item.file,chapter:item.chapter,start:item.start,id:item.id,text,date:new Date().toISOString(),party:party(),rev:last+1});
+    const last = Math.max(...timeline().filter(n => memoKey(n) === memoKey(item)).map(n => n.rev));
+    store({time:item.time,file:item.file,row:item.row,version:item.version,chapter:item.chapter,start:item.start,id:item.id,text,date:new Date().toISOString(),party:party(),rev:last+1});
     render();
   }
   function render() {
     if (list.querySelector("textarea")) return confirms();
     list.replaceChildren();
     const latest = new Map();
-    for (const item of timeline()) latest.set(item.id, item);
+    for (const item of timeline()) latest.set(memoKey(item), item);
 
-    const shown = [...latest.values()].filter(n => n.text || dropped.has(n.id)).sort((a,b) =>
+    const shown = [...latest.values()].filter(n => n.text || dropped.has(memoKey(n))).sort((a,b) =>
       (a.file === mainSource ? 0 : 1) - (b.file === mainSource ? 0 : 1) || a.time-b.time || a.id-b.id);
     for (const item of shown) {
       const section = document.createElement("section");
       section.dataset.party = item.party || "vendor";
       const button = (words, label, run) => Object.assign(document.createElement("button"), {textContent:words,title:label,onclick:run});
-      const jumpTo = button("▶ "+label(item), "この時刻から再生", () => play(item.file,item.time));
+      const key = memoKey(item);
+      const jumpTo = isRowNote(item)
+        ? document.createTextNode("行 "+refOf(item.row)+"　")
+        : button("▶ "+label(item), "この時刻から再生", () => play(item.file,item.time));
       if (!item.text) {
         // Taken away just now, in this window: one press brings it back.
         section.append(jumpTo, "　削除しました　", button("元に戻す", "削除したメモを戻す", () => {
-          const old = dropped.get(item.id);
-          dropped.delete(item.id);
+          const old = dropped.get(key);
+          dropped.delete(key);
           keepNote(item, old);
         }));
         list.append(section);
@@ -260,11 +280,11 @@
       pick.className = "inExport";
       box.type = "checkbox";
       box.checked = chosen(item);
-      box.onchange = () => choose(item.id, box.checked);
+      box.onchange = () => choose(item, box.checked);
       pick.append(box, "エクスポートに入れる");
       section.append(pick, jumpTo, button("編集", "このメモを編集", edit), button("削除", "このメモを消す", () => {
         if (!party()) return askWho("ここで、どちらの会社かを選ぶと、削除できます。");
-        dropped.set(item.id, item.text);
+        dropped.set(key, item.text);
         keepNote(item, "");
       }), meta, body);
       list.append(section);
@@ -289,7 +309,7 @@
     const text = entry.value.trim();
     if (!text) return;
     read();
-    if (!separate && point.id && timeline().some(n => n.id === point.id && n.rev >= point.rev)) {
+    if (!separate && point.id && timeline().some(n => !isRowNote(n) && n.id === point.id && n.rev >= point.rev)) {
       render();
       byId("saveSeparate").hidden = false;
       info.textContent = "別のタブで改訂されました。入力内容は未保存です。最新版を確認してください。";
@@ -389,19 +409,21 @@
     }
     // The notes on the film travel in the same file.
     const latest = new Map();
-    for (const n of timeline()) latest.set(n.id, n);
+    for (const n of timeline()) latest.set(memoKey(n), n);
     const film = [...latest.values()].filter(n => n.text && chosen(n)).sort((a,b) => a.time-b.time).flatMap(n =>
-      ["▶ "+label(n)+"（"+who(n.party)+" "+minute(n.date)+"）", ...n.text.split("\n").map(l => "｜"+l)]);
-    if (film.length) blocks.unshift([FILM, ...film, FILM_END].join("\n"));
+      ["▶ "+label(n)+(n.row ? " [row:"+encodeURIComponent(n.row)+"]" : "")+"（"+who(n.party)+" "+minute(n.date)+"）",
+       ...n.text.split("\n").map(l => "｜"+l)]);
+    if (film.length) blocks.unshift([mainSource ? FILM : ROW_MEMOS, ...film, mainSource ? FILM_END : ROW_MEMOS_END].join("\n"));
     return blocks.length ? "確認事項のお知らせ\n"+project+"\n"+pageVersion+"\n\n"+blocks.join("\n\n")+"\n" : "";
   }
   function showLetter() {
     const words = letter();
     byId("mailText").value = words || "この版になってから、新しいチェックや変更はありません。";
     byId("fileChecks").disabled = !words;
-    const left = new Set(timeline().filter(n => !chosen(n)).map(n => n.id));
-    for (const id of left) if (!timeline().filter(n => n.id === id).pop().text) left.delete(id);
-    checkInfo.textContent = left.size ? "動画のメモ "+left.size+" 件は、チェックを外してあるので、入れていません。" : "";
+    const latest = new Map();
+    for (const n of timeline()) latest.set(memoKey(n), n);
+    const left = [...latest.values()].filter(n => n.text && !chosen(n)).length;
+    checkInfo.textContent = left ? "動画のメモ "+left+" 件は、チェックを外してあるので、入れていません。" : "";
   }
   if (shareChecks) shareChecks.onclick = () => {
     read();

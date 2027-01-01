@@ -13,6 +13,7 @@ from ..storage import english_name
 from ._case import REFERENCES as REFERENCES
 from ._case import require
 from ._matching_lists import prepare_lists
+from ._pdf_mark import digit_gaps, preview_image, preview_markers
 from ._table import row_keys
 from .columns import configured_columns
 
@@ -59,13 +60,6 @@ def excerpt_parts(case):
                     f"{where}: page must be a positive integer",
                 )
             yield key, ref, excerpt
-
-
-def digit_gaps(text):
-    """Places, counted without whitespace, where whitespace separates two digits."""
-    return {
-        len(SPACE.sub("", text[: m.end()])) for m in re.finditer(r"\d(?=\s+\d)", text)
-    }
 
 
 def page_lines(page, pdf):
@@ -148,7 +142,7 @@ def locate_box(page, pdf, part, where, read_page, read_box):
             not text or (SPACE.sub("", inside) == quote and digit_gaps(inside) == gaps),
             f"{where}: text inside bbox does not equal the quote",
         )
-        return rect, bool(text)
+        return rect, bool(text), None
     require(text, f"{where}: this page has no text; a scanned page needs bbox")
     hits = [
         m.start()
@@ -170,7 +164,7 @@ def locate_box(page, pdf, part, where, read_page, read_box):
     rect = pdf.Rect()
     for box in boxes[start : start + len(quote)]:
         rect |= pdf.Rect(box)
-    return rect, True
+    return rect, True, start
 
 
 def verify_previous(src, contexts, verify):
@@ -225,14 +219,40 @@ def is_reference(record):
 
 
 def read_part(
-    page, pdf, part, where, cutout, *, read_page=page_characters, read_box=box_text
+    page,
+    pdf,
+    part,
+    where,
+    cutout,
+    *,
+    mark=False,
+    private_mark=False,
+    read_page=page_characters,
+    read_box=box_text,
+    read_lines=page_lines,
+    read_picture=preview_image,
 ):
-    box, checked = locate_box(page, pdf, part, where, read_page, read_box)
+    box, checked, start = locate_box(page, pdf, part, where, read_page, read_box)
     result = {k: part[k] for k in ("page", "printed_page", "quote") if k in part}
     result["checked"] = checked
-    if cutout:
+    if mark:
+        require(checked, f"{where}: a PDF mark needs a page with text to check")
+        marks = preview_markers(
+            page, pdf, read_lines(page, pdf), box, start, part["quote"], where
+        )
+        result["only"] = private_mark
+        if not private_mark:
+            result["marks"] = marks
+            result["picture"] = read_picture(page)
+    if cutout and (not mark or private_mark):
         padding = pdf.Rect(-3, -3, 3, 3)
         clip = ((box + padding) * page.rotation_matrix) & page.rect
+        if private_mark and clip == page.rect:
+            clip = box * page.rotation_matrix
+            require(
+                clip != page.rect,
+                f"{where}: a private cut-out cannot cover the whole page",
+            )
         scale = min(2, 1400 / max(clip.width, clip.height))
         image = page.get_pixmap(matrix=pdf.Matrix(scale, scale), clip=clip)
         result["picture"] = b64encode(image.tobytes("png")).decode("ascii")
@@ -276,7 +296,14 @@ def prepare_excerpts(case, src, *, on_new_source=None):
         settings = documents.get(name, {})
         cutout = settings.get("cutout", False) if isinstance(settings, dict) else None
         require(cutout != "shown", f'{where}: use "cutout": true instead of "shown"')
-        require(type(cutout) is bool, f"{where}: cutout must be true or false")
+        require(
+            type(cutout) is bool or cutout == "mark",
+            f'{where}: cutout must be true, false or "mark"',
+        )
+        require(
+            cutout != "mark" or type(settings.get("share", False)) is bool,
+            f"{where}: document share must be true or false",
+        )
         require(
             type(settings.get("show_quote", True)) is bool,
             f"{where}: document show_quote must be true or false",
@@ -329,6 +356,8 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
 
     read_page = lru_cache(maxsize=32)(page_characters)
     read_box = lru_cache(maxsize=128)(box_text)
+    read_lines = lru_cache(maxsize=32)(page_lines)
+    read_picture = lru_cache(maxsize=8)(preview_image)
     rendered, references, images = {}, [], set()
     for key, ref, excerpt in entries:
         name = excerpt["document"]
@@ -342,6 +371,8 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
         )
         show_quote = row_show and settings.get("show_quote", True)
         cutout = settings.get("cutout", False)
+        mark = cutout == "mark"
+        private_mark = mark and settings.get("share") is not True
         if not show_quote:
             cell = (
                 "\n".join(aligned)
@@ -367,8 +398,12 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
                 part,
                 where,
                 cutout,
+                mark=mark,
+                private_mark=private_mark,
                 read_page=read_page,
                 read_box=read_box,
+                read_lines=read_lines,
+                read_picture=read_picture,
             )
             if not show_quote and _cell_words(display["quote"]) not in cell:
                 raise _missing_quote(display["quote"], cell, where, column)
@@ -378,7 +413,7 @@ def render_parts(entries, rows, documents, previous, opened, pdf):
             {
                 **excerpt,
                 "label": settings.get("label", name),
-                "show_quote": show_quote,
+                "show_quote": show_quote and not mark,
                 "parts": parts,
             }
         )

@@ -8,6 +8,8 @@ import click
 from .common import (
     FOLDER,
     _alias,
+    _json,
+    _json_option,
     _missing_file,
     _missing_module,
     _mutation_options,
@@ -161,6 +163,51 @@ def page_play(folder):
     reports, _ = _page("play", folder)
     for width, clips, chapters in reports:
         click.echo(f"PASS {width}px: {clips} clips, {chapters} chapters")
+
+
+@page.command(
+    "find-quotes",
+    epilog="\b\nExample:\n  $ scitex-specsheet page find-quotes reading-sheet --spec manual.pdf --json",
+)
+@click.argument("folder", type=FOLDER)
+@click.option(
+    "--spec", multiple=True, help="Search this source PDF for specification text."
+)
+@click.option(
+    "--proposal", multiple=True, help="Search this source PDF for proposal text."
+)
+@click.option("--write", is_flag=True, help="Write the matches to case.json.")
+@_json_option
+def page_find_quotes(folder, spec, proposal, write, as_json):
+    """Find missing excerpts in local PDFs. Preview the matches by default."""
+    from ..pages.finder import find
+
+    try:
+        matches, findings = find(folder, write=write, spec=spec, proposal=proposal)
+    except (OSError, ValueError) as error:
+        raise click.ClickException(str(error)) from error
+    if as_json:
+        _json(
+            {
+                "count": len(matches),
+                "matches": matches,
+                "findings": findings,
+                "write": write,
+            }
+        )
+        return
+    for match in matches:
+        pages = ", ".join(map(str, match["pages"]))
+        label = "page" if len(match["pages"]) == 1 else "pages"
+        click.echo(
+            f"Row {match['row']} ({match['column']}): {match['file']} {label} {pages}"
+        )
+    for finding in findings:
+        click.echo(finding)
+    count = len(matches)
+    click.echo(
+        f"{'Added' if write else 'Would add'} {count} {'excerpt' if count == 1 else 'excerpts'}."
+    )
 
 
 @page.command("read", epilog="\b\nExample:\n  $ scitex-specsheet page read reading-sheet")

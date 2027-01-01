@@ -13,7 +13,7 @@ def check_picture(path, name):
     """Check the format of a local viewer picture."""
     with path.open("rb") as stream:
         head = stream.read(2_000)
-        kind = name.rsplit(".", 1)[1]
+        kind = name.rsplit(".", 1)[1].lower()
         if kind == "svg":
             data = head + stream.read()
     fine = (

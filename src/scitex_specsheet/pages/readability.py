@@ -9,6 +9,7 @@ from .. import storage
 from . import project
 from ._case import read_object, require
 from ._matching_lists import prepare_lists
+from ._tick_hints import COMPLETED, tick_hints
 from .columns import configured_columns
 
 LIMITS = {
@@ -185,7 +186,18 @@ def _entry_hints(entry, label, limits, forbidden_words, *, allow_open=False):
     yield from (f"{label}: {hint}" for hint in _text_hints("\n".join([*text, proof])))
     checks = entry.get("checks", [])
     if isinstance(checks, list):
-        text.extend(check for check in checks if isinstance(check, str))
+        checks = [check for check in checks if isinstance(check, str)]
+        text.extend(checks)
+    else:
+        checks = []
+    for number, tick in enumerate(
+        COMPLETED.findall(entry.get("implementation", "")), 1
+    ):
+        for hint in tick_hints(tick):
+            yield f"{label}, tick {number}: {hint}"
+    for number, check in enumerate(checks, 1):
+        for hint in tick_hints(check):
+            yield f"{label}, check {number}: {hint}"
     if any(_has_forbidden_word(field, forbidden_words) for field in [*text, proof]):
         yield f"{label}: contains wording listed in readability.forbidden_words."
     for key in ("implementation", "proposal"):

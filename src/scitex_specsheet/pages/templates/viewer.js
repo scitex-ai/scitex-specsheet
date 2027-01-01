@@ -60,7 +60,7 @@ const mainSource = video.getAttribute("src").slice(4);
 // video is the last column beside them, always in view.
 const sheet = document.querySelector(".sheet"), table = sheet.querySelector(".table");
 const rows = [...document.querySelectorAll("article")];
-const links = [...document.querySelectorAll("article a")];
+const links = [...document.querySelectorAll("article a")].filter(link => link.hasAttribute("data-video"));
 // The table has 仕様・提案・実装 and, when the case has them, 履行能力説明 and a
 // checklist. The video's fold key comes right after the table columns.
 const labels = [...document.querySelectorAll("nav button")].map(b => b.textContent).concat("動画");
@@ -114,10 +114,9 @@ function drawing(i) {
   label.title = name.textContent;
   label.append(drawing(i), name);
 });
-// A title that would need a second line first drops its part in brackets, then gives
-// way to its icon; the whole name stays as a tooltip and for screen readers.
+// The video heading can shrink when the split pane is narrow.
 function fitTitles() {
-  for (const label of document.querySelectorAll(".columns .label,.videoHead .label")) {
+  for (const label of document.querySelectorAll(".videoHead .label")) {
     const cell = label.parentElement, name = label.lastElementChild;
     label.classList.remove("iconOnly", "short");
     if (!cell.clientWidth) continue;
@@ -129,7 +128,6 @@ function fitTitles() {
     label.classList.toggle("iconOnly", full());
   }
 }
-new ResizeObserver(fitTitles).observe(document.querySelector(".columns"));
 new ResizeObserver(fitTitles).observe(document.querySelector(".videoHead"));
 // A folded column is a strip that names itself: icon on top, the title written
 // downwards, the whole strip opens it (the collapsed panel of
@@ -303,7 +301,7 @@ function entries() {
     const ref = row.querySelector("strong").textContent.trim();
     const cells = [...row.children].map((cell, i) => {
       const copy = cell.cloneNode(true);
-      copy.querySelectorAll("small,strong,.links,a,textarea").forEach(e => e.remove());
+      copy.querySelectorAll("small,strong,.links,a:not(.resultLink),textarea").forEach(e => e.remove());
       copy.querySelectorAll("p,li,h4,label").forEach(e => e.append(" "));
       return field(labels[i], copy.textContent.replace(/\s+/g," ").trim());
     });
@@ -491,19 +489,46 @@ document.addEventListener("keydown", e => {
     openFinder();
   }
 }, true);
+const follow = byId("follow");
+const followKey = "specsheet-follow-video";
+let started = false, wanted = null;
+try {
+  if (follow && localStorage.getItem(followKey) === "off") follow.setAttribute("aria-pressed", "false");
+} catch {}
+if (follow) follow.onclick = () => {
+  const on = follow.getAttribute("aria-pressed") !== "true";
+  follow.setAttribute("aria-pressed", String(on));
+  try { localStorage.setItem(followKey, on ? "on" : "off"); } catch {}
+};
+for (const name of ["play", "seeking"]) video.addEventListener(name, () => { started = true; });
+
+function followRow(row, smooth) {
+  if (!row || row.hidden || table.classList.contains("collapsed") || document.fullscreenElement) return;
+  const top = row.getBoundingClientRect().top - document.querySelector(".columns").getBoundingClientRect().bottom;
+  const near = Math.abs(top) < sheet.clientHeight;
+  const animate = smooth && near && !calm.matches;
+  sheet.scrollTo({top: sheet.scrollTop + top, behavior: animate ? "smooth" : "instant"});
+}
+
 function mark() {
   let active;
   for (const link of links) {
     const data = link.dataset;
     if (data.video === source && Number(data.time) <= video.currentTime+.002 &&
-        (!active || Number(data.time) > Number(active.dataset.time))) active = link;
+        (!active || Number(data.time) > Number(active.dataset.time) ||
+         (link === wanted && Number(data.time) === Number(active.dataset.time)))) active = link;
   }
   if (current === active) return;
   current = active;
   links.forEach(link => link.classList.toggle("current", link === active));
   rows.forEach(row => row.classList.toggle("active", !!active && row.contains(active)));
+  const editing = document.activeElement?.closest("textarea, input:not([type=checkbox]):not([type=radio]), [contenteditable]:not([contenteditable=false])");
+  if (started && follow?.getAttribute("aria-pressed") === "true" && !table.contains(editing)) {
+    followRow(active?.closest("article"), true);
+  }
 }
 function play(name, seconds) {
+  started = true;
   if (folded.delete(VIDEO)) layout();
   video.focus({preventScroll:true});
   if (name !== source) {
@@ -516,22 +541,23 @@ function play(name, seconds) {
     video.playbackRate = rate;
   }
   video.onloadedmetadata = null;
-  if (video.readyState >= 1) video.currentTime = seconds;
-  else video.onloadedmetadata = () => {
+  const start = () => {
     video.onloadedmetadata = null;
     video.currentTime = seconds;
+    mark();
   };
-  mark();
+  if (video.readyState >= 1) start();
+  else video.onloadedmetadata = start;
   video.play().catch(() => {});
-  const row = current?.closest("article");
-  if (row?.hidden) reset();
-  if (row) sheet.scrollTop += row.getBoundingClientRect().top -
-    document.querySelector(".columns").getBoundingClientRect().bottom;
 }
 function openLink(link) {
   if (!link) return;
   if (folded.delete(kinds.indexOf("work"))) layout();
+  wanted = link;
   play(link.dataset.video, Number(link.dataset.time));
+  const row = link.closest("article");
+  if (row?.hidden) reset();
+  followRow(row, false);
   sheet.scrollLeft = sheet.scrollWidth;
   // A section started from the table stops at its end;
   // playing on from the player itself continues through the whole video.

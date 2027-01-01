@@ -1,6 +1,42 @@
-"""Expected completed forms for Japanese promises."""
+"""Japanese wording checks for promises and shared material."""
 
 import re
+
+from ._case import require
+
+INTERNAL_MARKERS = (
+    "社内確認用",
+    "社内試作版",
+    "共有不可",
+    "社内限定",
+    "社内試験",
+    "当社試験",
+)
+OWN_TALLY = re.compile(
+    r"\d+\s*件(?:すべて|全て|とも|中\s*\d+\s*件)?\s*(?:が|を)?\s*(?:合格|成功|通過|パス)"
+)
+
+
+def check_wording(text):
+    found = [m for m in INTERNAL_MARKERS if m in text] + OWN_TALLY.findall(text)
+    require(
+        not found,
+        f"review internal wording: {', '.join(found)} "
+        "(a count the client gave is fine: quote it as theirs, or rephrase; "
+        "--internal only for a working copy)",
+    )
+
+
+def read_proof_text(path):
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            return data.decode("cp932")
+        except UnicodeDecodeError:
+            raise ValueError(f"{path.name}: use UTF-8 or CP932 text") from None
+
 
 I_E_KANA = (
     "いきぎしじちぢにひびぴみりえけげせぜてでねへべぺめれ"

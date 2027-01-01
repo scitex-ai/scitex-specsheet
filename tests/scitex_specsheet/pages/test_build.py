@@ -95,6 +95,48 @@ def test_build_writes_a_page_with_both_parties_named(job):
     ) == (2, True, True, True)
 
 
+@pytest.mark.parametrize(
+    "command,flags,code",
+    [("build", [], 0), ("lint", ["--internal"], 1)],
+)
+def test_page_commands_report_unknown_fields(job, command, flags, code):
+    # Arrange
+    path = job / "src/case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["rows"][0]["proof_source"] = "Omit this value"
+    path.write_text(json.dumps(case), encoding="utf-8")
+    build.run(job, build=True)
+
+    # Act
+    result = CliRunner().invoke(main, ["page", command, *flags, str(job)])
+
+    # Assert
+    assert (
+        result.exit_code,
+        "case.rows[1].proof_source: unknown, ignored" in result.output,
+        "Omit this value" in result.output,
+    ) == (code, True, False)
+
+
+def test_page_check_warns_about_unknown_fields(job, capsys):
+    # Arrange
+    build.run(job, build=True)
+    path = job / "src/case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["rows"][0]["proof_source"] = "Omit this value"
+    path.write_text(json.dumps(case), encoding="utf-8")
+
+    # Act
+    count = build.run(job)
+    warning = capsys.readouterr().err
+
+    # Assert
+    assert (count, warning.splitlines()[0]) == (
+        2,
+        "Warning: case.rows[1].proof_source: unknown, ignored. Did you mean proposal_source?",
+    )
+
+
 @pytest.fixture
 def draft_with_missing_original(job):
     path = job / "src/case.json"
@@ -266,3 +308,39 @@ def test_an_english_page_shows_no_other_japanese(job):
     )
     # Assert
     assert left == []
+
+
+@pytest.mark.parametrize("video", [{}, {"video": ""}])
+def test_completed_sheet_without_video_builds_and_exports(tmp_path, video):
+    # Arrange
+    folder = tmp_path
+    src = folder / "src"
+    src.mkdir()
+    rows = [
+        row(str(i), f"The kiosk shall show number {i}.", 0)
+        for i in range(1, 25)
+    ]
+    for item in rows:
+        item.pop("clips")
+    (src / "spec.md").write_text("\n\n".join(item["spec"] for item in rows))
+    case = {
+        "spec_text": "spec.md",
+        "client": "Example Library",
+        "vendor": "Sample Maker",
+        "project": "Queue kiosk",
+        "title": "Reading sheet",
+        "date": "Reading meeting",
+        "draft": False,
+        "rows": rows,
+        **video,
+    }
+    (src / "case.json").write_text(json.dumps(case))
+    archive = folder / "sheet.zip"
+
+    # Act
+    result = build.run(folder, True), build.run(folder), build.export(folder, archive)
+    with zipfile.ZipFile(archive) as exported:
+        assets = [name for name in exported.namelist() if name.endswith(".mp4")]
+
+    # Assert
+    assert (result, assets) == ((24, 24, 24), [])

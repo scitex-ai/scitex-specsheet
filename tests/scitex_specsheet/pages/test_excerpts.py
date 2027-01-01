@@ -1,6 +1,7 @@
 """Excerpt lookup and rendering against invented PDFs."""
 
 import json
+import re
 import shutil
 import zipfile
 from base64 import b64decode
@@ -11,14 +12,14 @@ import pytest
 import test_build
 import test_render_agreed
 from click.testing import CliRunner
+from scitex_specsheet._pdf import load_pymupdf
+from scitex_specsheet.pages._excerpt_html import render_excerpts
+from scitex_specsheet.pages.excerpts import prepare_excerpts, read_part
 from test_columns import choice, sheet
 
 from scitex_specsheet._cli import main
-from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages import build, checkitems
-from scitex_specsheet.pages._excerpt_html import render_excerpts
 from scitex_specsheet.pages._table import row_keys
-from scitex_specsheet.pages.excerpts import prepare_excerpts, read_part
 from scitex_specsheet.pages.quotes import check_verbatim
 from scitex_specsheet.pages.render import outputs
 from scitex_specsheet.verify import validate
@@ -590,6 +591,90 @@ def excerpt_export(excerpt_job):
         yield job / "src", exported
 
 
+@pytest.mark.parametrize("settings, only", [({}, True), ({"share": True}, False)])
+def test_pdf_mark_only_mode_defaults_to_private(source, settings, only):
+    # Arrange
+    case, src = source
+    case["documents"] = {"manual.pdf": {"cutout": "mark", **settings}}
+
+    # Act
+    excerpts, _, _ = prepare_excerpts(case, src)
+    part = excerpts[row_keys(case["rows"])[0]][0]["parts"][0]
+
+    # Assert
+    assert part["only"] is only
+
+
+def test_private_mark_refuses_a_full_page_bbox(source):
+    # Arrange
+    case, src = source
+    case["documents"] = {"manual.pdf": {"cutout": "mark"}}
+    with load_pymupdf().open(src / "manual.pdf") as pdf:
+        bbox = list(pdf[0].rect)
+    case["rows"][0]["excerpts"][0]["parts"][0]["bbox"] = bbox
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match="private cut-out cannot cover the whole page"):
+        prepare_excerpts(case, src)
+
+
+@pytest.fixture
+def private_mark_export(excerpt_job):
+    job, case = excerpt_job
+    case["documents"] = {"manual.pdf": {"cutout": "mark"}}
+    (job / "src/case.json").write_text(json.dumps(case))
+    archive = job / "marked.zip"
+    build.run(job, build=True)
+    build.export(job, archive)
+    with zipfile.ZipFile(archive) as exported:
+        yield job, exported
+
+
+def test_private_mark_embeds_only_the_cut_in_build_and_export(private_mark_export):
+    # Arrange
+    job, exported = private_mark_export
+    pages = [(job / "index.html").read_bytes(), exported.read("index.html")]
+    pdf = load_pymupdf()
+
+    # Act
+    images = [
+        [
+            pdf.Pixmap(b64decode(picture)).height
+            for picture in re.findall(rb"data:image/png;base64,([A-Za-z0-9+/=]+)", page)
+        ]
+        for page in pages
+    ]
+
+    # Assert
+    assert [len(heights) == 1 and heights[0] < 100 for heights in images] == [
+        True,
+        True,
+    ]
+
+
+def test_private_mark_writes_no_separate_image(private_mark_export):
+    # Arrange
+    job, _ = private_mark_export
+
+    # Act
+    images = sorted(str(path.relative_to(job)) for path in job.rglob("*.png"))
+
+    # Assert
+    assert images == []
+
+
+def test_private_mark_zip_excludes_original_and_separate_images(private_mark_export):
+    # Arrange
+    _, exported = private_mark_export
+
+    # Act
+    originals = [n for n in exported.namelist() if n.endswith((".pdf", ".png"))]
+
+    # Assert
+    assert originals == []
+
+
 @pytest.mark.parametrize("records", ["[]", "{}", "null", "[{}]", "[", "[1]"])
 def test_build_refuses_empty_or_malformed_saved_references(excerpt_job, records):
     # Arrange
@@ -894,6 +979,27 @@ def test_export_excludes_unmarked_pdf_and_image_files(excerpt_export):
     assert private_files == []
 
 
+@pytest.mark.parametrize("shared", [True, False])
+def test_export_links_to_the_pdf_only_when_shared(excerpt_job, shared):
+    # Arrange
+    job, case = excerpt_job
+    case["documents"] = {"manual.pdf": {"share": shared}}
+    (job / "src/case.json").write_text(json.dumps(case), encoding="utf-8")
+    archive = job / "source.zip"
+    build.run(job, build=True)
+
+    # Act
+    build.export(job, archive)
+    with zipfile.ZipFile(archive) as output:
+        actual = (
+            b'href="src/manual.pdf#page=1"' in output.read("index.html"),
+            "src/manual.pdf" in output.namelist(),
+        )
+
+    # Assert
+    assert actual == (shared, shared)
+
+
 def test_long_excerpt_stays_inside_its_cell_when_another_column_folds(
     source, browser_page
 ):
@@ -909,9 +1015,7 @@ def test_long_excerpt_stays_inside_its_cell_when_another_column_folds(
         (src.parent / name).write_bytes(data)
     browser_page.set_viewport_size({"width": 900, "height": 750})
     browser_page.goto((src.parent / "index.html").as_uri())
-    browser_page.locator(
-        '.columns > [data-column="proposal"] [data-fold]'
-    ).first.click()
+    browser_page.locator('.columns > [data-column="proposal"] [data-side=left]').click()
 
     # Act
     fits = browser_page.locator(".rowExcerpts q").evaluate("""quote => {
@@ -1055,9 +1159,7 @@ def test_wide_cutout_overlays_folded_strip_within_screen(
     # Arrange
     browser_page.set_viewport_size({"width": width, "height": 800})
     browser_page.goto(wide_cutout.as_uri())
-    browser_page.locator(
-        '.columns > [data-column="proposal"] [data-fold]'
-    ).first.click()
+    browser_page.locator('.columns > [data-column="proposal"] [data-side=left]').click()
     control = browser_page.locator(".excerptToggle").first
 
     # Act

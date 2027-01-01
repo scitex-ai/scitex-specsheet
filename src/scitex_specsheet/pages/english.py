@@ -31,9 +31,8 @@ INDEX = [
         'title="Print: the table, checks and notes (also to save a PDF)" aria-label="Print"',
     ),
     ('aria-label="表の列へ移動"', 'aria-label="Go to a column"'),
-    ("<button>実装</button>", "<button>Implementation</button>"),
     (
-        'aria-label="$spec_label・$proposal_label・実装の対応表"',
+        'aria-label="$spec_label・$proposal_label・${work_label}の対応表"',
         'aria-label="$spec_label, $proposal_label and implementation"',
     ),
     ('aria-label="項目を移る"', 'aria-label="Move between items"'),
@@ -45,10 +44,6 @@ INDEX = [
         'title="次の項目へ（N）" aria-label="次の項目へ"',
         'title="Next item (N)" aria-label="Next item"',
     ),
-    (
-        '>実装<button data-fold="$work_fold" data-side="right">',
-        '>Implementation<button data-fold="$work_fold" data-side="right">',
-    ),
     ("該当する項目がありません。", "No matching items."),
     ("列の名前を押すと、その列が開きます。", "Press a column's name to open it."),
     (
@@ -56,6 +51,7 @@ INDEX = [
         'aria-label="Video width" title="Drag to change the video width (double-click to reset)"',
     ),
     ('<div class="videoHead">動画', '<div class="videoHead">Video'),
+    ("動画に追従", "Follow video"),
     ('aria-label="動作確認"', 'aria-label="Demonstration"'),
     ('aria-label="再生位置"', 'aria-label="Playback position"'),
     ('aria-label="再生" title="再生 (K)"', 'aria-label="Play" title="Play (K)"'),
@@ -136,7 +132,14 @@ INDEX = [
     ("<strong>キー操作</strong>", "<strong>Keys</strong>"),
     ("次・前の仕様項目", "Next / previous item"),
     ("<dd>検索</dd>\n<dt>Ctrl ＋ M</dt>", "<dd>Search</dd>\n<dt>Ctrl ＋ M</dt>"),
-    ("時刻付きメモ", "Note at a time"),
+    (
+        "時刻付きメモ。全画面で入力中はもう一度押すと閉じます。",
+        "Note at a time. Press again while typing in fullscreen to close the memo box.",
+    ),
+    (
+        "対応するブラウザーでは全画面のメモ欄を先に閉じます。",
+        "Close the fullscreen memo box first in browsers that support it.",
+    ),
     ("K / 空白", "K / Space"),
     ("再生・一時停止", "Play / pause"),
     ("10秒戻る・進む", "Back / forward 10 s"),
@@ -210,6 +213,11 @@ MARKS_JS = [
 ]
 
 MEMO_JS = [
+    ('"行 "+refOf(item.row)', '"Row "+refOf(item.row)'),
+    (
+        'const ROW_MEMOS = "行のメモ", ROW_MEMOS_END = "行のメモ / END";',
+        'const ROW_MEMOS = "Row memos", ROW_MEMOS_END = "Row memos / END";',
+    ),
     (
         '"上の「あなたは」を選ぶと使えます"',
         '"Choose \\"You are\\" at the top to use this"',
@@ -289,8 +297,8 @@ MEMO_JS = [
         '"No new ticks or changes since this version."',
     ),
     (
-        '"動画のメモ "+left.size+" 件は、チェックを外してあるので、入れていません。"',
-        '"Video notes left out because they are unticked: "+left.size',
+        '"動画のメモ "+left+" 件は、チェックを外してあるので、入れていません。"',
+        '"Video notes left out because they are unticked: "+left',
     ),
     ('name+" をダウンロードに置きました。"', 'name+" is in your downloads."'),
     (
@@ -441,6 +449,13 @@ FILES = {
     "column-print.css": (),
     "column-print.js": (),
     "excerpts.css": (),
+    "paper.css": (),
+    "paper.js": (
+        ("`元の PDF（${p.name}）の ${p.page} ページ`", "`${p.name}, PDF page ${p.page}`"),
+        ('"（押すとページを開く）"', '" (press to open the page)"'),
+        ('"閉じる"', '"Close"'),
+        ("`（全 ${p.pages} ページ）`", "` (${p.pages} pages)`"),
+    ),
     "excerpts.js": (),
     "matching-lists.css": (),
     "matching-lists.js": (),

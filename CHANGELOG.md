@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.6.0]
+
+- Open the original PDF from a page mark and highlight the quoted lines.
+  Unshared PDFs show only the cut-out. Find missing quotes with `page find-quotes`.
+- Build and share sheets without a video. Write memos in the row, or below the
+  video when the sheet has one. Save several memos in one fullscreen visit.
+- Follow the current video scene in the table by default. Link to supporting
+  results from work and proof, with explicit sharing for exported files.
+- Show clearer column headings and fold controls. Flag combined ticks and ticks
+  that state an intention.
+- In fullscreen, the first Escape closes the memo and the second leaves
+  fullscreen, in browsers with Keyboard Lock. Ctrl+M closes the memo in every browser.
+- Show a small SpecSheet credit on the page and in print.
+
+### Changed
+
+- Lint fails on unknown case fields, including with `--internal`.
+- A configured proof column starts folded.
+- Build warns about invalid result links and shows them as text. Lint and export
+  refuse invalid links in the case. Invalid links in saved edits only warn.
+  Export leaves out their files and uses the latest edit for each row.
+
 ## [0.5.0]
 
 - Check proof with `proof_check`: each promise needs its tick, its proof and its

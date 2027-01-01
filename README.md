@@ -26,6 +26,44 @@
 | Files can change after someone checks them. | Tie each saved pass to the files that were checked. |
 | It can be hard to match a demonstration to a clause. | Open the reading sheet beside its video and jump to the relevant chapter. |
 
+## How-to films
+
+The tour shows how to check a row, jump to its recording, and share ticks and memos.
+
+[Record the tour in English or Japanese](https://github.com/scitex-ai/scitex-specsheet/tree/main/scripts/howto_film).
+
+<details>
+<summary>English voice credits</summary>
+
+Voice: synthesized with Kokoro-82M (Apache License 2.0).<br>
+Part of its training audio:<br>
+Koniwa "tnc" (Television Nishinippon Corporation, CC BY 3.0),<br>
+The SIWIS French Speech Synthesis Database (CC BY 4.0).
+
+<https://huggingface.co/hexgrad/Kokoro-82M><br>
+<https://github.com/koniwa/koniwa><br>
+<https://creativecommons.org/licenses/by/3.0/><br>
+<https://hdl.handle.net/10283/2353><br>
+<https://creativecommons.org/licenses/by/4.0/>
+
+</details>
+
+<details>
+<summary>日本語版の音声クレジット</summary>
+
+音声：Kokoro-82M（Apache License 2.0）による合成音声<br>
+学習に使われた音声の一部：<br>
+Koniwa「tnc」（テレビ西日本、CC BY 3.0）<br>
+The SIWIS French Speech Synthesis Database（CC BY 4.0）
+
+<https://huggingface.co/hexgrad/Kokoro-82M><br>
+<https://github.com/koniwa/koniwa><br>
+<https://creativecommons.org/licenses/by/3.0/><br>
+<https://hdl.handle.net/10283/2353><br>
+<https://creativecommons.org/licenses/by/4.0/>
+
+</details>
+
 ## Quick Start
 
 ### Verify a sheet and check its saved pass

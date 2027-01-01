@@ -23,6 +23,7 @@ from ._table import (
     unanswered,
 )
 from .bare import bare
+from .columns import column_headers, column_viewer, configured_columns
 from .english import ITEM_WORDS, translate
 
 WALKTHROUGH = "index.html"
@@ -50,7 +51,10 @@ def row_was(src, rows):
             )
             new = {version: key for version, key in new.items() if key in known}
         elif new is not None:
-            require(isinstance(new, str), f"{path}: use a row name or a version map for {old}")
+            require(
+                isinstance(new, str),
+                f"{path}: use a row name or a version map for {old}",
+            )
         if new and (isinstance(new, dict) or new in known):
             found[old] = new
     return found
@@ -182,15 +186,21 @@ def page_file(name, lang):
 
 
 def outputs(case, rates, saved=(), was=None, client=False, src=None, check_ending=""):
-    extra = has_checks(case)
+    columns = configured_columns(case, Path(src) if src is not None else None)
+    keys = {column["key"] for column in columns or ()}
+    extra = "checks" in keys if columns else has_checks(case)
     lang = "ja" if japanese(case) else "en"
     label = say(lang, CHECKS_LABEL, "Checks")
     item_words = dict(ITEM_WORDS) if lang == "en" else {}
     if check_ending:
         space = " " if lang == "en" and check_ending[0].isalnum() else ""
-        item_words[LAST_CHECK] = say(lang, "仕様への適合", "Specification compliance") + space + check_ending
-        item_words[TOGETHER] = say(lang, "双方の閲覧", "Joint review") + space + check_ending
-    able = has_capability(case)
+        item_words[LAST_CHECK] = (
+            say(lang, "仕様への適合", "Specification compliance") + space + check_ending
+        )
+        item_words[TOGETHER] = (
+            say(lang, "双方の閲覧", "Joint review") + space + check_ending
+        )
+    able = "capability" in keys if columns else has_capability(case)
     able_label = escape(
         case.get("capability_label")
         or say(lang, "履行能力説明", "Supporting information")
@@ -201,13 +211,20 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
     proof = any(row.get("proof") for row in case["rows"])
     toggle = say(lang, "協議で決まった事だけ", "Agreed items only")
     assets = [
-        "viewer.css", "viewer.js", "chapter-tooltip.js", "memo.js", "task-signs.js", "marks.js"
+        "viewer.css",
+        "viewer.js",
+        "chapter-tooltip.js",
+        "memo.js",
+        "task-signs.js",
+        "marks.js",
     ]
     if agreements or proof:
         assets.append("agreed.css")
     html = Template(page_file(WALKTHROUGH, lang)).substitute(
         agreement_css=(
-            '\n<link rel="stylesheet" href="src/agreed.css">' if agreements or proof else ""
+            '\n<link rel="stylesheet" href="src/agreed.css">'
+            if agreements or proof
+            else ""
         ),
         agreement_toggle=(
             f'\n<label class="agreementToggle"><input type="checkbox" id="agreedOnly"> {toggle}</label>'
@@ -218,7 +235,9 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
             f'\n<h2 class="agreementPrintTitle">{toggle}</h2>' if agreements else ""
         ),
         standalone_agreements=(
-            "\n" + render_agreements(standalone, case["video"], lang) if standalone else ""
+            "\n" + render_agreements(standalone, case["video"], lang)
+            if standalone
+            else ""
         ),
         # Without "checks" the page is unchanged; the video keeps fold key 3.
         extra_head=(
@@ -250,8 +269,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
             else ""
         ),
         **{
-            k: escape(case[k])
-            for k in ("client", "vendor", "project", "title", "date")
+            k: escape(case[k]) for k in ("client", "vendor", "project", "title", "date")
         },
         video_source=f' src="src/{escape(case["video"])}"' if case["video"] else "",
         rates=escape(json.dumps(rates)),
@@ -273,9 +291,13 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
                 lang,
                 case.get("draft", False),
                 item_words,
+                columns,
             )
-            + ("\n" + render_agreements(r["agreed"], case["video"], lang, r["ref"])
-               if f and r.get("agreed") else "")
+            + (
+                "\n" + render_agreements(r["agreed"], case["video"], lang, r["ref"])
+                if f and r.get("agreed")
+                else ""
+            )
             for r, c, f, k in table_rows(case)
         ),
         notes="".join(f"<p>{escape(n)}</p>" for n in case.get("notes", [])),
@@ -286,6 +308,8 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         saved=json.dumps(saved, ensure_ascii=False).replace("</", "<\\/"),
         row_was=json.dumps(was or {}, ensure_ascii=False).replace("</", "<\\/"),
     )
+    if columns:
+        html = column_headers(html, columns, lang, capability_open(case))
     was_film = (
         film_was(Path(src).parent / WALKTHROUGH, case.get("chapters", []))
         if src is not None
@@ -312,7 +336,10 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
     if case.get(
         "every_row"
     ):  # once, above the first mark; an attribute, so that the search does not find it
-        cell = '<div class="todo"><div class="cellHead"></div><div class="cellBody">'
+        key = ' data-column="checks"' if columns else ""
+        cell = (
+            f'<div{key} class="todo"><div class="cellHead"></div><div class="cellBody">'
+        )
         note = say(
             lang,
             TOGETHER_NOTE,
@@ -344,10 +371,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
             section,
             f'<script type="application/json" id="itemWords">{words}</script>\n{section}',
         )
-    files = {
-        "src/" + n: page_file(n, lang).encode()
-        for n in assets
-    }
+    files = {"src/" + n: page_file(n, lang).encode() for n in assets}
     if not case["video"]:
         html = html.replace(
             "</head>",
@@ -355,12 +379,15 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
             1,
         )
         files["src/viewer.js"] = files["src/viewer.js"].replace(
-            b'video.getAttribute("src").slice(4)', b'(video.getAttribute("src") || "").slice(4)'
+            b'video.getAttribute("src").slice(4)',
+            b'(video.getAttribute("src") || "").slice(4)',
         )
     if agreements:
         files["src/viewer.js"] = files["src/viewer.js"].replace(
             b'"article a"', b'"article a, .agreement a"'
         )
+    if columns:
+        files["src/viewer.js"] = column_viewer(files["src/viewer.js"])
     if client:  # a client's copy carries no comments
         files = {name: bare(name, data) for name, data in files.items()}
     # Over http a browser may keep an old script beside the new page: the address changes

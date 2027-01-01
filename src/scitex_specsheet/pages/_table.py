@@ -4,9 +4,9 @@ import hashlib
 import re
 from html import escape
 
+from ..source import BULLETS
 from ._case import AGREEMENT_KINDS, proof_parts, say
 from .english import ITEM_WORDS
-from ..source import BULLETS
 from .quotes import quote_report
 
 
@@ -261,7 +261,7 @@ def capability_open(case):
     )
 
 
-def render_capability(row, first, lang="en"):
+def render_capability(row, first, lang="en", linked=False):
     if not row.get("capability"):
         words = "<p>—</p>"
     elif first:
@@ -269,6 +269,10 @@ def render_capability(row, first, lang="en"):
     else:
         words = f'<p class="same">{say(lang, "（" + escape(row["ref"]) + " と同じ）", "(same as " + escape(row["ref"]) + ")")}</p>'
     source = escape(row.get("capability_source") or "")
+    if linked and (link := row.get("capability_link")):
+        name, page = escape(link["file"]), link["page"]
+        label = source or say(lang, f"{name} {page}ページ", f"{name}, page {page}")
+        source = f'<a href="src/{name}#page={page}">{label}</a>'
     return f'\n<div><div class="cellHead"><small>{source}</small></div><div class="cellBody">{words}</div></div>'
 
 
@@ -341,6 +345,7 @@ def render_row(
     lang="en",
     draft=False,
     item_words=None,
+    columns=None,
 ):
     """One table row with at most one play button.
 
@@ -369,8 +374,12 @@ def render_row(
     rest = ""
     if checks:
         cell = render_checks(row, key, every, lang, item_words) if first else same
-        rest = f'\n<div class="todo"><div class="cellHead"></div><div class="cellBody">{cell}</div></div>'
-    able = render_capability(row, first, lang) if capability else ""
+        rest = f'<div class="todo"><div class="cellHead"></div><div class="cellBody">{cell}</div></div>'
+    able = (
+        render_capability(row, first, lang, linked=columns is not None).lstrip("\n")
+        if capability
+        else ""
+    )
     # Every cell has a head (source, number) and a body, so that the text of all
     # columns starts at one height, also where the head is empty.
     spec = (
@@ -387,16 +396,39 @@ def render_row(
         own = f'<div class="own" data-row="{escape(key)}" data-text="{source}">{own}</div>'
     if first:
         proof = render_proof(row, main, lang)
-        return f"""<article data-group="{r["group"]}" data-row="{escape(key)}">
-{spec}
-<div><div class="cellHead"><small>{r["proposal_source"]}</small></div><div class="cellBody"><p>{r["proposal"] or (f"<b>{say(lang, UNANSWERED, UNANSWERED_EN)}</b>" if open_row else "—")}</p></div></div>{able}
-<div><div class="cellHead"></div><div class="cellBody">{own}{status}{link}{proof}</div></div>{rest}
-</article>"""
-    return f"""<article data-group="{r["group"]}" class="again">
-{spec}
-<div><div class="cellHead"><small>{r["proposal_source"]}</small></div><div class="cellBody">{same}</div></div>{able}
-<div><div class="cellHead"></div><div class="cellBody">{link}{status}</div></div>{rest}
-</article>"""
+        proposal = r["proposal"] or (
+            f"<b>{say(lang, UNANSWERED, UNANSWERED_EN)}</b>" if open_row else "—"
+        )
+        proposal = f"<p>{proposal}</p>"
+        implementation = own + status + link + proof
+        attributes = f'data-group="{r["group"]}" data-row="{escape(key)}"'
+    else:
+        proposal = same
+        implementation = link + status
+        attributes = f'data-group="{r["group"]}" class="again"'
+    proposal = (
+        f'<div><div class="cellHead"><small>{r["proposal_source"]}</small></div>'
+        f'<div class="cellBody">{proposal}</div></div>'
+    )
+    implementation = f'<div><div class="cellHead"></div><div class="cellBody">{implementation}</div></div>'
+    cells = dict(
+        spec=spec,
+        proposal=proposal,
+        capability=able,
+        implementation=implementation,
+        checks=rest,
+    )
+    if columns is None:
+        body = "\n".join(cell for cell in cells.values() if cell)
+    else:
+        body = "\n".join(
+            cells[column["key"]].replace(
+                "<div", f'<div data-column="{column["key"]}"', 1
+            )
+            for column in columns
+            if column["key"] != "video"
+        )
+    return f"<article {attributes}>\n{body}\n</article>"
 
 
 def row_keys(rows):

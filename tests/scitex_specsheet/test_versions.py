@@ -139,6 +139,48 @@ def test_version_list_shows_keep_time_even_when_printed_labels_match(tmp_path):
     ) == (0, 2, 2), listed.output
 
 
+def test_keep_from_project_root_compares_built_pages(tmp_path):
+    # Arrange
+    store = tmp_path / "store"
+    root = tmp_path / "project"
+    page = root / ".scitex/specsheet/page"
+    page.mkdir(parents=True)
+    (page.parent / "case.json").write_text("{}", encoding="utf-8")
+    write_page(page, "The lamp is off.")
+
+    # Act
+    first = invoke(store, "keep", "lamp", root, "--why", "First page")
+    write_page(page, "The lamp is on.")
+    second = invoke(store, "keep", "lamp", root, "--why", "Second page")
+    diff = invoke(
+        store, "diff", "lamp", first.output.split()[-1], second.output.split()[-1]
+    )
+
+    # Assert
+    assert (
+        diff.exit_code,
+        "- The lamp is off." in diff.output,
+        "+ The lamp is on." in diff.output,
+    ) == (0, True, True), diff.output
+
+
+def test_keep_refuses_an_unbuilt_project(tmp_path):
+    # Arrange
+    store = tmp_path / "store"
+    root = tmp_path / "project"
+    source = root / ".scitex/specsheet"
+    source.mkdir(parents=True)
+    (source / "case.json").write_text("{}", encoding="utf-8")
+
+    # Act
+    result = invoke(store, "keep", "lamp", root, "--why", "First page")
+
+    # Assert
+    assert (result.exit_code, "run `page build` first" in result.output) == (1, True), (
+        result.output
+    )
+
+
 def test_restore_explains_how_to_choose_a_repeated_printed_label(tmp_path):
     # Arrange
     store = tmp_path / "store"

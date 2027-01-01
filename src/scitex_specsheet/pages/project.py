@@ -9,9 +9,10 @@ from pathlib import Path
 import yaml
 
 from .. import storage
+from .excerpts import REFERENCES
 
 PROJECT_DIR = storage.PROJECT_DIR
-NOT_SOURCES = {"config.yaml", "notes.jsonl", "page"}
+NOT_SOURCES = {"config.yaml", "notes.jsonl", "page", REFERENCES}
 
 
 def _config(path):
@@ -290,6 +291,17 @@ def _stage_links(kept, inventory, previous, aliases):
             pending.replace(inventory)
 
 
+def _clear(source):
+    """Empty the generated sources, but keep the fingerprints of the last build."""
+    for entry in source.iterdir():
+        if entry.name == REFERENCES:
+            continue
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink()
+
+
 def prepare(folder, clean=False):
     """Stage repository sources in page/src or build a standalone page in place."""
     folder = legacy_repository(folder) or repository(folder)
@@ -301,14 +313,17 @@ def prepare(folder, clean=False):
     case = kept / "case.json"
     if case.is_symlink():
         raise ValueError(f"{case}: use a real case.json file")
+    imported = None
     if not case.is_file():
         previous = storage.legacy_sheet_dir(folder)
         if not previous.is_symlink() and (previous / "case.json").is_file():
-            _import(previous, kept, folder)
+            imported = previous
+            _import(imported, kept, folder)
         elif (folder / "src/case.json").is_file():
             if not (folder / ".git").exists():
                 return folder
-            _import(folder / "src", kept, folder)
+            imported = folder / "src"
+            _import(imported, kept, folder)
         else:
             raise ValueError(
                 f"{folder}: no case.json found. Put it in src/ or .scitex/specsheet/."
@@ -323,8 +338,11 @@ def prepare(folder, clean=False):
     page.mkdir(exist_ok=True)
     _stage_links(kept, inventory, previous, aliases)
     if clean and source.exists():
-        shutil.rmtree(source)
+        _clear(source)
     source.mkdir(parents=True, exist_ok=True)
+    if imported and (imported / REFERENCES).is_file():
+        # Compare the first repository build with the last standalone one.
+        shutil.copyfile(imported / REFERENCES, source / REFERENCES)
     for name, path in paths.items():
         target = source / name
         if target.is_symlink():

@@ -1,4 +1,4 @@
-"""Exercise the checkout installation instructions without using an index."""
+"""Exercise the example setup instructions using a locally built wheel."""
 
 import os
 import re
@@ -24,28 +24,69 @@ def test_readme_installation_starts_the_console_command(tmp_path):
     checkout.mkdir()
     for name in ("README.md", "LICENSE", "pyproject.toml"):
         shutil.copyfile(ROOT / name, checkout / name)
-    shutil.copytree(ROOT / "src", checkout / "src", ignore=shutil.ignore_patterns("__pycache__"))
-    instructions = (checkout / "README.md").read_text(encoding="utf-8").split("## Installation", 1)[1]
+    shutil.copytree(
+        ROOT / "src", checkout / "src", ignore=shutil.ignore_patterns("__pycache__")
+    )
+    instructions = (
+        (checkout / "README.md")
+        .read_text(encoding="utf-8")
+        .split("### Get the examples", 1)[1]
+    )
     block = re.search(r"```bash\n(.*?)```", instructions, re.DOTALL)
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
     env = {
         **os.environ,
         "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
         "PYTHONPATH": os.pathsep.join(site.getsitepackages()),
         "PIP_NO_INDEX": "1",
+        "PIP_FIND_LINKS": str(wheels),
         "PIP_NO_DEPS": "1",
+        "PIP_IGNORE_INSTALLED": "1",
         "PIP_NO_CACHE_DIR": "1",
         "PIP_DISABLE_PIP_VERSION_CHECK": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
     }
-    # Act
-    offline_block = block[1].replace("python -m pip install ", "python -m pip install --no-build-isolation ")
-    result = subprocess.run(
-        ["bash", "-eu"], input=offline_block, cwd=checkout, env=env,
-        capture_output=True, text=True, check=False, timeout=90,
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "wheel",
+            "--no-build-isolation",
+            "-w",
+            str(wheels),
+            ".",
+        ],
+        cwd=checkout,
+        env=env,
+        check=True,
+        timeout=90,
     )
+    # Act
+    setup = block[1].split("git clone", 1)[0] + 'printf "%s\\n" "$release"\n'
+    result = subprocess.run(
+        ["bash", "-eu"],
+        input=setup,
+        cwd=checkout,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=90,
+    )
+    release = result.stdout.strip().splitlines()[-1:]
     # Assert
     assert (
         result.returncode,
-        (checkout / ".venv/bin/scitex-specsheet").is_file(),
-        "scitex-specsheet, version" in result.stdout,
-    ) == (0, True, True), result.stdout + result.stderr
+        (checkout / "specsheet-env/bin/scitex-specsheet").is_file(),
+        release,
+    ) == (
+        0,
+        True,
+        [
+            next(wheels.glob("*.whl"))
+            .name.removeprefix("scitex_specsheet-")
+            .removesuffix("-py3-none-any.whl")
+        ],
+    ), result.stdout + result.stderr

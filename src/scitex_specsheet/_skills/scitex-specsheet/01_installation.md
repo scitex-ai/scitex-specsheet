@@ -16,16 +16,18 @@ Use Python 3.10 or later.
   [playback setup](07_video.md#playback-check) for the browser and media tools.
 - Latest source: `python -m pip install 'scitex-specsheet[pdf] @ git+https://github.com/scitex-ai/scitex-specsheet.git'`.
 
-To run the bundled examples, clone the repository and install from the root of
-the checkout. Activate an existing project environment or create one first:
-
-    python3 -m venv .venv
-    source .venv/bin/activate
-    python -m pip install '.[pdf]'
-    scitex-specsheet --version
+The example scripts are in Git. To get the checkout for your installed release,
+run the README's **Get the examples** commands. The `[all]` extra covers the
+PDF and excerpt examples and adds the playback check. Run the scripts from the
+checkout root with the release environment active.
 
 On Debian or Ubuntu, install `python3-venv` if venv support is missing.
 
 - PDF checks and inspection need Poppler (`pdftotext`, `pdfimages`).
 - Reading-sheet commands that validate video need `ffprobe`. Creating the demo
   video and making stills also need `ffmpeg`.
+
+Run `scitex-specsheet dev skills list` to find the guides in the installed
+package. Read one with `scitex-specsheet dev skills get 02_quick-start.md`,
+or copy them to a new folder with
+`scitex-specsheet dev skills install specsheet-guides`.

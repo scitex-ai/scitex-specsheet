@@ -193,7 +193,7 @@ def page_file(name, lang):
     if lang != "ja":
         text = translate(name, text)
     if name == "memo.js":
-        text = page_file("memo-editor.js", lang) + "\n" + text
+        text = "\n".join((page_file("memo-editor.js", lang), page_file("memo-threads.js", lang), text))
     return text
 
 

@@ -174,17 +174,19 @@
       if (data.format !== "specsheet-notes/v2" || !Array.isArray(data.notes)) throw 0;
       const sameFilm = data.video === mainSource;
       if (!sameFilm && !data.notes.some(n => n && isRowNote(n))) throw 0;
-      const have = new Set(timeline().map(n => n.date+"\n"+n.text));
+      const importedKey = n => JSON.stringify([memoKey(n), n.date, n.text]);
+      const have = new Set(timeline().map(importedKey));
       // Imported notes are renumbered after ours; their own versions stay together.
       const offset = Math.max(0,...timeline().map(n => n.id));
       const ids = new Map();
-      for (const n of data.notes) {
-        if (!valid(n) || (!sameFilm && !isRowNote(n)) || have.has(n.date+"\n"+n.text)) continue;
+      for (const n of groupMemos(data.notes.filter(valid))) {
+        if ((!sameFilm && !isRowNote(n)) || have.has(importedKey(n))) continue;
         const key = memoKey(n);
         if (!ids.has(key)) ids.set(key, offset+ids.size+1);
         const party = n.party === "client" ? "client" : "vendor";
-        store({time:n.time,file:n.file,row:n.row,version:n.version,chapter:String(n.chapter ?? ""),start:n.start,rev:n.rev,id:ids.get(key),
+        store({time:n.time,file:n.file,row:n.row,version:n.version,chapter:String(n.chapter ?? ""),start:n.start,rev:n.rev,id:ids.get(key),thread:memoKey(n),
                text:n.text,date:n.date,party});
+        have.add(importedKey(n));
         added++;
       }
       if (sameFilm) added += addTicks(data);

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.1]
+
+- Keep both memos when two devices give them the same number. This also applies
+  to previously saved memos. Rebuild existing sheets to load the fix.
+
 ## [0.6.0]
 
 - Open the original PDF from a page mark and highlight the quoted lines.

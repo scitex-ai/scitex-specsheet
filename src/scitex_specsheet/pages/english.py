@@ -238,7 +238,10 @@ MEMO_JS = [
         '(n.gone ? "（動画が変わりました）" : "")',
         '(n.gone ? " (the video has changed)" : "")',
     ),
-    ('"メモ "+n.id+"　第"+n.rev+"版"', '"Note "+n.id+"　revision "+n.rev'),
+    (
+        '"メモ "+numberLabel(n, document.documentElement.lang === "ja")+"　第"+n.rev+"版"',
+        '"Note "+numberLabel(n, false)+"　revision "+n.rev',
+    ),
     ('"新規"', '"New"'),
     ('"この時刻から再生"', '"Play from this time"'),
     ('"　削除しました　"', '"　Deleted　"'),
@@ -459,6 +462,7 @@ FILES = {
     "excerpts.js": (),
     "matching-lists.css": (),
     "matching-lists.js": (),
+    "memo-threads.js": (),
 }
 
 

@@ -27,9 +27,10 @@
   // team sees them without copying (api/notes). Opened as a file, they stay local.
   const remote = location.protocol === "http:" || location.protocol === "https:";
   const records = new Map();
-  const identity = n => [n.kind || "note", n.date, n.id, n.rev, n.row || "", n.item || "", n.party || "",
-    ...(n.kind === "item" ? [n.op, n.text, n.from || ""] : n.kind === "text" ? [n.text, n.from] : [])].join("|");
-  const brief = n => identity({...n,date:n.date.slice(0,16)})+"|"+(n.on ?? "");
+  const identity = (n, includeMemoText = true) => [n.kind || "note", n.date, includeMemoText && n.thread || n.id, n.rev, n.row || "", n.item || "", n.party || "",
+    ...(n.kind === "item" ? [n.op, n.text, n.from || ""] : n.kind === "text" ? [n.text, n.from] :
+      n.kind === undefined && includeMemoText ? [n.thread || "", n.text] : [])].join("|");
+  const brief = n => identity({...n,date:n.date.slice(0,16)}, false)+"|"+(n.on ?? "");
   let point, temporary = false;
   const who = p => p === "client" ? client : vendor;
   // Who is writing is chosen once at the top and remembered in this browser
@@ -88,8 +89,8 @@
       carry(old);
     } catch { temporary = true; }
     // A mail keeps minutes only: what this browser still has exactly is not added again.
-    const here = new Set([...records.values()].map(brief));
-    for (const item of saved) if (valid(item) && !here.has(brief(item))) records.set(identity(item),item);
+    const here = new Set([...records.values()].map(n => n.thread ? identity(n) : brief(n)));
+    for (const item of saved) if (valid(item) && !here.has(item.thread ? identity(item) : brief(item))) records.set(identity(item),item);
   }
   // In earlier pages a row without a clip was known by its position. Such
   // ticks move to the row's new key once, and only when the row has that very
@@ -165,7 +166,7 @@
     return {...n, start, time:Math.min(end, was === start ? n.time : start+inside)};
   }
   function timeline() {
-    return notes().map(placed).sort((a,b) => a.date.localeCompare(b.date));
+    return groupMemos(notes()).map(placed);
   }
   function readChoices(key) {
     try { return new Set(JSON.parse(localStorage.getItem(key) || "[]")); }
@@ -178,10 +179,12 @@
   const choiceOf = n => choices.get(isRowNote(n) ? rowScope : scope);
   const chosen = n => {
     const {leftOut,included} = choiceOf(n);
+    const key = memoKey(n);
+    if (leftOut.has(key) || included.has(key)) return included.has(key);
     return !leftOut.has(n.id) && (included.has(n.id) || document.body.dataset.exportDefault !== "off");
   };
   function choose(item, on) {
-    const id = item.id;
+    const id = memoKey(item);
     const {out,inKey,leftOut,included} = choiceOf(item);
     if (on) {
       leftOut.delete(id);
@@ -196,7 +199,7 @@
     } catch { /* kept until the page closes */ }
   }
   const label = n => stamp(n.time)+"　"+(isRowNote(n) ? refOf(n.row) : n.chapter)+(n.gone ? "（動画が変わりました）" : "");
-  const version = n => "メモ "+n.id+"　第"+n.rev+"版";
+  const version = n => "メモ "+numberLabel(n, document.documentElement.lang === "ja")+"　第"+n.rev+"版";
   function here() {
     const time = video.currentTime;
     const chapter = chapters[chapterIndex(time)];
@@ -220,11 +223,10 @@
   window.addEventListener("pagehide", () => { if (document.activeElement?.matches("textarea")) document.activeElement.blur(); });
   const dropped = new Map();
   // A change or a removal (empty text) is a new version of the note; the old ones stay in the history.
-  const memoKey = n => JSON.stringify([isRowNote(n), n.id]);
   function keepNote(item, text) {
     read();
     const last = Math.max(...timeline().filter(n => memoKey(n) === memoKey(item)).map(n => n.rev));
-    store({time:item.time,file:item.file,row:item.row,version:item.version,chapter:item.chapter,start:item.start,id:item.id,text,date:new Date().toISOString(),party:party(),rev:last+1});
+    store({time:item.time,file:item.file,row:item.row,version:item.version,chapter:item.chapter,start:item.start,id:item.id,thread:memoKey(item),text,date:new Date().toISOString(),party:party(),rev:last+1});
     render();
   }
   function render() {
@@ -309,7 +311,7 @@
     const text = entry.value.trim();
     if (!text) return;
     read();
-    if (!separate && point.id && timeline().some(n => !isRowNote(n) && n.id === point.id && n.rev >= point.rev)) {
+    if (!separate && point.id && timeline().some(n => !isRowNote(n) && memoKey(n) === memoKey(point) && n.rev >= point.rev)) {
       render();
       byId("saveSeparate").hidden = false;
       info.textContent = "別のタブで改訂されました。入力内容は未保存です。最新版を確認してください。";
@@ -318,7 +320,8 @@
     if (!party()) return editor.requestParty();
     const date = new Date().toISOString();
     const id = point.id && !separate ? point.id : Math.max(0,...timeline().map(n => n.id))+1;
-    const item = {...point,id,text,date,party:party(),rev:separate ? 1 : point.rev};
+    const thread = point.id && !separate ? memoKey(point) : newMemoThread();
+    const item = {...point,id,thread,text,date,party:party(),rev:separate ? 1 : point.rev};
     store(item);
     entry.value = "";
     start(here());
@@ -362,7 +365,7 @@
   }
   byId("shareNotes").onclick = () => {
     read();
-    const data = {format:"specsheet-notes/v2", parties, project, video:mainSource, notes:timeline().filter(chosen), checks:history().map(plain)};
+    const data = {format:"specsheet-notes/v2", parties, project, video:mainSource, notes:timeline().filter(chosen).map(({occurrence, ...note}) => note), checks:history().map(plain)};
     download(base+"-会議メモ-共有用.json", JSON.stringify(data,null,1)+"\n", "application/json");
   };
   function addTicks(data) {

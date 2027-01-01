@@ -326,3 +326,119 @@ def test_row_memo_can_be_edited_with_film_then_return_to_row(paper, browser_page
         [MEMO, updated],
         updated,
     )
+
+
+def send_film_memo(page, words):
+    page.locator('.party label:has(input[value="client"])').click()
+    page.locator("#entry").fill(words)
+    page.keyboard.press("Control+Enter")
+
+
+def add_test_film(folder):
+    subprocess.run(
+        [
+            "ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
+            "color=c=gray:s=160x90:d=1", "-threads", "1", "-pix_fmt", "yuv420p",
+            str(folder / "src/kiosk.mp4"),
+        ],
+        check=True,
+    )
+    case = json.loads((folder / "src/case.json").read_text(encoding="utf-8"))
+    case["rows"][0]["clips"] = [{"id": "screen", "start": 0, "title": "Read the display"}]
+    write_case(folder, video="kiosk.mp4", rows=case["rows"])
+    build.run(folder, True)
+
+
+def hide_other_memos(route):
+    if route.request.method == "GET":
+        route.fulfill(json=[])
+    else:
+        route.continue_()
+
+
+@pytest.mark.parametrize(
+    "prepare,send,history",
+    [
+        pytest.param(lambda folder: None, save, ".rowMemoHistory", id="row"),
+        pytest.param(add_test_film, send_film_memo, "#historyList", id="film"),
+    ],
+)
+def test_separate_browsers_can_save_and_export_two_memos_with_the_same_number(
+    paper, served_paper, browser_page, prepare, send, history
+):
+    # Arrange
+    folder, lang = paper
+    prepare(folder)
+    first = browser_page
+    other = first.context.browser.new_context()
+    second = other.new_page()
+    for page in (first, second):
+        page.route("**/api/notes*", hide_other_memos)
+        page.goto(served_paper)
+
+    # Act
+    for page, words in ((first, "Check display"), (second, "Check print")):
+        with page.expect_response(lambda response: response.request.method == "POST"
+                                  and response.url.endswith("/api/notes")):
+            send(page, words)
+    views = []
+    for page in (first, second):
+        page.unroute("**/api/notes*", hide_other_memos)
+        page.reload()
+        page.locator(history + " p").nth(1).wait_for()
+        views.append(set(page.locator(history + " p").all_text_contents()))
+    labels = first.locator(history + " small").all_text_contents()
+    with first.expect_download() as saved:
+        first.locator("#shareNotes").click()
+    exported = json.loads(saved.value.path().read_text(encoding="utf-8"))["notes"]
+    other.close()
+
+    # Assert
+    assert (
+        views,
+        {note["id"] for note in exported},
+        {note["text"] for note in exported},
+        all({"ja": "同じ番号", "en": "entry"}[lang] in label for label in labels),
+    ) == ([{"Check display", "Check print"}] * 2, {1}, {"Check display", "Check print"}, True)
+
+
+def test_legacy_memos_with_the_same_number_can_be_edited_independently(
+    paper, served_paper, browser_page
+):
+    # Arrange
+    folder, _ = paper
+    page = browser_page
+    path = folder / "src/case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    row = row_keys(case["rows"])[0]
+    log = folder / ".scitex/specsheet/notes.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    records = [
+        {"item": {
+            "id": 1, "rev": revision, "row": row, "file": "", "chapter": "Kiosk", "time": 0,
+            "party": party, "text": words, "date": f"2026-01-01T00:00:0{second}.000Z",
+        }}
+        for second, (revision, party, words) in enumerate([
+            (1, "client", "Old display"),
+            (1, "vendor", "Check print"),
+            (2, "client", "Check display"),
+        ])
+    ]
+    page.goto(served_paper)
+    scope = page.locator("#notebook").get_attribute("data-prefix").removeprefix(
+        "specsheet-notes/v3/"
+    ).removesuffix("/")
+    log.write_text("\n".join(json.dumps(dict(record, scope=scope)) for record in records) + "\n")
+    page.reload()
+    page.locator('.party label:has(input[value="client"])').click()
+    history = page.locator(".rowMemoHistory")
+
+    # Act
+    history.get_by_text("Check display", exact=True).click()
+    history.locator("textarea").fill("Display confirmed")
+    history.locator("textarea").press("Control+Enter")
+    history.get_by_text("Display confirmed", exact=True).wait_for()
+    memos = set(history.locator("p").all_text_contents())
+
+    # Assert
+    assert memos == {"Display confirmed", "Check print"}

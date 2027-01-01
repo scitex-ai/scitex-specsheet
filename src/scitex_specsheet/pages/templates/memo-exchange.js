@@ -175,14 +175,22 @@
       const sameFilm = data.video === mainSource;
       if (!sameFilm && !data.notes.some(n => n && isRowNote(n))) throw 0;
       const importedKey = n => JSON.stringify([memoKey(n), n.date, n.text]);
-      const have = new Set(timeline().map(importedKey));
+      const existing = timeline();
+      const have = new Set(existing.map(importedKey));
+      // Older imports kept the words and timestamp but changed the number.
+      const oldImportKey = n => JSON.stringify([!!n.row, n.rev, n.party, n.date, n.text]);
+      const oldImports = new Map(existing.filter(n => memoKey(n).startsWith("legacy:"))
+        .map(n => [oldImportKey(n), n]));
       // Imported notes are renumbered after ours; their own versions stay together.
-      const offset = Math.max(0,...timeline().map(n => n.id));
-      const ids = new Map();
-      for (const n of groupMemos(data.notes.filter(valid))) {
+      let next = Math.max(0,...existing.map(n => n.id)) + 1;
+      const ids = new Map(existing.map(n => [memoKey(n), n.id]));
+      const incoming = data.notes.filter(valid);
+      const unthreaded = new Set(incoming.filter(n => !n.thread).map(legacyThread));
+      for (const n of groupMemos(incoming, placed)) {
         if ((!sameFilm && !isRowNote(n)) || have.has(importedKey(n))) continue;
         const key = memoKey(n);
-        if (!ids.has(key)) ids.set(key, offset+ids.size+1);
+        if (unthreaded.has(legacyThread(n)) && oldImports.has(oldImportKey(n))) continue;
+        if (!ids.has(key)) ids.set(key, next++);
         const party = n.party === "client" ? "client" : "vendor";
         store({time:n.time,file:n.file,row:n.row,version:n.version,chapter:String(n.chapter ?? ""),start:n.start,rev:n.rev,id:ids.get(key),thread:memoKey(n),
                text:n.text,date:n.date,party});

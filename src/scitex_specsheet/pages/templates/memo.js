@@ -53,12 +53,14 @@
     if (input) input.checked = true;
   } catch {}
   // Names of the rows in earlier versions (row_was.json). Every record, from this
-  // browser, a file or the shared folder, passes through valid() before it is used, so it
-  // is read under the row's name of today; what is stored stays as it is.
+  // browser, a file or the shared folder, keeps its original row for threading.
   const was = JSON.parse(byId("rowWas")?.textContent || "{}");
+  const currentRow = item => {
+    const now = Object.hasOwn(was, item.row) && was[item.row];
+    return typeof now === "string" ? now : now?.[item.version] || item.row;
+  };
   function valid(item) {
-    const now = item && Object.hasOwn(was, item.row) && was[item.row];
-    if (now) item.row = typeof now === "string" ? now : now[item.version] || item.row;
+    if (item?.kind) item.row = currentRow(item);
     if (item?.kind === "confirm") return typeof item.row === "string" && typeof item.date === "string" &&
       (item.item === undefined || typeof item.item === "string") &&
       (item.section === undefined || typeof item.section === "string") &&
@@ -151,7 +153,7 @@
   const filmTables = [...JSON.parse(byId("filmWas")?.textContent || "[]"), chapterData]; // oldest first
   const chapterAt = (table, time) => table.filter(c => c.start <= time+.002).pop();
   function placed(n) {
-    if (isRowNote(n)) return n;
+    if (isRowNote(n)) return {...n, row:currentRow(n)};
     if (filmParts[n.file]) { // a separate film that is a chapter of the main one now
       const c = chapterData.find(c => c.title === filmParts[n.file]);
       return c ? {...n, file:mainSource, chapter:c.title, start:c.start, time:c.start+n.time} : n;
@@ -166,7 +168,7 @@
     return {...n, start, time:Math.min(end, was === start ? n.time : start+inside)};
   }
   function timeline() {
-    return groupMemos(notes()).map(placed);
+    return groupMemos(notes(), placed).map(placed);
   }
   function readChoices(key) {
     try { return new Set(JSON.parse(localStorage.getItem(key) || "[]")); }
@@ -354,7 +356,7 @@
     byId("mailNotes").onclick = () => {
       read();
       const lines = [parties, project, ""];
-      for (const n of notes().filter(chosen).sort((a,b) => a.time-b.time))
+      for (const n of timeline().filter(chosen).sort((a,b) => a.time-b.time))
         lines.push("▶ "+label(n)+"　"+who(n.party)+"　"+version(n), n.text, "");
       const done = lists.flatMap(l => itemsOf(l)).flatMap(i => i.done);
       if (done.length) lines.push("確認事項", ...done.map(c => when(c.date)+"　"+historyLine(c)));

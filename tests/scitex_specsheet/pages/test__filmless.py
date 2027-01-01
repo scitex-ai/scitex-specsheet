@@ -11,6 +11,7 @@ import pytest
 from test_render_agreed import browser_page, print_text
 
 from scitex_specsheet.pages import build
+from scitex_specsheet.pages._table import row_keys
 from scitex_specsheet.pages.readability import read
 from scitex_specsheet.versions import Store
 
@@ -337,14 +338,27 @@ def send_film_memo(page, words):
 def add_test_film(folder):
     subprocess.run(
         [
-            "ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
-            "color=c=gray:s=160x90:d=1", "-threads", "1", "-pix_fmt", "yuv420p",
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=gray:s=160x90:d=1",
+            "-threads",
+            "1",
+            "-pix_fmt",
+            "yuv420p",
             str(folder / "src/kiosk.mp4"),
         ],
         check=True,
     )
     case = json.loads((folder / "src/case.json").read_text(encoding="utf-8"))
-    case["rows"][0]["clips"] = [{"id": "screen", "start": 0, "title": "Read the display"}]
+    for row in case["rows"]:
+        row["clips"] = []
+    case["rows"][0]["clips"] = [
+        {"id": "screen", "start": 0, "title": "Read the display"}
+    ]
     write_case(folder, video="kiosk.mp4", rows=case["rows"])
     build.run(folder, True)
 
@@ -378,8 +392,12 @@ def test_separate_browsers_can_save_and_export_two_memos_with_the_same_number(
 
     # Act
     for page, words in ((first, "Check display"), (second, "Check print")):
-        with page.expect_response(lambda response: response.request.method == "POST"
-                                  and response.url.endswith("/api/notes")):
+        with page.expect_response(
+            lambda response: (
+                response.request.method == "POST"
+                and response.url.endswith("/api/notes")
+            )
+        ):
             send(page, words)
     views = []
     for page in (first, second):
@@ -399,7 +417,12 @@ def test_separate_browsers_can_save_and_export_two_memos_with_the_same_number(
         {note["id"] for note in exported},
         {note["text"] for note in exported},
         all({"ja": "同じ番号", "en": "entry"}[lang] in label for label in labels),
-    ) == ([{"Check display", "Check print"}] * 2, {1}, {"Check display", "Check print"}, True)
+    ) == (
+        [{"Check display", "Check print"}] * 2,
+        {1},
+        {"Check display", "Check print"},
+        True,
+    )
 
 
 def test_legacy_memos_with_the_same_number_can_be_edited_independently(
@@ -414,21 +437,36 @@ def test_legacy_memos_with_the_same_number_can_be_edited_independently(
     log = folder / ".scitex/specsheet/notes.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
     records = [
-        {"item": {
-            "id": 1, "rev": revision, "row": row, "file": "", "chapter": "Kiosk", "time": 0,
-            "party": party, "text": words, "date": f"2026-01-01T00:00:0{second}.000Z",
-        }}
-        for second, (revision, party, words) in enumerate([
-            (1, "client", "Old display"),
-            (1, "vendor", "Check print"),
-            (2, "client", "Check display"),
-        ])
+        {
+            "item": {
+                "id": 1,
+                "rev": revision,
+                "row": row,
+                "file": "",
+                "chapter": "Kiosk",
+                "time": 0,
+                "party": party,
+                "text": words,
+                "date": f"2026-01-01T00:00:0{second}.000Z",
+            }
+        }
+        for second, (revision, party, words) in enumerate(
+            [
+                (1, "client", "Check display"),
+                (1, "vendor", "Check print"),
+            ]
+        )
     ]
     page.goto(served_paper)
-    scope = page.locator("#notebook").get_attribute("data-prefix").removeprefix(
-        "specsheet-notes/v3/"
-    ).removesuffix("/")
-    log.write_text("\n".join(json.dumps(dict(record, scope=scope)) for record in records) + "\n")
+    scope = (
+        page.locator("#notebook")
+        .get_attribute("data-prefix")
+        .removeprefix("specsheet-notes/v3/")
+        .removesuffix("/")
+    )
+    log.write_text(
+        "\n".join(json.dumps(dict(record, scope=scope)) for record in records) + "\n"
+    )
     page.reload()
     page.locator('.party label:has(input[value="client"])').click()
     history = page.locator(".rowMemoHistory")
@@ -436,7 +474,21 @@ def test_legacy_memos_with_the_same_number_can_be_edited_independently(
     # Act
     history.get_by_text("Check display", exact=True).click()
     history.locator("textarea").fill("Display confirmed")
-    history.locator("textarea").press("Control+Enter")
+    with page.expect_response(
+        lambda response: (
+            response.request.method == "POST" and response.url.endswith("/api/notes")
+        )
+    ):
+        history.locator("textarea").press("Control+Enter")
+    history.get_by_text("Display confirmed", exact=True).wait_for()
+    case["rows"][0]["ref"] = "101"
+    renamed = row_keys(case["rows"])[0]
+    path.write_text(json.dumps(case), encoding="utf-8")
+    (folder / "src/row_was.json").write_text(
+        json.dumps({row: renamed}), encoding="utf-8"
+    )
+    build.run(folder, True)
+    page.reload()
     history.get_by_text("Display confirmed", exact=True).wait_for()
     memos = set(history.locator("p").all_text_contents())
 

@@ -153,7 +153,8 @@ repeated checks, plans under completed work, vague wording, and technical
 text such as hashes of 12 or more characters and local paths. Quoted
 specification text is excluded. `--strict` exits with status 1 when hints are found.
 
-You can set project limits in `config.yaml` (defaults shown):
+You can set project limits and list wording to flag in `config.yaml`
+(defaults shown):
 
 ```yaml
 readability:
@@ -161,7 +162,17 @@ readability:
   max_points: 5
   max_answer_chars: 220
   max_sentence_chars: 70
+  forbidden_words: []
 ```
+
+Use a list of nonempty text for `forbidden_words`. The check looks for
+literal phrases, ignoring case, in row and agreement wording (including
+check labels) and in case notes. Original specification text is excluded.
+Findings name the row, agreement, or note and omit the matched phrase.
+
+A row marked `implemented`, `実装済み`, or `実装した` is flagged when
+the case notes call the work a prototype. A bold `**Status: Implemented**`
+or `**状態：実装した**` line in the implementation text can also mark the row.
 
 Add `"read_exception": "Reason for keeping this wording"` to an individual
 row whose wording needs an exception.
@@ -170,7 +181,9 @@ row whose wording needs an exception.
 
 Set `check_items: {ending: "を確認した。"}` in `config.yaml` to enable this
 check in `page lint`. The ending can be set in either language. Lint reads
-the finished proposal and visible check labels. Each proposal sentence
-needs a matching item in the same order. The common final and joint-review
+the version shown on the finished page, the finished proposal, and visible
+check labels. Set `case.version` and rebuild if the finished page has no
+version. Each proposal sentence needs a matching item in the same order.
+The common final and joint-review
 items must use the ending and are exempt from pairing. A standalone
 `同上。` or `As above.` needs no paired item.

@@ -141,3 +141,141 @@ def test_check_all_displays_local_time_but_saves_utc(specsheet_home):
             for action in (checked, last)
         ),
     ) == (True, True), (checked.stdout, last.stdout)
+
+
+def _listed_sheet(tmp_path, specsheet_home, quoted=LINES_EN, **settings):
+    sheet, original = make(tmp_path, "Specification", LINES_EN, quoted)
+    entry = {"name": "Example", "ours": str(sheet), "originals": [str(original)]}
+    listing(specsheet_home, [{**entry, **settings}])
+    return sheet, original
+
+
+def test_validate_all_checks_newest_matching_file(tmp_path, specsheet_home):
+    # Arrange
+    pattern = str(tmp_path / "issue-[0-9].htm?")
+    sheet, _ = _listed_sheet(tmp_path, specsheet_home, ours=pattern)
+    older = tmp_path / "issue-1.html"
+    older.write_text("No specification column.", encoding="utf-8")
+    os.utime(older, (1, 1))
+    sheet.rename(tmp_path / "issue-2.html")
+
+    # Act
+    result = CliRunner().invoke(main, ["sheet", "validate-all"])
+
+    # Assert
+    assert result.exit_code == 0 and "PASS Example" in result.output, result.output
+
+
+def test_validate_all_reports_pattern_without_a_match(tmp_path, specsheet_home):
+    # Arrange
+    pattern = str(tmp_path / "issue-*.html")
+    _listed_sheet(tmp_path, specsheet_home, ours=pattern)
+
+    # Act
+    result = CliRunner().invoke(main, ["sheet", "validate-all"])
+
+    # Assert
+    assert result.exit_code == 1 and f"no files match: {pattern}" in result.output
+
+
+def test_validate_all_marks_quotes_only_as_partial(tmp_path, specsheet_home):
+    # Arrange
+    sheet, _ = _listed_sheet(tmp_path, specsheet_home, mode="quotes")
+    sheet.write_text(
+        f"<table><tr><th>Specification</th></tr><tr><td>{LINES_EN[0]}</td></tr></table>",
+        encoding="utf-8",
+    )
+    runner = CliRunner()
+
+    # Act
+    checked = runner.invoke(main, ["sheet", "validate-all"])
+    saved = runner.invoke(main, ["sheet", "validate-all", "--last"])
+
+    # Assert
+    assert all(
+        run.exit_code == 0 and "PARTIAL Example" in run.output and "PASS" not in run.output
+        for run in (checked, saved)
+    ), (checked.output, saved.output)
+
+
+def test_validate_all_from_text_is_partial(tmp_path, specsheet_home):
+    # Arrange
+    _listed_sheet(tmp_path, specsheet_home, LINES_EN[1:], start=LINES_EN[1])
+
+    # Act
+    result = CliRunner().invoke(main, ["sheet", "validate-all"])
+
+    # Assert
+    assert result.exit_code == 0 and "PARTIAL Example" in result.output, result.output
+
+
+def _built_copy(tmp_path, specsheet_home):
+    built = tmp_path / "built.html"
+    sheet, _ = _listed_sheet(tmp_path, specsheet_home, built=str(built))
+    built.write_bytes(sheet.read_bytes())
+    notes = tmp_path / "built.html.settled.json"
+    notes.write_text("[]", encoding="utf-8")
+    return sheet, built, notes
+
+
+def test_validate_all_uses_notes_from_identical_built_copy(tmp_path, specsheet_home):
+    # Arrange
+    sheet, _, notes = _built_copy(tmp_path, specsheet_home)
+    runner = CliRunner()
+
+    # Act
+    runner.invoke(main, ["sheet", "validate-all"])
+    status = runner.invoke(main, ["sheet", "status", str(sheet), "--json"])
+
+    # Assert
+    assert json.loads(status.output)["record"]["notes"] == str(notes)
+
+
+def test_validate_all_ignores_notes_from_different_built_copy(tmp_path, specsheet_home):
+    # Arrange
+    _, built, notes = _built_copy(tmp_path, specsheet_home)
+    runner = CliRunner()
+    runner.invoke(main, ["sheet", "validate-all"])
+    built.write_text("Unrelated.", encoding="utf-8")
+    notes.write_text("Invalid notes", encoding="utf-8")
+
+    # Act
+    result = runner.invoke(main, ["sheet", "validate-all"])
+
+    # Assert
+    assert result.exit_code == 0 and "PASS Example" in result.output, result.output
+
+
+def test_table_displays_saved_results_without_checking_originals(tmp_path, specsheet_home):
+    # Arrange
+    sheet, original = _listed_sheet(tmp_path, specsheet_home)
+    sheet.write_text(sheet.read_text().replace("09:00", "09:00 | 仕様書: S-2"))
+    record = verify_sheet(sheet, [original])
+    original.rename(tmp_path / "unavailable.md")
+
+    # Act
+    result = CliRunner().invoke(main, ["sheet", "show-table", "--json"])
+
+    # Assert
+    expected = [{
+        "name": "Example", "file": str(sheet), "number": record["version"]["number"],
+        "stamp": record["version"]["stamp"], "specification": "S-2",
+        "result": "PASS", "checked": record["time"]
+    }]
+    assert (
+        json.loads(result.output) if result.exit_code == 0 else result.output,
+        (specsheet_home / "check-all.json").exists(),
+    ) == (expected, False)
+
+
+def test_table_renders_plain_columns(specsheet_home):
+    # Arrange
+    listing(specsheet_home, [{"name": "Paused", "stopped": "Review paused"}])
+
+    # Act
+    result = CliRunner().invoke(main, ["sheet", "show-table"])
+
+    # Assert
+    assert result.output.splitlines()[0].split("\t") == [
+        "Name", "File", "Version", "Stamp", "Specification version", "Result", "Last checked"
+    ]

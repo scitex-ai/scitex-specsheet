@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0]
+
+- Inventory checks select the newest matching sheet, report scoped checks as partial,
+  and can use settlement notes beside a byte-identical build.
+- `sheet show-table` displays saved check results and printed version information.
+- `page lint` reports a missing version on finished pages with check items.
+- `page read` flags implementation claims paired with prototype notes and checks
+  for configured wording.
+- `version keep --only FILE` keeps selected files, and `version page` writes a
+  local HTML history.
+
 ## [0.1.2]
 
 First version on PyPI. 0.1.0 and 0.1.1 were tagged but not uploaded.

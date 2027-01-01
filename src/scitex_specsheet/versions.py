@@ -7,6 +7,7 @@ import re
 import subprocess
 import tempfile
 from difflib import SequenceMatcher
+from html import escape
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 
@@ -60,6 +61,23 @@ def _relative(value):
         f"Unsafe snapshot path: {value!r}",
     )
     return name
+
+
+def _selected_entries(folder, only):
+    entries = set()
+    for name in {"index.html", *only}:
+        entry = folder / _relative(name)
+        require(
+            entry.is_file() and entry.resolve() == entry,
+            f"{name}: choose a file inside the page folder without links.",
+        )
+        entries.add(entry)
+        entries.update(
+            parent
+            for parent in entry.parents
+            if parent.is_relative_to(folder) and parent != folder
+        )
+    return sorted(entries)
 
 
 class Store:
@@ -151,7 +169,7 @@ class Store:
                 )
         return digest
 
-    def keep(self, name, folder, why):
+    def keep(self, name, folder, why, only=()):
         ref = self.series(name)
         require(why.strip(), "Give the reason with --why.")
         folder = Path(folder).expanduser().absolute()
@@ -163,7 +181,7 @@ class Store:
             not self.path.is_relative_to(folder),
             "Put the version store outside the folder being kept.",
         )
-        entries = sorted(folder.rglob("*"))
+        entries = _selected_entries(folder, only) if only else sorted(folder.rglob("*"))
         for entry in entries:
             _relative(entry.relative_to(folder).as_posix())
             require(
@@ -333,18 +351,86 @@ class Store:
             _sentences(self.git("show", f"{version}:snapshot/index.html").decode())
             for version in (first, second)
         )
-        for row in dict.fromkeys([*before, *after]):
-            old_lines, new_lines = before.get(row, []), after.get(row, [])
-            changes = []
-            for kind, i, j, k, stop in SequenceMatcher(
-                None, old_lines, new_lines, autojunk=False
-            ).get_opcodes():
-                if kind != "equal":
-                    changes.extend(f"- {line}" for line in old_lines[i:j])
-                    changes.extend(f"+ {line}" for line in new_lines[k:stop])
-            if changes:
-                yield f"Row {row[0]}"
-                yield from changes
+        for row, changes in _changes(before, after):
+            yield f"Row {row[0]}"
+            yield from (f"{sign} {line}" for sign, line in changes)
+
+    def write_page(self, name, out):
+        """Write all versions and adjacent text changes to a standalone HTML file."""
+        history = list(self.listing(name))
+        require(history, f"No kept versions for {name}. Use version keep first.")
+        sections, newer = [], None
+        for version, metadata, notices in history:
+            rows = (
+                _sentences(self.git("show", f"{version}:snapshot/index.html").decode())
+                if "index.html" in metadata["files"]
+                else None
+            )
+            if newer is not None:
+                sections.append(_history_section(*newer, rows))
+            newer = version, metadata, notices, rows
+        sections.append(_history_section(*newer, first=True))
+        title = f"Version history for {escape(name)}"
+        page = (
+            '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            f"<title>{title}</title><style>"
+            "body{font:1rem/1.55 system-ui,sans-serif;margin:2rem auto;max-width:60rem;"
+            "padding:0 1rem;overflow-wrap:anywhere}section{border-top:1px solid}"
+            "del,ins{display:block}del::before{content:'− '}ins::before{content:'+ '}"
+            "</style></head><body>"
+            f"<h1>{title}</h1>{''.join(sections)}</body></html>\n"
+        )
+        out = Path(out).expanduser()
+        with tempfile.TemporaryDirectory(dir=out.parent, prefix=".history-") as work:
+            draft = Path(work) / "history.html"
+            draft.write_text(page, encoding="utf-8")
+            out.hardlink_to(draft)
+        return len(history)
+
+
+def _changes(before, after):
+    for row in dict.fromkeys([*before, *after]):
+        old_lines, new_lines = before.get(row, []), after.get(row, [])
+        changes = []
+        for kind, i, j, k, stop in SequenceMatcher(
+            None, old_lines, new_lines, autojunk=False
+        ).get_opcodes():
+            if kind != "equal":
+                changes.extend(("-", line) for line in old_lines[i:j])
+                changes.extend(("+", line) for line in new_lines[k:stop])
+        if changes:
+            yield row, changes
+
+
+def _history_diff(before, after, first):
+    if first:
+        return "<p>First kept version.</p>"
+    if before is None or after is None:
+        return "<p>Row text comparison unavailable: a snapshot has no index.html.</p>"
+    tags = {"-": "del", "+": "ins"}
+    sections = []
+    for (label, _), changes in _changes(before, after):
+        sections.append(f"<h3>Row {escape(label)}</h3>")
+        for sign, line in changes:
+            tag = tags[sign]
+            sections.append(f"<{tag}>{escape(line)}</{tag}>")
+    return "".join(sections) or "<p>No row text changed.</p>"
+
+
+def _history_section(version, metadata, notices, rows, before=None, *, first=False):
+    kept = parse_iso_time(metadata["kept_at"]).astimezone().isoformat(sep=" ")
+    sent = "".join(
+        f"<li>{escape(mark['to'])} ({escape(mark['at'])})</li>" for mark in notices
+    )
+    label = escape(metadata["label"]) or "No printed version"
+    return (
+        f"<section><h2>{label}</h2><p><code>{escape(version)}</code>"
+        f" · kept {escape(kept)}</p><p>{escape(metadata['why'])}</p>"
+        + (f"<p>Sent to</p><ul>{sent}</ul>" if sent else "")
+        + _history_diff(before, rows, first)
+        + "</section>"
+    )
 
 
 class _PageRows(HTMLParser):

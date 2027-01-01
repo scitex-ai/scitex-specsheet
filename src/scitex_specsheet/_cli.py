@@ -9,6 +9,7 @@ from pathlib import Path
 import click
 
 from . import __all__, __version__, source, verify_quotes, verify_sheet
+from ._cli_reports import sheet_check_all, sheet_table, version_page
 from ._times import parse_iso_time
 from .verify import saved_status, show
 
@@ -184,22 +185,8 @@ def sheet_status(ours, as_json):
         click.echo(f"Verification started at {start!r}.", err=True)
 
 
-@sheet.command("validate-all", epilog="\b\nExample:\n  $ scitex-specsheet sheet validate-all --last")
-@click.option("--last", is_flag=True, help="Read the last stored report.")
-def sheet_check_all(last):
-    """Verify every listed sheet and check saved passes in scan directories."""
-    from . import check_all
-
-    try:
-        report = check_all.last() if last else check_all.run()
-    except (OSError, ValueError) as error:
-        raise click.ClickException(str(error)) from error
-    click.echo(f"Check run {_local_time(report['at'])}")
-    for entry in report["entries"]:
-        detail = f" ({entry['detail']})" if entry["detail"] else ""
-        click.echo(f"{entry['status']} {entry['name']}{detail}")
-    if any(entry["status"] == "FAIL" for entry in report["entries"]):
-        raise click.exceptions.Exit(1)
+sheet.add_command(sheet_check_all)
+sheet.add_command(sheet_table)
 
 
 @sheet.command("create", epilog="\b\nExample:\n  $ scitex-specsheet sheet create draft-sheet spec.pdf")
@@ -482,10 +469,11 @@ def _version(store, action, *args):
 @click.argument("name")
 @click.argument("folder", type=FOLDER)
 @click.option("--why", required=True, help="Reason for keeping this version.")
+@click.option("--only", multiple=True, metavar="FILE", help="Keep this relative file along with index.html. Repeat for more files.")
 @click.pass_obj
-def version_keep(store, name, folder, why):
+def version_keep(store, name, folder, why, only):
     """Keep a snapshot of FOLDER."""
-    revision, changed = _version(store, "keep", name, folder, why)
+    revision, changed = _version(store, "keep", name, folder, why, only)
     click.echo(f"{'Kept' if changed else 'Already kept'} {revision[:12]}")
 
 
@@ -737,6 +725,8 @@ def skills_install(destination, dry_run):
         raise click.ClickException(str(error)) from error
     click.echo(f"Installed skills in {destination}")
 
+
+version.add_command(version_page)
 
 _alias(sheet, "verify", sheet_verify)
 

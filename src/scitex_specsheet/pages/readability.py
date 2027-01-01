@@ -30,6 +30,9 @@ DONE = re.compile(
 PLAN = re.compile(
     r"(?i)\b(?:will|plan(?:ned|ning)? to|not yet|todo|scheduled to)\b|予定|検討中|未実装"
 )
+PROTOTYPE = re.compile(r"(?i)\bprototypes?\b|試作|プロトタイプ")
+IMPLEMENTED = {"implemented", "実装済み", "実装した"}
+STATE = re.compile(r"(?im)^\s*\*\*(?:状態|status)\s*[:：]\s*([^*\r\n]+)\*\*")
 
 JAPANESE_BULLET = r"・[ \t\u3000]*"
 BOX = re.compile(rf"^(?:[-*+]\s+|{JAPANESE_BULLET})?\[([ xX])\]")
@@ -52,15 +55,38 @@ def _files(folder):
     )
 
 
-def _limits(config_path):
-    overrides = project._config(config_path).get("readability", {})
-    require(isinstance(overrides, dict), "config.yaml readability must be a mapping")
+def _options(config_path):
+    options = project._config(config_path).get("readability", {})
+    require(isinstance(options, dict), "config.yaml readability must be a mapping")
+    words = options.get("forbidden_words", [])
+    require(
+        isinstance(words, list)
+        and all(isinstance(word, str) and word.strip() for word in words),
+        "config.yaml readability.forbidden_words must be a list of nonempty text",
+    )
+    overrides = {
+        key: value for key, value in options.items() if key != "forbidden_words"
+    }
     for key, value in overrides.items():
         require(
             key in LIMITS and type(value) is int and value >= 0,
             f"config.yaml readability {key!r}: use a known limit and a nonnegative integer",
         )
-    return {**LIMITS, **overrides}
+    return {**LIMITS, **overrides}, tuple(word.strip().casefold() for word in words)
+
+
+def _has_forbidden_word(text, words):
+    folded = text.casefold()
+    return any(word in folded for word in words)
+
+
+def _marked_implemented(row):
+    if row.get("status", "").strip().casefold() in IMPLEMENTED:
+        return True
+    return any(
+        marker.strip().casefold() in IMPLEMENTED
+        for marker in STATE.findall(row.get("implementation", ""))
+    )
 
 
 def _length(text):
@@ -125,7 +151,7 @@ def _answer_hints(answer, status, limits):
         yield "a plan appears among completed work."
 
 
-def _entry_hints(entry, label, limits):
+def _entry_hints(entry, label, limits, forbidden_words):
     require(isinstance(entry, dict), f"{label} must be an object")
     reason = entry.get("read_exception")
     if reason is not None:
@@ -146,6 +172,11 @@ def _entry_hints(entry, label, limits):
         proof = proof.get("text", "")
     require(isinstance(proof, str), f"{label}.proof must contain text")
     yield from (f"{label}: {hint}" for hint in _text_hints("\n".join([*text, proof])))
+    checks = entry.get("checks", [])
+    if isinstance(checks, list):
+        text.extend(check for check in checks if isinstance(check, str))
+    if any(_has_forbidden_word(field, forbidden_words) for field in [*text, proof]):
+        yield f"{label}: contains wording listed in readability.forbidden_words."
     for key in ("implementation", "proposal"):
         answer = entry.get(key, "")
         if answer:
@@ -160,10 +191,21 @@ def _entry_hints(entry, label, limits):
 def read(folder):
     case_path, config_path = _files(Path(folder))
     case = read_object(case_path)
-    limits = _limits(config_path)
+    limits, forbidden_words = _options(config_path)
     rows = case.get("rows")
     require(isinstance(rows, list), "case.rows must be a list")
+    notes = case.get("notes", [])
+    require(
+        isinstance(notes, list) and all(isinstance(note, str) for note in notes),
+        "case.notes must be a list of text notes",
+    )
+    prototype = any(PROTOTYPE.search(note) for note in notes)
     hints = []
+    for number, note in enumerate(notes, 1):
+        if _has_forbidden_word(note, forbidden_words):
+            hints.append(
+                f"Note {number}: contains wording listed in readability.forbidden_words."
+            )
     if len(rows) > limits["max_rows"]:
         hints.append(
             f"Sheet has {len(rows)} rows, above the limit of {limits['max_rows']}."
@@ -171,8 +213,13 @@ def read(folder):
     repeated = Counter()
     for index, row in enumerate(rows, 1):
         label = f"Row {index}"
-        hints.extend(_entry_hints(row, label, limits))
+        hints.extend(_entry_hints(row, label, limits, forbidden_words))
         if not row.get("read_exception"):
+            if prototype and _marked_implemented(row):
+                hints.append(
+                    f"{label}: marked implemented but the case notes say prototype. "
+                    "Align the row status and notes."
+                )
             checks = row.get("checks", [])
             require(
                 isinstance(checks, list)
@@ -189,11 +236,19 @@ def read(folder):
         agreements = row.get("agreed", [])
         require(isinstance(agreements, list), f"{label}.agreed must be a list")
         for number, entry in enumerate(agreements, 1):
-            hints.extend(_entry_hints(entry, f"{label}, agreement {number}", limits))
+            hints.extend(
+                _entry_hints(
+                    entry, f"{label}, agreement {number}", limits, forbidden_words
+                )
+            )
     standalone = case.get("agreed", [])
     require(isinstance(standalone, list), "case.agreed must be a list")
     for number, entry in enumerate(standalone, 1):
-        hints.extend(_entry_hints(entry, f"Standalone agreement {number}", limits))
+        hints.extend(
+            _entry_hints(
+                entry, f"Standalone agreement {number}", limits, forbidden_words
+            )
+        )
     for count in sorted(repeated.values(), reverse=True):
         if count > 4:
             hints.append(f"A repeated check appears in {count} rows.")

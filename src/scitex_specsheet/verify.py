@@ -479,13 +479,13 @@ def _settle(findings, entries):
         (done if ok else still).append(f)
     return (still, done)
 
-def check_sheet(ours, originals, start=''):
+def check_sheet(ours, originals, start='', *, notes=None):
     ours = Path(ours)
     text, labels, findings = (sheet_html if ours.suffix == '.html' else sheet_pdf)(ours)
     readings, unread = original(originals, start)
     results = [(name, compare(text, reading)) for name, reading in readings.items()]
     name, differences = min(results, key=lambda r: sum((len(f.get('original_text', '')) + len(f['text']) for f in r[1])))
-    entries = settled_entries(notes_of(ours))
+    entries = settled_entries(notes if notes is not None else notes_of(ours))
     unseen = [{'kind': 'missing', 'original': f"{e['file']} p.{e['page']} picture", 'original_text': w, 'text': ''} for e in entries if e['kind'] == 'picture' for w in e.get('words', []) if squeeze(w) not in text.text]
     still, done = _settle([*findings, *differences, *unread, *unseen], entries)
     if not readings[name].text:
@@ -624,7 +624,7 @@ def _quote_borders(reading, pattern):
         start = end
 
 
-def check_quotes(ours, originals, start=''):
+def check_quotes(ours, originals, start='', *, notes=None):
     readings, _ = original(originals, start)
     cells = [(n, squeeze(value)) for n, value in cells_of(ours)]
     findings, k = ([], 0)
@@ -657,22 +657,21 @@ def check_quotes(ours, originals, start=''):
         k += step
     if not cells:
         findings.append({'kind': 'no column', 'ours': Path(ours).name, 'text': 'no specification column was found'})
-    still, done = _settle(findings, settled_entries(notes_of(ours)))
+    still, done = _settle(findings, settled_entries(notes if notes is not None else notes_of(ours)))
     return (still, done, {'starts_at': start or None, 'cells': len(cells), 'note': 'quotes only: this says nothing about completeness'})
 
-def validate(mode, ours, originals, start='', keep=True):
+def validate(mode, ours, originals, start='', keep=True, *, notes=None):
     ours, originals = (Path(ours).resolve(), [Path(p).resolve() for p in originals])
     if ours in originals or digest(ours) in map(digest, originals):
         raise ValueError('our file and the original are the same file')
-    still, done, facts = (check_sheet if mode == 'sheet' else check_quotes)(ours, originals, start)
+    notes = notes if notes is not None else notes_of(ours)
+    still, done, facts = (check_sheet if mode == 'sheet' else check_quotes)(ours, originals, start, notes=notes)
     printed = printed_version(ours)
     still = [*still, *(version_findings(ours, printed) if mode == 'sheet' else [])]
-    notes = notes_of(ours)
     record = {'result': 'FAIL' if still else 'PASS', 'mode': mode, 'version': printed, 'file': str(ours), 'sha256': digest(ours), 'originals': [{'file': str(p), 'sha256': digest(p)} for p in originals], 'settled': done, 'notes': str(notes) if notes.is_file() else None, 'settled_sha256': digest(notes) if notes.is_file() else None, 'findings': still, 'validator': version(), 'time': datetime.now().astimezone().isoformat(timespec='seconds'), **facts}
-    if not keep:
-        return record
-    store().mkdir(parents=True, exist_ok=True)
-    (store() / (record['sha256'] + '.json')).write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding='utf-8')
+    if keep:
+        store().mkdir(parents=True, exist_ok=True)
+        (store() / (record['sha256'] + '.json')).write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding='utf-8')
     return record
 
 def why_not(path):

@@ -5,11 +5,12 @@ import os
 import subprocess
 import tempfile
 from datetime import datetime, timedelta, timezone
+from glob import escape, glob
 from pathlib import Path
 
 import yaml
 
-from . import storage, verify, verify_sheet
+from . import storage, verify
 from ._times import parse_iso_time
 
 CHECK_ERRORS = (
@@ -33,6 +34,47 @@ def _path(root, value):
     return (root / Path(value).expanduser()).resolve()
 
 
+def _newest(root, value):
+    path = _path(root, value)
+    if path.is_file() or not any(sign in value for sign in "*?["):
+        return path
+    pattern = Path(value).expanduser()
+    absolute = str(pattern) if pattern.is_absolute() else f"{escape(str(root))}/{pattern}"
+    matches = (Path(name) for name in glob(absolute))
+    files = [file for file in matches if file.is_file()]
+    if not files:
+        raise ValueError(f"no files match: {value}")
+    return max(files, key=lambda file: (file.stat().st_mtime_ns, str(file))).resolve()
+
+
+def _check_scope(item):
+    mode, start = item.get("mode", "sheet"), item.get("start", "")
+    if mode not in ("sheet", "quotes"):
+        raise ValueError("use sheet or quotes for mode")
+    if not isinstance(start, str):
+        raise ValueError("give start as text from the originals")
+    return mode, start
+
+
+def _result(record):
+    status = record["result"]
+    if status == "PASS" and (record.get("mode") == "quotes" or record.get("starts_at")):
+        return "PARTIAL"
+    return status
+
+
+def _built_notes(item, root, ours):
+    if "built" not in item:
+        return None
+    built = _path(root, item["built"])
+    beside = Path(str(ours) + ".settled.json")
+    if beside.is_file():
+        return beside
+    if built.is_file() and verify.digest(built) == verify.digest(ours):
+        return Path(str(built) + ".settled.json")
+    return beside
+
+
 def _listed(config, root):
     entries, stopped, active = [], set(), set()
     sheets = config.get("sheets")
@@ -53,10 +95,13 @@ def _listed(config, root):
                 if not isinstance(reason, str) or not reason.strip():
                     raise ValueError("give a reason for stopped")
                 if item.get("ours"):
-                    stopped.add(_path(root, item["ours"]))
+                    try:
+                        stopped.add(_newest(root, item["ours"]))
+                    except ValueError:
+                        pass
                 entries.append(_entry("STOPPED", name, reason))
                 continue
-            ours = _path(root, item.get("ours"))
+            ours = _newest(root, item.get("ours"))
             active.add(ours)
             originals = item.get("originals")
             if not isinstance(originals, list) or not originals:
@@ -71,13 +116,16 @@ def _listed(config, root):
             for path in [ours, *paths]:
                 if not path.is_file():
                     raise ValueError(f"missing file: {path.name}")
-            record = verify_sheet(ours, paths)
-            detail = (
-                f"{len(record['findings'])} verification findings"
-                if record["result"] != "PASS"
-                else ""
-            )
-            entries.append(_entry(record["result"], name, detail))
+            mode, start = _check_scope(item)
+            notes = _built_notes(item, root, ours)
+            record = verify.validate(mode, ours, paths, start, notes=notes)
+            status = _result(record)
+            scope = "quotes only" if mode == "quotes" else ""
+            if start:
+                scope = ", ".join(filter(None, (scope, f"from {start!r}")))
+            findings = f"{len(record['findings'])} verification findings" if status == "FAIL" else ""
+            detail = "; ".join(filter(None, (findings, scope)))
+            entries.append(_entry(status, name, detail))
         except CHECK_ERRORS as error:
             entries.append(_entry("FAIL", name, str(error)))
     return entries, stopped - active
@@ -149,17 +197,22 @@ def _report_path():
     return storage.home() / "check-all.json"
 
 
+def _config():
+    path = storage.home() / "sheets.yaml"
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(config, dict):
+        raise ValueError("expected a mapping with a sheets list")
+    return config, path.parent
+
+
 def run():
-    config_file = storage.home() / "sheets.yaml"
     try:
-        config = yaml.safe_load(config_file.read_text(encoding="utf-8"))
-        if not isinstance(config, dict):
-            raise ValueError("expected a mapping with a sheets list")
+        config, root = _config()
     except (OSError, ValueError, yaml.YAMLError) as error:
         entries = [_entry("FAIL", "sheets.yaml", str(error))]
     else:
-        entries, stopped = _listed(config, config_file.parent)
-        entries.extend(_scan(config, config_file.parent, stopped))
+        entries, stopped = _listed(config, root)
+        entries.extend(_scan(config, root, stopped))
 
     report = {
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -195,7 +248,7 @@ def last():
                     isinstance(item.get(key), str)
                     for key in ("status", "name", "detail")
                 )
-                and item["status"] in {"PASS", "FAIL", "STOPPED"}
+                and item["status"] in {"PASS", "PARTIAL", "FAIL", "STOPPED"}
                 for item in entries
             )
         ):
@@ -211,3 +264,46 @@ def last():
     if datetime.now(timezone.utc) - stamp > timedelta(hours=26):
         entries.insert(0, _entry("FAIL", "last run", "older than 26 hours"))
     return report
+
+
+def _table_row(item, root, index):
+    row = dict(name=f"entry {index}", file=None, number=None, stamp=None,
+               specification=None, result="UNCHECKED", checked=None)
+    try:
+        if not isinstance(item, dict):
+            raise ValueError("give each sheet a name and file")
+        row.update(name=item.get("name") or row["name"], file=item.get("ours"))
+        if "stopped" in item:
+            row["result"] = "STOPPED"
+        if not row["file"] and row["result"] == "STOPPED":
+            return row
+        ours = _newest(root, row["file"])
+        row["file"] = str(ours)
+        if not ours.is_file():
+            if row["result"] != "STOPPED":
+                row["result"] = "MISSING"
+            return row
+        saved = verify.store() / f"{verify.digest(ours)}.json"
+        if not saved.is_file():
+            return row
+        record = verify._read_saved_record(saved)
+        printed = record.get("version") or {}
+        row.update(number=printed.get("number"), stamp=printed.get("stamp"),
+                   specification=printed.get("specification"), checked=record["time"])
+        if row["result"] != "STOPPED":
+            mode, start = _check_scope(item)
+            if (record.get("mode"), record.get("starts_at") or "") == (mode, start):
+                row["result"] = _result(record)
+    except (ValueError, OSError, KeyError, TypeError, AttributeError) as error:
+        if row["result"] != "STOPPED":
+            row["result"] = f"ERROR: {error}"
+    return row
+
+
+def table():
+    """Return one row per configured sheet using the saved record for its bytes."""
+    config, root = _config()
+    sheets = config.get("sheets")
+    if not isinstance(sheets, list):
+        raise ValueError("list sheets in sheets.yaml")
+    return [_table_row(item, root, index) for index, item in enumerate(sheets, 1)]

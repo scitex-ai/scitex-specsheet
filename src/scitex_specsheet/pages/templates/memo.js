@@ -251,6 +251,7 @@
         if (!party()) return askWho("ここで、どちらの会社かを選ぶと、編集できます。");
         const box = document.createElement("textarea");
         const editDraft = draftKey(isRowNote(item) ? rowScope : scope, ["edit", item.id, item.rev, item.row]);
+        const editor = document.createElement("div");
         box.value = readDraft(editDraft)?.text ?? item.text;
         box.oninput = () => writeDraft(editDraft, {text:box.value});
         box.rows = item.text.split("\n").length+1;
@@ -259,7 +260,7 @@
           if (!box.isConnected) return;
           const text = box.value.trim();
           writeDraft(editDraft, null);
-          box.remove();
+          editor.remove();
           if (text && text !== item.text) keepNote(item, text); else render();
         }
         box.onkeydown = e => {
@@ -269,8 +270,16 @@
             finish();
           }
         };
-        saveOnEditorExit(box, finish);
-        body.replaceWith(box);
+        const recovery = draftRecovery(editDraft, saved => {
+          if (box.value !== item.text) return false;
+          box.value = saved.text;
+          box.focus();
+          return true;
+        });
+        editor.append(box);
+        if (recovery) editor.append(recovery);
+        saveOnEditorExit(editor, finish);
+        body.replaceWith(editor);
         box.focus();
       };
       body.onclick = edit;

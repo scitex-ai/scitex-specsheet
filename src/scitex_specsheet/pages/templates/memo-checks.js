@@ -366,6 +366,14 @@
     entry.value = unfinished.text;
     start(unfinished.point);
   }
+  const filmRecovery = draftRecovery(filmDraft, saved => {
+    if (entry.value || !saved.point) return false;
+    entry.value = saved.text;
+    start(saved.point);
+    entry.focus();
+    return true;
+  });
+  if (filmRecovery) entry.after(filmRecovery);
   render();
   applyParty();
   let polling = false;

@@ -50,6 +50,13 @@
       show();
     }
     box.oninput = () => writeDraft(rowDraft, box.value ? {text:box.value} : null);
+    const recovery = draftRecovery(rowDraft, saved => {
+      if (box.value) return false;
+      box.value = saved.text;
+      show();
+      box.focus();
+      return true;
+    });
     const close = () => {
       writeDraft(rowDraft, null);
       box.value = "";
@@ -82,6 +89,7 @@
     };
     form.append(box, save, hint);
     owner.append(add, form, status, history);
+    if (recovery) owner.insertBefore(recovery, form);
     row.append(owner);
     rowMemos.set(key, {history, status});
   }

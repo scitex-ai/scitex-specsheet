@@ -157,6 +157,38 @@ def test_saving_in_one_tab_keeps_the_other_tabs_draft(paper, browser_page):
     assert draft == "Compare the print"
 
 
+def test_can_copy_a_row_draft_left_by_an_interrupted_tab(paper, browser_page):
+    # Arrange
+    folder, _ = paper
+    page = browser_page
+    address = (folder / "index.html").as_uri()
+    page.goto(address)
+    open_memo(page).fill("Still checking the lamp")
+    key = page.evaluate("""() => {
+        const open = Object.keys(localStorage).find(
+            key => key.startsWith("specsheet-note-draft/") && key.includes("/open/")
+        );
+        const interrupted = open.replace(/\/open\/[^/]+$/, "/open/interrupted");
+        localStorage.setItem(interrupted, localStorage.getItem(open));
+        localStorage.removeItem(open);
+        return interrupted;
+    }""")
+
+    # Act
+    page.reload()
+    picker = page.locator(".rowMemo details").first
+    picker.locator("summary").click()
+    picker.get_by_role("button", name="Still checking the lamp").click()
+    state = (
+        page.locator(".rowMemo textarea:visible").input_value(),
+        page.evaluate("(key) => JSON.parse(localStorage.getItem(key)).text", key),
+        page.locator(".rowMemoHistory p").count(),
+    )
+
+    # Assert
+    assert state == ("Still checking the lamp", "Still checking the lamp", 0)
+
+
 def test_row_memo_prints_with_its_row(paper, browser_page):
     # Arrange
     folder, lang = paper

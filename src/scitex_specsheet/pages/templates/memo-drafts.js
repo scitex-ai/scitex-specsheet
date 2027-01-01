@@ -29,6 +29,31 @@
       }
     } catch { temporary = true; }
   }
+  function draftRecovery(key, restore) {
+    const picker = document.createElement("details");
+    const heading = document.createElement("summary");
+    const japanese = document.documentElement.lang === "ja";
+    heading.textContent = japanese ? "保存された下書きをコピー" : "Copy a saved draft";
+    picker.append(heading);
+    try {
+      for (const savedKey of Object.keys(localStorage)) {
+        if (savedKey === openKey(key) || !savedKey.startsWith(key + "/open/")) continue;
+        const draft = JSON.parse(localStorage.getItem(savedKey));
+        if (!draft?.text) continue;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = draft.text.length > 60 ? draft.text.slice(0, 57) + "…" : draft.text;
+        button.onclick = () => {
+          // The other tab may still be open. Copy only on request and leave its draft intact.
+          if (!restore(draft)) return;
+          writeDraft(key, draft);
+          picker.remove();
+        };
+        picker.append(button);
+      }
+    } catch { temporary = true; }
+    return picker.childElementCount > 1 ? picker : null;
+  }
   window.addEventListener("pagehide", event => {
     if (event.persisted) return;
     for (const key of ownedDrafts) {

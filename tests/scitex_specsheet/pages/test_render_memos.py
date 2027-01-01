@@ -62,7 +62,7 @@ def test_escape_does_not_leave_the_memo_during_conversion(
     ) == (True, "Still composing")
 
 
-def test_leaving_the_page_after_escape_discards_an_unsaved_memo(
+def test_leaving_the_page_after_escape_keeps_the_memo(
     job, draft, browser_page
 ):
     # Arrange
@@ -78,7 +78,9 @@ def test_leaving_the_page_after_escape_discards_an_unsaved_memo(
     page.reload()
 
     # Assert
-    assert (entry.input_value(), memo_records(page)) == ("", before)
+    after = memo_records(page)
+    assert (entry.input_value(), len(after) - len(before)) == ("", 1)
+    assert "Still a draft" in str(after)
 
 
 @pytest.mark.parametrize(

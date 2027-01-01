@@ -58,6 +58,8 @@ function setupMemoEditor({refresh, clear, record, askWho}) {
   entry.onblur = () => {
     if (!leavingByEscape && !fullscreenNote() && document.activeElement !== entry) save(false);
   };
+  // Escape leaves text in the box without the focus; keep it when the page closes.
+  window.addEventListener("pagehide", () => { if (entry.value) save(false); });
   byId("saveSeparate").onclick = () => save(true);
   entry.onkeydown = e => {
     if (e.isComposing || e.keyCode === 229) return;

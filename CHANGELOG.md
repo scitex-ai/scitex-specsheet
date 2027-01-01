@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- Check joined and continued row numbers in their own specification section.
+  Label and verify a list item with the optional row field `item`.
+
 ## [0.6.0]
 
 - Open the original PDF from a page mark and highlight the quoted lines.

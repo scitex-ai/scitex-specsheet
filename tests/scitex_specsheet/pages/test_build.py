@@ -322,7 +322,7 @@ def test_completed_sheet_without_video_builds_and_exports(tmp_path, video):
     ]
     for item in rows:
         item.pop("clips")
-    (src / "spec.md").write_text("\n\n".join(item["spec"] for item in rows))
+    (src / "spec.md").write_text("\n\n".join(f"{item['ref']} {item['spec']}" for item in rows))
     case = {
         "spec_text": "spec.md",
         "client": "Example Library",

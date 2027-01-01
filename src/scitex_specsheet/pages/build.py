@@ -20,7 +20,8 @@ from ._case import (
     read_object,
     require,
 )
-from ._case_fields import unknown_fields
+from ._case_fields import required_text as fields
+from ._case_fields import row_item, unknown_fields
 from ._credit import check_credit_icon
 from ._excerpt_html import shared_source_pdfs
 from ._matching_lists import prepare_lists, report_statements
@@ -35,16 +36,6 @@ from .quotes import check_verbatim, picture_entries, quote_report
 from .result_links import result_files, wording_text
 from .render import WALKTHROUGH, outputs, row_was
 from .results import render_results
-
-
-def fields(obj, names, where):
-    require(isinstance(obj, dict), f"{where} must be a JSON object")
-    for name in names.split():
-        value = obj.get(name)
-        require(
-            isinstance(value, str) and value.strip(),
-            f"{where}.{name} must be non-empty text",
-        )
 
 
 def check_proof(entry, where):
@@ -181,6 +172,7 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
     ids = set()
     for i, row in enumerate(case["rows"]):
         fields(row, "group ref source spec status", f"row {i}")
+        row_item(row, f"row {i}")
         if draft or row.get("statements"):
             require(
                 isinstance(row.get("implementation"), str),

@@ -11,6 +11,7 @@ import pytest
 from test_render_agreed import browser_page, print_text
 
 from scitex_specsheet.pages import build
+from scitex_specsheet.pages._table import row_keys
 from scitex_specsheet.pages.readability import read
 from scitex_specsheet.versions import Store
 
@@ -51,7 +52,7 @@ def paper(tmp_path, request):
         "rows": rows,
     }
     (src / "spec.md").write_text(
-        "\n\n".join(row["spec"] for row in rows), encoding="utf-8"
+        "\n\n".join(f"{row['ref']} {row['spec']}" for row in rows), encoding="utf-8"
     )
     (src / "case.json").write_text(json.dumps(case), encoding="utf-8")
     build.run(tmp_path, True)
@@ -325,4 +326,70 @@ def test_row_memo_can_be_edited_with_film_then_return_to_row(paper, browser_page
         True,
         [MEMO, updated],
         updated,
+    )
+
+
+def test_saved_review_stays_with_a_renumbered_row(paper, browser_page):
+    # Arrange
+    folder, _ = paper
+    src = folder / "src"
+    case_path = src / "case.json"
+    case = json.loads(case_path.read_text(encoding="utf-8"))
+    case["version"] = "Version v1.0 2030-01-01 09:00"
+    check = "表示した"
+    for row in case["rows"]:
+        row["checks"] = [check]
+    first = case["rows"][0]
+    case_path.write_text(json.dumps(case), encoding="utf-8")
+    build.run(folder, True)
+    page = browser_page
+    address = (folder / "index.html").as_uri()
+    page.goto(address)
+    old = page.locator("article[data-row]").first.get_attribute("data-row")
+    page.locator('.party label:has(input[value="vendor"])').click()
+    page.evaluate(
+        """({row, check, original}) => {
+          const prefix = document.querySelector('#notebook').dataset.prefix;
+          const records = [
+            {kind: "confirm", item: check, on: true},
+            {kind: "text", from: original, text: "Display tested."},
+            {id: 1, rev: 1, time: 0, file: "", chapter: "1", text: "Memo from first reading."},
+          ];
+          for (const [i, record] of records.entries()) {
+            localStorage.setItem(prefix + i, JSON.stringify({
+              row, date: "2030-01-01T10:00:00Z", party: "vendor", ...record
+            }));
+          }
+        }""",
+        {"row": old, "check": check, "original": first["implementation"]},
+    )
+    case["version"] = "Version v1.1 2030-01-02 09:00"
+    first.update(ref="1(1)", item=1)
+    new = row_keys([first])[0]
+    (src / "row_was.json").write_text(json.dumps({old: new}), encoding="utf-8")
+    source = src / "spec.md"
+    original = source.read_text(encoding="utf-8")
+    source.write_text(original.replace("1 ", "1\n(1)\n• ", 1), encoding="utf-8")
+    case_path.write_text(json.dumps(case), encoding="utf-8")
+
+    # Act
+    build.run(folder, True)
+    count = build.lint(folder)
+    page.reload()
+    renumbered = page.locator(f'article[data-row="{new}"]')
+    result = (
+        count,
+        renumbered.locator("ul.checks input").first.is_checked(),
+        renumbered.locator(".rowMemoHistory p").inner_text(),
+        renumbered.locator(".own p").first.inner_text(),
+        renumbered.locator(".cellHead sup").inner_text(),
+    )
+
+    # Assert
+    assert result == (
+        24,
+        True,
+        "Memo from first reading.",
+        "Display tested.",
+        {"ja": "1 つ目", "en": "item 1"}[case["lang"]],
     )

@@ -98,6 +98,7 @@ scitex-specsheet page export "$demo" --zip "$demo-sheet.zip"
 | `chapters` | First at 0, ascending; must include every clip start in the main video |
 | `version` | Printed on the page; required when rows have checks |
 | row `checks`, `every_row` | Tick boxes. All rows have `checks` or none; in Japanese pages items are in the past tense |
+| row `item` | List position within the row number, starting at 1 |
 | row `capability`, `capability_source` | An extra column |
 | `order` | `spec`, `video` or `stacked` |
 | `column_labels`, `tab`, `notes`, `default_rate` | Headings, tab name, footer, starting speed |
@@ -131,6 +132,19 @@ Build checks fields, clip times and pictures. Lint and export also check
 `spec` and `proposal` against source words, ignoring whitespace, and require
 each `ref` in the specification and each `spec_pictures` word in a row.
 Use `sheet validate` to fail on source text omitted from the page.
+
+Use the source's number in `ref`. If heading `5` contains `(1)`, write
+`"ref": "5(1)"`. Full-width and half-width digits and brackets match in the
+number. Circled digits keep their own meaning. Keep the quoted words as printed.
+For two rows under the same number, put the earlier quote first. For the third
+entry of a list under that number, add `"item": 3`. If lint cannot read the
+list, it gives a hint.
+
+If you change an existing row's `ref`, keep its ticks, memos and edits with
+`row_was.json` beside `case.json`. Find the old and new row names in the
+`data-row` attributes of the two built pages. Use the old name as the JSON
+key and the new name as its value. A row name still used by another current
+row cannot be redirected.
 
 ## Readability hints
 

@@ -61,6 +61,11 @@ def row_was(src, rows):
                 f"{path}: use a row name or a version map for {old}",
             )
         if new and (isinstance(new, dict) or new in known):
+            targets = new.values() if isinstance(new, dict) else (new,)
+            require(
+                old not in known or all(target == old for target in targets),
+                f"{path}: {old} still belongs to a current row and cannot point to another",
+            )
             found[old] = new
     return found
 

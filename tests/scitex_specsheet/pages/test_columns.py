@@ -816,8 +816,8 @@ def test_japanese_column_defaults():
     assert names == ["Requirements", "技術裏付け等", "実装等"]
 
 
-@pytest.mark.parametrize("width", [1440, 1280, 390])
-def test_long_heading_is_readable_in_six_columns(tmp_path, browser_page, width):
+@pytest.mark.parametrize("width", [1_440, 1_280, 390])
+def test_japanese_heading_stays_within_its_column(tmp_path, browser_page, width):
     # Arrange
     case = sheet()
     case["lang"] = "ja"
@@ -846,7 +846,8 @@ def test_long_heading_is_readable_in_six_columns(tmp_path, browser_page, width):
       const range = document.createRange();
       range.selectNodeContents(name);
       const area = cell.getBoundingClientRect();
-      const controls = [...cell.querySelectorAll("[data-fold]:not([hidden])")]
+      const controls = [...cell.querySelectorAll("[data-fold]")]
+        .filter(button => getComputedStyle(button).opacity !== "0")
         .map(button => button.getBoundingClientRect());
       return !label.classList.contains("iconOnly") &&
         Array.from(range.getClientRects()).every(rect =>
@@ -888,3 +889,108 @@ def test_renamed_column_still_reads_saved_implementation(tmp_path, browser_page)
 
     # Assert
     assert result == (1, "The green lamp was tested.")
+
+
+@pytest.mark.parametrize("width", [1_280, 1_600, 1_920])
+@pytest.mark.parametrize("video_open", [False, True])
+@pytest.mark.parametrize(
+    "lang,title",
+    [
+        ("en", "Specification for the accessibility of the public information display"),
+        ("ja", "窓口の案内画面を使う人のための仕様書と表示項目の確認事項"),
+    ],
+)
+def test_a_narrow_heading_hides_arrows_then_truncates_on_one_line(
+    tmp_path, browser_page, width, video_open, lang, title
+):
+    # Arrange
+    case = sheet()
+    case["lang"] = lang
+    case["video"] = "demo.mp4" if video_open else ""
+    case["capability_open"] = True
+    case["columns"] = [
+        choice("spec", title),
+        choice("proposal", "Proposal"),
+        choice("implementation", "Work"),
+        choice("proof", "Evidence"),
+        choice("checks", "Checks"),
+    ] + ([choice("video", "Film")] if video_open else [])
+    for name, data in outputs(case, {}).items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+    browser_page.set_viewport_size({"width": width, "height": 850})
+    browser_page.goto((tmp_path / "index.html").as_uri())
+    heading = browser_page.locator(".columns [data-column=spec]")
+
+    # Act
+    browser_page.wait_for_function(
+        'document.querySelector(".columns [data-column=spec]").classList.contains("titleTight")'
+    )
+    measurements = heading.evaluate('''cell => {
+        const label = cell.querySelector(".label");
+        const name = label.lastElementChild;
+        const style = getComputedStyle(name);
+        const arrows = [...cell.querySelectorAll("[data-fold]")];
+        return [
+          label.title,
+          name.scrollWidth > name.clientWidth && style.textOverflow === "ellipsis",
+          name.clientHeight <= Math.ceil(parseFloat(style.lineHeight)),
+          arrows.map(button => getComputedStyle(button).opacity),
+          arrows.map(button => button.tabIndex),
+        ];
+    }''')
+    browser_page.screenshot(path=str(tmp_path / "narrow-heading.png"))
+
+    # Assert
+    assert measurements == [title, True, True, ["0", "0"], [0, 0]]
+
+
+@pytest.mark.parametrize(
+    "work,proof,line",
+    [
+        ("Shown.", "Seen.", "p"),
+        ("- [x] Shown.", "- [x] Seen.", ".points > li"),
+    ],
+)
+def test_first_line_of_evidence_aligns_with_work_and_ticks(
+    tmp_path, browser_page, work, proof, line
+):
+    # Arrange
+    case = sheet()
+    case["capability_open"] = True
+    case["columns"] = [
+        choice(key, key) for key in ("spec", "proposal", "implementation", "proof", "checks")
+    ]
+    case["rows"][0].update(implementation=work, proof=proof)
+    for name, data in outputs(case, {}).items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+    browser_page.goto((tmp_path / "index.html").as_uri())
+    row = browser_page.locator("article").first
+    selectors = [
+        "[data-column=spec] .cellBody",
+        "[data-column=proposal] .cellBody > p",
+        f"[data-column=implementation] .cellBody {line}",
+        f"[data-column=proof] .cellBody {line}",
+        ".checks li:first-child label span",
+    ]
+
+    # Act
+    spread = row.evaluate('''(row, selectors) => {
+        const tops = selectors.map(selector => {
+          const element = row.querySelector(selector);
+          const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+          let text;
+          while ((text = walker.nextNode()) && !text.textContent.trim()) {}
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          return range.getClientRects()[0].top;
+        });
+        return Math.max(...tops) - Math.min(...tops);
+    }''', selectors)
+    browser_page.screenshot(path=str(tmp_path / "aligned-proof.png"))
+
+    # Assert
+    assert spread <= 1

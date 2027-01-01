@@ -1,6 +1,12 @@
 .columnPrint{display:none}
 @media screen{
- .columns>[data-column]:not(.folded):has(>[data-side=right][hidden]){padding-right:10px}
+ .columns>[data-column] .label{white-space:nowrap;max-width:100%}
+ .columns>[data-column] .label>span{overflow:hidden;overflow-wrap:normal;text-overflow:ellipsis}
+ .columns>[data-column].titleTight:not(.folded){padding-inline:6px}
+ .columns .titleTight>[data-fold]:not(:focus-visible){opacity:0;pointer-events:none}
+ .columns .titleTight>[data-fold]:focus-visible{z-index:1;background:#142F49}
+ [data-column="proof"]>.cellBody>.proof{display:flow-root;margin:0;padding:0}
+ [data-column="proof"]>.cellBody>.proof>:first-child{margin-top:4px}
 }
 @media print{
  @page{size:A4 landscape;margin:10mm}

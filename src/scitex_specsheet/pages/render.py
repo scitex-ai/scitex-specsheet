@@ -395,7 +395,9 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         )
     if columns:
         files["src/viewer.js"] = column_viewer(
-            files["src/viewer.js"], (TEMPLATE / "column-folds.js").read_bytes()
+            files["src/viewer.js"],
+            (TEMPLATE / "column-folds.js").read_bytes(),
+            agreements=agreements,
         )
     if client:  # a client's copy carries no comments
         files = {name: bare(name, data) for name, data in files.items()}

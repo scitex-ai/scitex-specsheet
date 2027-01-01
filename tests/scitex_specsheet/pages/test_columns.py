@@ -97,6 +97,20 @@ def test_capability_can_link_to_a_page_in_supporting_material():
     assert 'href="src/example.pdf#page=3"' in html
 
 
+def test_changed_viewer_anchor_stops_the_build():
+    from scitex_specsheet.pages.columns import column_viewer
+    from scitex_specsheet.pages.render import page_file
+
+    # Arrange
+    script = page_file("viewer.js", "en").replace(
+        "function glide(i, change)", "function glide(index, change)"
+    )
+
+    # Act / Assert
+    with pytest.raises(ValueError, match="function glide"):
+        column_viewer(script.encode(), b"")
+
+
 @pytest.mark.parametrize(
     "lang,draft,client,expected",
     [

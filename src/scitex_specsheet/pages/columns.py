@@ -78,8 +78,8 @@ def column_headers(html, columns, lang, open_capability):
     nav = "".join(
         f"<button>{escape(column['label'])}</button>" for column in text_columns
     )
-    html = re.sub(
-        r"(<nav\b[^>]*>).*?(</nav>)", lambda m: m[1] + nav + m[2], html, count=1
+    html = replace_anchor(
+        html, re.compile(r"(<nav\b[^>]*>)[^\n]*?(</nav>)"), lambda m: m[1] + nav + m[2]
     )
     heads = []
     for index, column in enumerate(text_columns):
@@ -92,31 +92,31 @@ def column_headers(html, columns, lang, open_capability):
         heads.append(
             f"<div {attributes}>{fold(index, 'left', label, lang)}{escape(label)}</div>"
         )
-    start = html.index('<div class="columns">') + len('<div class="columns">')
-    end = html.index("</div></div>\n", start)
-    html = html[:start] + "".join(heads) + html[end:]
+    html = replace_anchor(
+        html,
+        re.compile(r'(<div class="columns">\n).*?(\n</div></div>\n)', re.DOTALL),
+        lambda m: m[1] + "".join(heads) + m[2],
+    )
     if columns[-1]["key"] == "video":
         label = columns[-1]["label"]
         video = escape(label) + fold(len(text_columns), "right", label, lang)
         attributes = print_attributes(columns[-1])
-        html = re.sub(
-            r'<div class="videoHead">.*?</div>',
-            lambda _: f'<div class="videoHead" {attributes}>{video}</div>',
+        html = replace_anchor(
             html,
-            count=1,
+            re.compile(r'<div class="videoHead">[^\n]*?</div>'),
+            lambda _: f'<div class="videoHead" {attributes}>{video}</div>',
         )
     else:
-        html = html.replace(
+        html = replace_anchor(
+            html,
             "</head>",
             "<style>aside,#split,#memo{display:none!important}</style></head>",
-            1,
         )
     names = escape(" / ".join(column["label"] for column in text_columns))
-    return re.sub(
-        r'(?<=class="sheet" tabindex="0" aria-label=")[^"]*',
-        lambda _: names,
+    return replace_anchor(
         html,
-        count=1,
+        re.compile(r'(?<=class="sheet" tabindex="0" aria-label=")[^"]*'),
+        names,
     )
 
 
@@ -134,51 +134,65 @@ def print_attributes(column):
     return f'data-column="{key}" data-label="{label}" data-print="{printed}"'
 
 
-def column_viewer(script, folds):
+def replace_anchor(text, anchor, replacement, *, expected=1):
+    """Refuse to build when a template edit removes or duplicates an anchor."""
+    pattern = (
+        re.compile(re.escape(anchor)) if isinstance(anchor, (str, bytes)) else anchor
+    )
+    edited, count = pattern.subn(
+        lambda match: replacement(match) if callable(replacement) else replacement,
+        text,
+    )
+    name = anchor if isinstance(anchor, (str, bytes)) else pattern.pattern
+    require(
+        count == expected,
+        f"column template anchor {name!r}: expected {expected}, found {count}",
+    )
+    return edited
+
+
+def column_viewer(script, folds, *, agreements=False):
     """Adapt the shared viewer only for configured columns."""
-    start = script.index(b"const labels = ")
-    end = script.index(b"const VIDEO = ", start)
-    script = (
-        script[:start]
-        + (
-            b'const labels = [...document.querySelectorAll("nav button")].map(b => b.textContent)\n'
-            b'  .concat(document.querySelector(".videoHead").childNodes[0].textContent);\n'
-        )
-        + script[end:]
+    script = replace_anchor(
+        script,
+        re.compile(
+            rb'^const labels = \[\.\.\.document\.querySelectorAll\("nav button"\)\]'
+            rb'\.map\(b => b\.textContent\)\.concat\("[^"]+"\);$',
+            re.MULTILINE,
+        ),
+        b'const labels = [...document.querySelectorAll("nav button")].map(b => b.textContent)\n'
+        b'  .concat(document.querySelector(".videoHead").childNodes[0].textContent);',
     )
-    start = script.index(b"const kinds = ")
-    end = script.index(b"\n", script.index(b"const weights = ", start))
-    script = (
-        script[:start]
-        + (
-            b'const kinds = [...document.querySelectorAll(".columns>[data-column]")]\n'
-            b'  .map(cell => cell.dataset.column === "implementation" ? "work" : cell.dataset.column);\n'
-            b"const weights = kinds.map(() => 1);"
-        )
-        + script[end:]
+    script = replace_anchor(
+        script,
+        re.compile(rb"^const kinds = [^\n]+;\nconst weights = [^\n]+;$", re.MULTILINE),
+        b'const kinds = [...document.querySelectorAll(".columns>[data-column]")]\n'
+        b'  .map(cell => cell.dataset.column === "implementation" ? "work" : cell.dataset.column);\n'
+        + b"\n"
+        + folds
+        + b"\nconst weights = kinds.map(() => 1);",
     )
-    script = script.replace(b"const weights = ", folds + b"\nconst weights = ", 1)
-    script = script.replace(
-        b"function layout() {", b"function layout() {\n  rememberFolds();", 1
+    restore = b'if (able && !able.dataset.open) { folded.set(kinds.indexOf("capability"), "left"); layout(); }'
+    edits = (
+        (b"function glide(i, change)", b"function glide(i, change, after)"),
+        (b"function layout() {", b"function layout() {\n  rememberFolds();"),
+        (restore, restore + b"\nrestoreFolds();"),
+        (b"change(); return;", b"change(); after(); return;"),
+        (b"    layout();\n    hold();", b"    layout();\n    hold();\n    after();"),
+        (
+            b"button.onclick = () => glide(i, () => { folded.delete(i); layout(); });",
+            b"button.onclick = e => glide(i, () => { folded.delete(i); layout(); }, "
+            b"() => { if (e.detail === 0) focusFold(i, false); });",
+        ),
+        (
+            b"button.onclick = () => glide(i, () => { folded.set(i, side); layout(); });",
+            b"button.onclick = e => glide(i, () => { folded.set(i, side); layout(); }, "
+            b"() => { if (e.detail === 0) focusFold(i, true); });",
+        ),
+        (b"article a", b"article a[data-time]"),
     )
-    at = script.index(b"\n", script.index(b"if (able && !able.dataset.open)"))
-    script = script[:at] + b"\nrestoreFolds();" + script[at:]
-    script = script.replace(
-        b"function glide(i, change)", b"function glide(i, change, after)"
-    )
-    script = script.replace(b"change(); return;", b"change(); after(); return;", 1)
-    script = script.replace(
-        b"    layout();\n    hold();", b"    layout();\n    hold();\n    after();", 1
-    )
-    script = script.replace(
-        b"button.onclick = () => glide(i, () => { folded.delete(i); layout(); });",
-        b"button.onclick = e => glide(i, () => { folded.delete(i); layout(); }, "
-        b"() => { if (e.detail === 0) focusFold(i, false); });",
-    ).replace(
-        b"button.onclick = () => glide(i, () => { folded.set(i, side); layout(); });",
-        b"button.onclick = e => glide(i, () => { folded.set(i, side); layout(); }, "
-        b"() => { if (e.detail === 0) focusFold(i, true); });",
-    )
-    return script.replace(b"article a", b"article a[data-time]").replace(
-        b".agreement a", b".agreement a[data-time]"
+    for anchor, replacement in edits:
+        script = replace_anchor(script, anchor, replacement)
+    return replace_anchor(
+        script, b".agreement a", b".agreement a[data-time]", expected=int(agreements)
     )

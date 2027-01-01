@@ -425,9 +425,10 @@ def lint(folder, internal=False):
         checkitems.check(folder / WALKTHROUGH, ending)
     count = run(folder, strict_fields=True)
     if not internal:
-        check_wording(wording_text((folder / WALKTHROUGH).read_text(encoding="utf-8")))
         src = folder / "src"
         case = read_object(src / "case.json")
+        html = (folder / WALKTHROUGH).read_text(encoding="utf-8")
+        check_wording(wording_text(html, result_files(case, src)))
         check_proof_file_wording(case, src)
         check_verbatim(case, src)
     return count
@@ -471,7 +472,7 @@ def export(folder, archive, attachments=()):
         result_names=linked,
     )
     html = built[WALKTHROUGH]
-    check_wording(wording_text(html.decode("utf-8")))
+    check_wording(wording_text(html.decode("utf-8"), linked))
     check_proof_file_wording(case, src)
     check_verbatim(case, src)
     media = read_object(src / "media.sha256.json")

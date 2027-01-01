@@ -191,6 +191,30 @@ def test_removed_saved_attachment_can_still_be_exported(job, capsys):
     ) == (False, False, True)
 
 
+def test_export_checks_the_text_of_an_invalid_saved_link(job):
+    # Arrange
+    write_edits(job / "src", ("2030-01-01T00:00:00Z", "[x](c:/社内確認用)"))
+    build.run(job, True)
+    # Act
+    with pytest.raises(ValueError, match="review internal wording: 社内確認用"):
+        # Assert
+        build.export(job, job / "result.zip")
+
+
+def test_export_keeps_a_real_https_link_in_a_saved_edit(job):
+    # Arrange
+    link = "[Reading](https://example.org/社内確認用)"
+    write_edits(job / "src", ("2030-01-01T00:00:00Z", link))
+    build.run(job, True)
+    archive = job / "result.zip"
+    # Act
+    build.export(job, archive)
+    with zipfile.ZipFile(archive) as package:
+        html = package.read("index.html").decode("utf-8")
+    # Assert
+    assert link in html
+
+
 def test_only_newest_saved_edit_supplies_result_files(tmp_path, capsys):
     # Arrange
     case = {"rows": [test_build.row("1.1", "Show the queue number.", 0)]}

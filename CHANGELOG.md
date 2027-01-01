@@ -10,6 +10,9 @@
   results from work and proof, with explicit sharing for exported files.
 - Show clearer column headings and fold controls. Flag combined ticks and ticks
   that state an intention.
+- In fullscreen, the first Escape closes the memo and the second leaves
+  fullscreen, in browsers with Keyboard Lock. Ctrl+M closes the memo in every browser.
+- Show a small SpecSheet credit on the page and in print.
 
 ### Changed
 

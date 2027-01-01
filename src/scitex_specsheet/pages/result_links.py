@@ -33,14 +33,17 @@ def https(target):
     return bool(match and (match[2] is None or 0 < int(match[2]) <= 65_535))
 
 
+def _is_result_link(target, files):
+    name = local_name(target)
+    return https(target) or (name is not None and (files is None or name in files))
+
+
 def link_html(escaped, files=None):
     """Add links to text that is already escaped."""
 
     def anchor(match):
         words, address = match.groups()
-        target = unescape(address)
-        name = local_name(target)
-        if not (https(target) or (name and (files is None or name in files))):
+        if not _is_result_link(unescape(address), files):
             return match[0]
         return f'<a class="resultLink" href="{address}" target="_blank" rel="noopener">{words}</a>'
 
@@ -54,14 +57,18 @@ def words_only(text):
     )
 
 
-def wording_text(html):
+def wording_text(html, files):
     html = re.sub(r'(<a class="resultLink") href="[^"]*"', r"\1", html)
     return re.sub(
         r'(<script type="application/json" id="savedRecords">)(.*?)</script>',
-        lambda match: match[1] + LINK.sub(
-            lambda link: link[1] if _looks_like_address(link[2]) else link[0],
-            match[2],
-        ) + "</script>",
+        lambda match: (
+            match[1]
+            + LINK.sub(
+                lambda link: link[1] if _is_result_link(link[2], files) else link[0],
+                match[2],
+            )
+            + "</script>"
+        ),
         html,
         flags=re.DOTALL,
     )

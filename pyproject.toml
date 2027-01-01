@@ -49,6 +49,7 @@ packages = ["src/scitex_specsheet"]
 exclude = [
     "/docs/scitex-icon-navy-inverted.png",
     "/docs/*.mp4",
+    "/docs/howto_*",
     "/scripts/howto_film",
     "/tests/examples/test_howto_film.py",
 ]

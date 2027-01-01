@@ -30,7 +30,6 @@ from ._table import (
 from .bare import bare
 from .columns import column_headers, column_viewer, configured_columns, default_heading, proof_assets, replace_anchor
 from .english import ITEM_WORDS, translate
-from .result_links import result_files
 
 WALKTHROUGH = "index.html"
 # The former name: kept as a small page that opens the new one.
@@ -198,7 +197,19 @@ def page_file(name, lang):
     return text
 
 
-def outputs(case, rates, saved=(), was=None, client=False, src=None, check_ending="", *, excerpts=None, warn_lists=False):
+def outputs(
+    case,
+    rates,
+    saved=(),
+    was=None,
+    client=False,
+    src=None,
+    check_ending="",
+    *,
+    excerpts=None,
+    warn_lists=False,
+    result_names=None,
+):
     video = case.get("video", "")
     columns = configured_columns(case, Path(src) if src is not None else None)
     filmless = not video
@@ -271,7 +282,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
             f'\n<h2 class="agreementPrintTitle">{toggle}</h2>' if agreements else ""
         ),
         standalone_agreements=(
-            "\n" + render_agreements(standalone, video, lang)
+            "\n" + render_agreements(standalone, video, lang, result_names=result_names)
             if standalone
             else ""
         ),
@@ -333,6 +344,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
                 excerpts.get(k, ()) if f else (),
                 shared=shared,
                 documents=case.get("documents"),
+                result_names=result_names,
             )
             + (
                 render_excerpts(
@@ -344,7 +356,10 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
                 else ""
             )
             + (
-                "\n" + render_agreements(r["agreed"], video, lang, r["ref"])
+                "\n"
+                + render_agreements(
+                    r["agreed"], video, lang, r["ref"], result_names=result_names
+                )
                 if f and r.get("agreed")
                 else ""
             )
@@ -359,8 +374,8 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
         saved=json.dumps(saved, ensure_ascii=False).replace("</", "<\\/"),
         row_was=json.dumps(was or {}, ensure_ascii=False).replace("</", "<\\/"),
     )
-    if files := result_files(case, Path(src)) if src is not None else []:
-        index = f'<script type="application/json" id="resultLinkFiles">{json.dumps(files)}</script>'
+    if result_names:
+        index = f'<script type="application/json" id="resultLinkFiles">{json.dumps(result_names)}</script>'
         html = html.replace("</head>", index + "</head>", 1)
     if columns:
         html = column_headers(html, columns, lang, case)

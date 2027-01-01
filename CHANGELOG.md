@@ -6,10 +6,18 @@
   Unshared PDFs show only the cut-out. Find missing quotes with `page find-quotes`.
 - Build and share sheets without a video. Write memos in the row, or below the
   video when the sheet has one. Save several memos in one fullscreen visit.
-- Follow the current video scene in the table. Link to supporting results from
-  work and proof, and require explicit sharing for each file in the export.
-- Show clearer column headings and fold controls. Report unknown case fields,
-  combined ticks and ticks that state an intention.
+- Follow the current video scene in the table by default. Link to supporting
+  results from work and proof, with explicit sharing for exported files.
+- Show clearer column headings and fold controls. Flag combined ticks and ticks
+  that state an intention.
+
+### Changed
+
+- Lint fails on unknown case fields, including with `--internal`.
+- A configured proof column starts folded.
+- Build warns about invalid result links and shows them as text. Lint and export
+  refuse invalid links in the case. Invalid links in saved edits only warn.
+  Export leaves out their files and uses the latest edit for each row.
 
 ## [0.5.0]
 

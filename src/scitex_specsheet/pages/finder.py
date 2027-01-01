@@ -102,7 +102,7 @@ def _save(path, case):
 
 
 def find(folder, *, write=False, spec=(), proposal=()):
-    """Return a count and row findings. The build owns the excerpt references."""
+    """Return excerpt locations and findings for unresolved rows."""
     path, config = _files(folder)
     case = read_object(path)
     rows, documents = case.get("rows"), case.get("documents", {})
@@ -125,7 +125,7 @@ def find(folder, *, write=False, spec=(), proposal=()):
         else:
             paths, _ = project._sources(path.parent, project._config(config), root)
         readings = {name: _read_pdf(paths, name, pdf) for name in names}
-    count, findings = 0, []
+    matches, findings = [], []
     for row in rows:
         require(isinstance(row, dict), "each row must be an object")
         excerpts = row.get("excerpts", [])
@@ -152,7 +152,14 @@ def find(folder, *, write=False, spec=(), proposal=()):
                 findings.append(f"{label}: {reason}")
                 continue
             row.setdefault("excerpts", []).append({**entry, "column": column})
-            count += 1
-    if write and count:
+            matches.append(
+                {
+                    "row": row.get("ref", "?"),
+                    "column": column,
+                    "file": entry["document"],
+                    "pages": [part["page"] for part in entry["parts"]],
+                }
+            )
+    if write and matches:
         _save(path, case)
-    return count, findings
+    return matches, findings

@@ -27,6 +27,17 @@ def check_wording(text):
     )
 
 
+def read_proof_text(path):
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            return data.decode("cp932")
+        except UnicodeDecodeError:
+            raise ValueError(f"{path.name}: use UTF-8 or CP932 text") from None
+
+
 I_E_KANA = (
     "いきぎしじちぢにひびぴみりえけげせぜてでねへべぺめれ"
     "イキギシジチヂニヒビピミリエケゲセゼテデネヘベペメレ"

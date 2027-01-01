@@ -16,7 +16,7 @@ from ..storage import english_name
 from ._case import PICTURE, TASK, require, say
 from ._matching_lists import BULLET, points, statement_positions
 from ._media import check_picture
-from ._wording import check_wording, completed_forms, loose_match
+from ._wording import check_wording, completed_forms, loose_match, read_proof_text
 from .result_links import result_files, words_only
 
 PICTURES = {".png", ".jpg", ".jpeg", ".svg"}
@@ -25,17 +25,6 @@ TEXT_FILES = {".csv", ".txt"}
 
 def is_text_file(name):
     return Path(name).suffix.lower() in TEXT_FILES
-
-
-def read_proof_text(path):
-    data = path.read_bytes()
-    try:
-        return data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        try:
-            return data.decode("cp932")
-        except UnicodeDecodeError:
-            raise ValueError(f"{path.name}: use UTF-8 or CP932 text") from None
 
 
 def document_settings(documents, name):

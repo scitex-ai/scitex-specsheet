@@ -107,7 +107,6 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
         "case.rows must be a non-empty list of row objects",
     )
     check_proofs(case, src, report=report)
-    result_files(case, src)
     check_ending = check_ending or (case.get("proof_check") or {}).get("check_ending")
     case, _ = prepare_lists(case, columns)
     notes = case.get("notes", [])
@@ -316,7 +315,7 @@ def media_manifest(src, names):
     return (json.dumps(digests, ensure_ascii=False, indent=2) + "\n").encode()
 
 
-def run(folder, build=False, *, strict_fields=False):
+def run(folder, build=False, *, strict_fields=False, warn_links=True):
     """Build or check a page."""
     src = folder / "src"
     require(
@@ -330,6 +329,7 @@ def run(folder, build=False, *, strict_fields=False):
         click.echo(f"Warning: {diagnostic}", err=True)
     ending = checkitems.ending_for(folder)
     rates = validate(case, src, check_ending=ending, report=build)
+    linked = result_files(case, src, strict=not build, warn=warn_links)
     case = render_results(case, src)
     excerpts, references, cutouts = prepare_excerpts(
         case,
@@ -353,6 +353,7 @@ def run(folder, build=False, *, strict_fields=False):
             check_ending=ending,
             excerpts=excerpts,
             warn_lists=build,
+            result_names=linked,
         )
     )
     for name in files:
@@ -371,8 +372,13 @@ def run(folder, build=False, *, strict_fields=False):
                 "recording changed since build: check main and supplemental videos",
             )
         else:
+            actual = path.read_bytes() if path.is_file() else None
+            if name == WALKTHROUGH and actual is not None:
+                # Saved attachments can disappear without changing the sheet.
+                index = rb'<script type="application/json" id="resultLinkFiles">[^<]*</script>'
+                actual, data = re.sub(index, b"", actual), re.sub(index, b"", data)
             require(
-                path.is_file() and path.read_bytes() == data,
+                actual == data,
                 f"{path}: missing or stale. Run scitex-specsheet page build FOLDER again.",
             )
     report_statements(case["rows"])
@@ -388,6 +394,7 @@ def stills(folder):
     require(not src.is_symlink() and not path.is_symlink(), "linked source")
     case = read_object(path)
     validate(case, src, replace_stills=True, check_ending=checkitems.ending_for(folder))
+    result_files(case, src, warn=True)
     clips = [clip for _, _, clips in implementation_parts(case) for clip in clips]
     lengths = {}
     for clip in clips:
@@ -446,9 +453,10 @@ def export(folder, archive, attachments=()):
         case.get("draft") is not True,
         "Finish the draft answers and video, set draft to false in case.json, and rebuild before exporting.",
     )
-    count = run(folder)
+    count = run(folder, warn_links=False)
     ending = checkitems.ending_for(folder)
     rates = validate(case, src, check_ending=ending)
+    linked = result_files(case, src, sharing=True, warn=True)
     rendered = render_results(case, src)
     excerpts, _, _ = prepare_excerpts(rendered, src)
     built = outputs(
@@ -460,6 +468,7 @@ def export(folder, archive, attachments=()):
         src=src,
         check_ending=ending,
         excerpts=excerpts,
+        result_names=linked,
     )
     html = built[WALKTHROUGH]
     check_wording(wording_text(html.decode("utf-8")))
@@ -487,7 +496,7 @@ def export(folder, archive, attachments=()):
         )
     proof_shown, proof_private = export_names(case)
     shown.extend(shared_source_pdfs(excerpts, case.get("documents")))
-    shown.extend(result_files(case, src, sharing=True))
+    shown.extend(linked)
     if "credit_icon" in case:
         shown.append(case["credit_icon"])
     names = [

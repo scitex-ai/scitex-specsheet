@@ -11,7 +11,7 @@ browser_page = test_render_agreed.browser_page
 draft = test_render_agreed.draft
 
 
-def open_follow_page(job, draft, page, width, *, with_checks=False):
+def build_follow_page(job, draft, *, with_checks=False):
     case = draft[1]
     case["lang"] = "en"
     starts = [0, 1, 2, 2, 3, 3.5, 3.6, 3.8]
@@ -33,9 +33,13 @@ def open_follow_page(job, draft, page, width, *, with_checks=False):
     (job / "src/spec.md").write_text(
         "\n".join(row["spec"] for row in case["rows"]), encoding="utf-8"
     )
-    page.emulate_media(reduced_motion="reduce")
     test_render_agreed.write_case(draft)
-    build.run(job, True)
+    return build.run(job, True)
+
+
+def open_follow_page(job, draft, page, width, *, with_checks=False):
+    build_follow_page(job, draft, with_checks=with_checks)
+    page.emulate_media(reduced_motion="reduce")
     page.set_viewport_size({"width": width, "height": 850})
     page.goto((job / "index.html").as_uri())
     page.locator("#player").wait_for(state="visible")

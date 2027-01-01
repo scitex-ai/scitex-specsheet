@@ -35,7 +35,7 @@ def test_preview_does_not_write_case(tmp_path):
     # Assert
     assert (result.exit_code, result.output.strip(), path.read_bytes()) == (
         0,
-        "Would add 1 excerpts.",
+        "Row 1.1 (spec): manual.pdf page 1\nWould add 1 excerpt.",
         before,
     )
 
@@ -61,7 +61,14 @@ def test_json_reports_quote_count_and_findings(tmp_path, flags, written):
         "excerpts" in saved["rows"][0],
     ) == (
         0,
-        {"count": 1, "findings": ["Row 1.2 (spec): quote not found"], "write": written},
+        {
+            "count": 1,
+            "matches": [
+                {"row": "1.1", "column": "spec", "file": "manual.pdf", "pages": [1]}
+            ],
+            "findings": ["Row 1.2 (spec): quote not found"],
+            "write": written,
+        },
         written,
     )
 
@@ -101,11 +108,11 @@ def test_reports_uncertain_rows(tmp_path, pages, reason):
     before = path.read_bytes()
 
     # Act
-    count, findings = find(tmp_path, write=True)
+    matches, findings = find(tmp_path, write=True)
 
     # Assert
-    assert (count, findings, path.read_bytes()) == (
-        0,
+    assert (matches, findings, path.read_bytes()) == (
+        [],
         [f"Row 1.1 (spec): {reason}"],
         before,
     )

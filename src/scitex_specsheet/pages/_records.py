@@ -3,6 +3,19 @@
 from ._case import read_object, require
 
 
+def latest_text_edits(records):
+    """Select the same edit per row as the reader, in timestamp order."""
+    edits = (
+        record
+        for record in records
+        if record.get("kind") == "text" and isinstance(record.get("row"), str)
+    )
+    return {
+        record["row"]: record
+        for record in sorted(edits, key=lambda record: str(record.get("date", "")))
+    }.values()
+
+
 def saved_records(src):
     """Ticks and changed items saved with 共有用に保存 and kept in version control as src/records.json:
     every reader of the next build sees them. The notes in that

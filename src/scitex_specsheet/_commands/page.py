@@ -183,15 +183,31 @@ def page_find_quotes(folder, spec, proposal, write, as_json):
     from ..pages.finder import find
 
     try:
-        count, findings = find(folder, write=write, spec=spec, proposal=proposal)
+        matches, findings = find(folder, write=write, spec=spec, proposal=proposal)
     except (OSError, ValueError) as error:
         raise click.ClickException(str(error)) from error
     if as_json:
-        _json({"count": count, "findings": findings, "write": write})
+        _json(
+            {
+                "count": len(matches),
+                "matches": matches,
+                "findings": findings,
+                "write": write,
+            }
+        )
         return
+    for match in matches:
+        pages = ", ".join(map(str, match["pages"]))
+        label = "page" if len(match["pages"]) == 1 else "pages"
+        click.echo(
+            f"Row {match['row']} ({match['column']}): {match['file']} {label} {pages}"
+        )
     for finding in findings:
         click.echo(finding)
-    click.echo(f"{'Added' if write else 'Would add'} {count} excerpts.")
+    count = len(matches)
+    click.echo(
+        f"{'Added' if write else 'Would add'} {count} {'excerpt' if count == 1 else 'excerpts'}."
+    )
 
 
 @page.command("read", epilog="\b\nExample:\n  $ scitex-specsheet page read reading-sheet")

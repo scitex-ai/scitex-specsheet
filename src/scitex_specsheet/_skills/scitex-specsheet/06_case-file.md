@@ -123,6 +123,8 @@ decided entries and their proof. Clear it to print the sheet for `sheet validate
 
 See [Proof and proposal checks](09_proof-and-checks.md) for proof and check items.
 
+A linked HTML result runs with the rights of the sheet's own address, so link only to HTML files you own.
+
 ## Checks
 
 Build checks fields, clip times and pictures. Lint and export also check

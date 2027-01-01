@@ -1,0 +1,39 @@
+"""Render the source words and optional PDF cut-outs."""
+
+from html import escape
+
+from ._case import say
+
+
+def excerpt_part(part, lang):
+    page = part.get("printed_page") or say(
+        lang, f"PDF {part['page']} ページ", f"PDF page {part['page']}"
+    )
+    label = escape(str(page))
+    quote = escape(part["quote"])
+    status = (
+        ""
+        if part["checked"]
+        else f" <strong>{say(lang, 'プログラムでは未照合', 'not checked by program')}</strong>"
+    )
+    cutout = ""
+    if "picture" in part:
+        button = say(lang, "PDF の切り抜きを表示", "Show PDF cut-out")
+        cutout = (
+            f' <button type="button" class="excerptToggle" aria-expanded="false">{button}</button>'
+            f'<span class="excerptCutout" hidden><span>{label}</span>'
+            f'<img alt="" src="data:image/png;base64,{part["picture"]}"></span>'
+        )
+    return f'<li><span class="excerptPage">{label}</span>{status}<q>{quote}</q>{cutout}</li>'
+
+
+def render_excerpts(excerpts, lang, labels):
+    if not excerpts:
+        return ""
+    blocks = []
+    for excerpt in excerpts:
+        label = escape(labels[excerpt["column"]])
+        name = escape(excerpt["document"])
+        parts = "".join(excerpt_part(part, lang) for part in excerpt["parts"])
+        blocks.append(f"<div><strong>{label} · {name}</strong><ol>{parts}</ol></div>")
+    return '\n<section class="rowExcerpts">' + "".join(blocks) + "</section>"

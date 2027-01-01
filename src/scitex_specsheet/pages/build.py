@@ -19,8 +19,10 @@ from ._case import (
     require,
 )
 from ._media import STILL_OFFSET, grab_still, is_jpeg_uri, media_info
+from ._records import saved_records
 from ._table import LAST_CHECK, TOGETHER, pictures
 from .columns import capability_file, configured_columns
+from .excerpts import REFERENCES, prepare_excerpts
 from .quotes import check_verbatim, picture_entries
 from .render import WALKTHROUGH, outputs, row_was
 from .results import render_results
@@ -322,46 +324,6 @@ def media_manifest(src, names):
     return (json.dumps(digests, ensure_ascii=False, indent=2) + "\n").encode()
 
 
-def saved_records(src):
-    """Ticks and changed items saved with 共有用に保存 and kept in version control as src/records.json:
-    every reader of the next build sees them. The notes in that
-    file are left out on purpose: they can be internal, and the page goes to the client."""
-    path = src / "records.json"
-    if not path.exists():
-        return []
-    require(not path.is_symlink(), "linked records.json")
-    data = read_object(path)
-    require(
-        isinstance(data, dict)
-        and data.get("format") == "specsheet-notes/v2"
-        and isinstance(data.get("checks"), list)
-        and all(isinstance(c, dict) for c in data["checks"]),
-        "records.json: use the file made by 共有用に保存",
-    )
-    keys = {
-        "confirm": (
-            "kind",
-            "row",
-            "item",
-            "party",
-            "on",
-            "list",
-            "section",
-            "date",
-            "version",
-        ),
-        "item": ("kind", "row", "op", "text", "from", "party", "date", "version"),
-        "text": ("kind", "row", "text", "from", "party", "date", "version"),
-    }
-    require(
-        all(
-            isinstance(c.get("kind"), str) and c["kind"] in keys for c in data["checks"]
-        ),
-        "records.json: use the original shared records export; a check has an unknown kind",
-    )
-    return [{k: c[k] for k in keys[c["kind"]] if k in c} for c in data["checks"]]
-
-
 def run(folder, build=False):
     """Build or check a page."""
     src = folder / "src"
@@ -372,7 +334,12 @@ def run(folder, build=False):
     ending = checkitems.ending_for(folder)
     rates = validate(case, src, check_ending=ending)
     case = render_results(case, src)
+    excerpts, references, cutouts = prepare_excerpts(case, src)
     files = {"src/media.sha256.json": media_manifest(src, rates)}
+    if references:
+        files[f"src/{REFERENCES}"] = (json.dumps(references, indent=2) + "\n").encode()
+    if build and references:
+        print("PDF cut-outs: " + (", ".join(sorted(cutouts)) or "none"))
     files.update(
         outputs(
             case,
@@ -381,6 +348,7 @@ def run(folder, build=False):
             row_was(src, case["rows"]),
             src=src,
             check_ending=ending,
+            excerpts=excerpts,
         )
     )
     for name in files:
@@ -471,14 +439,17 @@ def export(folder, archive, attachments=()):
     count = run(folder)
     ending = checkitems.ending_for(folder)
     rates = validate(case, src, check_ending=ending)
+    rendered = render_results(case, src)
+    excerpts, _, _ = prepare_excerpts(rendered, src)
     built = outputs(
-        render_results(case, src),
+        rendered,
         rates,
         saved_records(src),
         was=row_was(src, case["rows"]),
         client=True,
         src=src,
         check_ending=ending,
+        excerpts=excerpts,
     )
     html = built[WALKTHROUGH]
     check_wording(html.decode("utf-8"))

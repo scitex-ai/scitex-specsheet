@@ -28,9 +28,10 @@
     const table = add(print, "table");
     const headers = add(add(table, "thead"), "tr");
     for (const heading of selected) add(headers, "th", heading.dataset.label).scope = "col";
-    const body = add(table, "tbody");
+    let body;
     for (const block of original.children) {
       if (block.matches("article")) {
+        body = add(table, "tbody");
         const row = add(body, "tr");
         for (const {dataset: {column}} of selected) {
           const cell = add(row, "td");
@@ -44,10 +45,13 @@
           }
           cell.append(content);
         }
-      } else if (block.matches(".agreementGroup, footer:not(:empty)")) {
+      } else if (block.matches(".rowExcerpts, .agreementGroup, footer:not(:empty)")) {
+        if (!body || !block.matches(".rowExcerpts")) body = add(table, "tbody");
         const cell = add(add(body, "tr"), "td");
         cell.colSpan = Math.max(1, selected.length);
-        cell.append(block.cloneNode(true));
+        const content = block.cloneNode(true);
+        content.querySelectorAll(".excerptCutout, .excerptToggle").forEach(el => el.remove());
+        cell.append(content);
       }
     }
     document.body.classList.add("columnPrintReady");

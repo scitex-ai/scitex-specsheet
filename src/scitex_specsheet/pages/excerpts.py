@@ -1,0 +1,225 @@
+"""Locate excerpt parts in source PDFs and retain their Clew references."""
+
+import json
+import math
+import re
+from base64 import b64encode
+
+from .._pdf import load_pymupdf
+from ..storage import english_name
+from ._case import require
+from ._table import row_keys
+
+REFERENCES = "excerpts.references.json"
+
+
+def clew_functions():
+    try:
+        from scitex_clew import capture_source_references, verify_source_references
+    except ImportError as error:
+        raise ValueError(
+            "PDF excerpts need scitex-clew. Run: "
+            "python -m pip install 'scitex-specsheet[excerpts]'"
+        ) from error
+    return capture_source_references, verify_source_references
+
+
+def excerpt_parts(case):
+    for row, key in zip(case["rows"], row_keys(case["rows"])):
+        ref = row["ref"]
+        excerpts = row.get("excerpts", [])
+        require(isinstance(excerpts, list), f"{ref}: excerpts must be a list")
+        for excerpt in excerpts:
+            require(isinstance(excerpt, dict), f"{ref}: excerpt must be an object")
+            name = excerpt.get("document")
+            where = f"{ref}, {name}"
+            require(
+                english_name(name) and name.lower().endswith(".pdf"),
+                f"{where}: use a PDF filename in src/",
+            )
+            require(
+                excerpt.get("column") in ("spec", "proposal"),
+                f"{where}: use spec or proposal",
+            )
+            parts = excerpt.get("parts")
+            require(
+                isinstance(parts, list) and parts, f"{where}: specify excerpt parts"
+            )
+            for part in parts:
+                page = part.get("page") if isinstance(part, dict) else None
+                require(
+                    type(page) is int and page > 0,
+                    f"{where}: page must be a positive integer",
+                )
+            yield key, ref, excerpt
+
+
+def words(text):
+    return " ".join(text.split())
+
+
+def page_characters(page, pdf):
+    """Return normalized text and the matching rectangle for each character."""
+    flags = pdf.TEXTFLAGS_RAWDICT & ~pdf.TEXT_PRESERVE_IMAGES
+    stream = page.get_text("rawdict", flags=flags, sort=True)
+    characters, boxes = [], []
+    for block in stream["blocks"]:
+        for line in block.get("lines", ()):
+            for span in line["spans"]:
+                for char in span["chars"]:
+                    if not char["c"].isspace():
+                        characters.append(char["c"])
+                        boxes.extend([char["bbox"]] * len(char["c"]))
+                    elif characters and characters[-1] != " ":
+                        characters.append(" ")
+                        boxes.append(None)
+            if characters and characters[-1] != " ":
+                characters.append(" ")
+                boxes.append(None)
+    return "".join(characters).rstrip(), boxes
+
+
+def locate_box(page, pdf, part, where):
+    quote = part.get("quote")
+    require(isinstance(quote, str) and words(quote), f"{where}: quote must be text")
+    quote = words(quote)
+    printed = part.get("printed_page")
+    require(
+        "printed_page" not in part
+        or (type(printed) is int and printed > 0)
+        or (isinstance(printed, str) and printed.strip()),
+        f"{where}: printed_page must be a positive page number or a label",
+    )
+    require(
+        not ("bbox" in part and "occurrence" in part),
+        f"{where}: choose either occurrence or bbox",
+    )
+    text, boxes = page_characters(page, pdf)
+    if "bbox" in part:
+        bounds = part["bbox"]
+        require(
+            isinstance(bounds, list)
+            and len(bounds) == 4
+            and all(type(v) in (float, int) and math.isfinite(v) for v in bounds),
+            f"{where}: bbox needs four coordinates in points",
+        )
+        rect = pdf.Rect(bounds)
+        require(
+            not rect.is_empty and rect in (page.rect * page.derotation_matrix),
+            f"{where}: bbox must be inside the PDF page",
+        )
+        require(
+            not text or words(page.get_text("text", clip=rect, sort=True)) == quote,
+            f"{where}: text inside bbox does not equal the quote",
+        )
+        return rect, bool(text)
+    require(text, f"{where}: this page has no text; a scanned page needs bbox")
+    hits = [m.start() for m in re.finditer(f"(?={re.escape(quote)})", text)]
+    index = part.get("occurrence", 1)
+    require(
+        type(index) is int and index > 0,
+        f"{where}: occurrence must be a positive integer",
+    )
+    require(hits, f"{where}: quote not found")
+    require(
+        len(hits) == 1 or "occurrence" in part,
+        f"{where}: quote occurs {len(hits)} times; set occurrence or bbox",
+    )
+    require(index <= len(hits), f"{where}: occurrence {index} was not found")
+    start = hits[index - 1]
+    rect = pdf.Rect()
+    for box in boxes[start : start + len(quote)]:
+        if box:
+            rect |= pdf.Rect(box)
+    return rect, True
+
+
+def verify_previous(src, contexts, verify):
+    path = src / REFERENCES
+    require(not path.is_symlink(), f"linked source: {REFERENCES}")
+    if not path.exists():
+        return {}
+    records = json.loads(path.read_text(encoding="utf-8"))
+    active = [r for r in records if r["artifact"]["path"] in contexts]
+    digests = {}
+    for record in verify(active, root=src):
+        artifact = record["artifact"]
+        name = artifact["path"]
+        require(
+            record["status"] == "verified",
+            f"{contexts[name]}: source PDF changed or is missing since the previous build",
+        )
+        digests[name] = artifact["sha256"]
+    return digests
+
+
+def read_part(page, pdf, part, where, cutout):
+    box, checked = locate_box(page, pdf, part, where)
+    result = {**part, "checked": checked}
+    if cutout:
+        clip = box * page.rotation_matrix
+        scale = min(2, 1400 / max(clip.width, clip.height))
+        image = page.get_pixmap(matrix=pdf.Matrix(scale, scale), clip=clip)
+        result["picture"] = b64encode(image.tobytes("png")).decode("ascii")
+    return result, {
+        "kind": "spatial",
+        "page": part["page"],
+        "bbox": list(box),
+        "unit": "point",
+        "origin": "top-left",
+    }
+
+
+def prepare_excerpts(case, src):
+    """Return rendered parts, Clew records and the sources selected for cut-outs."""
+    entries = list(excerpt_parts(case))
+    if not entries:
+        return {}, [], set()
+    capture, verify = clew_functions()
+    pdf = load_pymupdf()
+    documents = case.get("documents", {})
+    require(isinstance(documents, dict), "documents must be an object")
+    contexts = {}
+    for key, ref, excerpt in entries:
+        name = excerpt["document"]
+        contexts.setdefault(name, f"{ref}, {name}, page {excerpt['parts'][0]['page']}")
+    for name, where in contexts.items():
+        path = src / name
+        require(
+            path.is_file() and not path.is_symlink(),
+            f"{where}: missing or linked source PDF",
+        )
+        settings = documents.get(name, {})
+        require(
+            isinstance(settings, dict) and type(settings.get("cutout", False)) is bool,
+            f"{where}: cutout must be true or false",
+        )
+    previous = verify_previous(src, contexts, verify)
+    rendered, references, images = {}, [], set()
+    for key, ref, excerpt in entries:
+        name = excerpt["document"]
+        cutout = documents.get(name, {}).get("cutout", False)
+        if cutout:
+            images.add(name)
+        artifact = {"path": name}
+        if name in previous:
+            artifact["sha256"] = previous[name]
+        parts = []
+        with pdf.open(src / name) as document:
+            for part in excerpt["parts"]:
+                page = part["page"]
+                where = f"{ref}, {name}, page {page}"
+                require(
+                    page <= document.page_count, f"{where}: page is outside this PDF"
+                )
+                display, selector = read_part(
+                    document[page - 1], pdf, part, where, cutout
+                )
+                parts.append(display)
+                references.append({"artifact": artifact, "selector": selector})
+        rendered.setdefault(key, []).append({**excerpt, "parts": parts})
+    try:
+        captured = capture(references, root=src)
+    except (OSError, ValueError) as error:
+        raise ValueError(f"{'; '.join(contexts.values())}: {error}") from error
+    return rendered, captured, images

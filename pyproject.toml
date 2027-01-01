@@ -27,10 +27,12 @@ dev = [
     "playwright>=1.48",
     "pymupdf>=1.24,<2",
     "scitex-dev>=0.75",
+    "scitex-clew>=0.75.0",
 ]
 pdf = ["pymupdf>=1.24,<2"]
 play = ["playwright>=1.48"]
-all = ["scitex-specsheet[pdf,play]"]
+excerpts = ["scitex-specsheet[pdf]", "scitex-clew>=0.75.0"]
+all = ["scitex-specsheet[excerpts,play]"]
 
 [project.urls]
 Homepage = "https://github.com/scitex-ai/scitex-specsheet"

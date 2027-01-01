@@ -434,6 +434,8 @@ FILES = {
     "agreed.css": (),
     "column-print.css": (),
     "column-print.js": (),
+    "excerpts.css": (),
+    "excerpts.js": (),
 }
 
 

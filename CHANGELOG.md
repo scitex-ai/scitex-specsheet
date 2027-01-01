@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.4.0]
+
+- Organize the CLI by command group and use structured help when the development extra is installed.
+- Report each excerpt PDF without a saved reference once during `page build`.
+
 ## [0.3.1]
 
 - Pad PDF cut-outs without changing reference boxes, and find quotes on rotated pages in reading order.

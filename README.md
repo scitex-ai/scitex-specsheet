@@ -4,13 +4,13 @@
 
 <p align="center"><b>Check that a sheet quotes its specification completely and word for word.</b></p>
 
-<p align="center"><a href="https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md">Documentation</a> · <a href="#installation">Installation</a></p>
+<p align="center"><a href="#installed-guides">Documentation</a> · <a href="#installation">Installation</a></p>
 
 <!-- scitex-badges:start -->
 <p align="center">
   <a href="https://pypi.org/project/scitex-specsheet/"><img src="https://img.shields.io/pypi/v/scitex-specsheet?label=pypi" alt="pypi"></a>
   <a href="#installation"><img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="python"></a>
-  <a href="https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md"><img src="https://img.shields.io/badge/docs-in%20repository-blue" alt="docs"></a>
+  <a href="#installed-guides"><img src="https://img.shields.io/badge/docs-included-blue" alt="docs"></a>
 </p>
 <p align="center">
   <a href="https://github.com/scitex-ai/scitex-specsheet/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/scitex-ai/scitex-specsheet/ci.yml?branch=main&amp;label=tests" alt="tests"></a>
@@ -52,13 +52,14 @@ above. For an ordinary HTML table with a `Specification` header, use
 `sheet validate --quotes-only` to check individual quotes. For a PDF original,
 install Poppler and pass the PDF in place of the Markdown (`.md`) file.
 
-Run `bash examples/01_verify_sheet.sh` from the checkout to see a single
+Get the [release checkout](#get-the-examples) and run
+`bash examples/01_verify_sheet.sh` from its root to see a single
 intentional word change reported as a failure. The script exits successfully
 when it finds that change.
 
 ### Open a reading sheet beside its video
 
-With FFmpeg and Poppler installed, run these commands from the checkout.
+With FFmpeg and Poppler installed, run these commands from the release checkout.
 They use a fresh library so the sample opens by itself.
 
 ```bash
@@ -77,9 +78,9 @@ play the demonstration, and press Ctrl+C in the server terminal when done.
 The sample script runs `page lint` on the generated reading sheet. Use
 `page lint FOLDER` to check the generated page and its quotes after your own
 `page build FOLDER`. Proof can show test counts and dates from JUnit XML.
-Use `page play FOLDER` to exercise clip and chapter links offline. See the
-[playback setup](https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/07_video.md#playback-check)
-for the browser dependencies. Use `sheet create FOLDER ORIGINAL.pdf` to create a
+Use `page play FOLDER` to exercise clip and chapter links offline. Read
+`scitex-specsheet dev skills get 07_video.md` for browser setup.
+Use `sheet create FOLDER ORIGINAL.pdf` to create a
 verified first draft with unanswered rows from a readable original PDF.
 Use `page read FOLDER` for readability hints, or `--strict` to fail on them. Set `check_items.ending` in the project
 configuration to have `page lint` pair proposal sentences with their check items
@@ -93,9 +94,7 @@ to write an HTML history, and `version restore` to recreate a snapshot in a
 fresh folder. Use `page look`
 to check actual printed letter sizes and the paper and screen layout.
 
-[CLI reference](https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/04_cli-reference.md) ·
-[Project layout](https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/05_project-layout.md) ·
-[Examples](https://github.com/scitex-ai/scitex-specsheet/blob/main/examples/README.md)
+For the CLI reference and project layout, see [Installed guides](#installed-guides).
 
 ### Choose columns and show where a quote comes from
 
@@ -115,37 +114,46 @@ Use Python 3.10 or later.
 - Released versions: `python -m pip install 'scitex-specsheet[pdf]'`. Without `[pdf]` it
   works on HTML sheets and Markdown originals, not on PDF files. For the video
   playback check, use `python -m pip install 'scitex-specsheet[play]'` or
-  `python -m pip install 'scitex-specsheet[all]'`. See the
-  [playback setup](https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/07_video.md#playback-check)
-  for the browser and media tools.
+  `python -m pip install 'scitex-specsheet[all]'`. Read
+  `scitex-specsheet dev skills get 07_video.md` for browser and media setup.
 - Latest source: `python -m pip install 'scitex-specsheet[pdf] @ git+https://github.com/scitex-ai/scitex-specsheet.git'`.
 
-To run the bundled examples, clone the GitHub repository. From the checkout
-root in a Bash shell on Linux,
-macOS, or WSL, create and activate a virtual environment before installing:
+### Get the examples
+
+The examples are in the Git repository. In Bash on Linux, macOS, or WSL,
+install the release with all features in a fresh environment, then clone its tag.
+Run the example scripts from that checkout root.
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install '.[pdf]'
-scitex-specsheet --version
+python3 -m venv specsheet-env
+source specsheet-env/bin/activate
+python -m pip install 'scitex-specsheet[all]'
+release=$(scitex-specsheet --version | awk '{print $NF}')
+git clone --depth 1 --branch "v$release" https://github.com/scitex-ai/scitex-specsheet.git
+cd scitex-specsheet
 ```
 
-With an active environment and uv, you can install all runtime features
-directly from GitHub:
-
-```bash
-uv pip install 'scitex-specsheet[all] @ git+https://github.com/scitex-ai/scitex-specsheet.git'
-```
-
-If you already have a Python environment for the project, activate it and run
-the last two commands there. If system Python cannot create a virtual
-environment, install your distribution's venv support (for example,
-`python3-venv` on Debian or Ubuntu) and retry.
+If you already have the release with `[all]` installed, start at `release=...`.
+`[all]` includes `[pdf]`, `[excerpts]` and `[play]`. If system Python
+cannot create a virtual environment, install its venv support, for example
+`python3-venv` on Debian or Ubuntu.
 
 PDF inspection and PDF source checks use Poppler (`pdftotext`, `pdfimages`).
 Reading-sheet commands that validate a video need `ffprobe`. The video example,
 `page extract-stills`, and `page play` also use `ffmpeg`.
+
+### Installed guides
+
+The wheel includes the guides for your installed version.
+
+```bash
+scitex-specsheet dev skills list
+scitex-specsheet dev skills get 04_cli-reference.md
+scitex-specsheet dev skills install specsheet-guides
+```
+
+The last command copies the guides to a new folder. Open `specsheet-guides/SKILL.md`
+for the index, or use `dev skills get FILENAME` to read one in the terminal.
 
 ## Architecture
 
@@ -178,7 +186,7 @@ drawn as outlines, and ink covered by other shapes require visual review.
 |---|---|
 | Python | `scitex_specsheet.verify_sheet`, `verify_quotes`, `why_not` |
 | Command line | `scitex-specsheet <noun> <verb>` |
-| Skills | [SpecSheet guides](https://github.com/scitex-ai/scitex-specsheet/blob/main/src/scitex_specsheet/_skills/scitex-specsheet/SKILL.md) |
+| Skills | `scitex-specsheet dev skills list` |
 | Web | `scitex-specsheet gui serve` for reading sheets and checking uploads. The upload check can also be mounted from `scitex_specsheet._django`. |
 
 <sub><b>Table 1.</b> SpecSheet entry points.</sub>

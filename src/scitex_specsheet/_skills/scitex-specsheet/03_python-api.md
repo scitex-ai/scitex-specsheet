@@ -21,8 +21,15 @@ be checked, the functions can raise `ValueError` for invalid input,
 `OSError` for file or tool access failures, or `subprocess.SubprocessError`
 if an external tool fails.
 
-Run this example with the matching `sheet.html` and `spec.md` from the
-README quickstart.
+First run the README quick start in Bash. Open Python from the directory it
+created, using the same SpecSheet home. Run this in the same shell:
+
+```bash
+cd "$work"
+SCITEX_SPECSHEET_DIR="$work/state" SCITEX_SPECSHEET_TITLES= python
+```
+
+Paste this into Python:
 
 ```python
 from scitex_specsheet import verify_sheet, why_not

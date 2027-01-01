@@ -79,6 +79,7 @@ class RowNumbers:
         self.text = text
         self.sections = {}
         self.previous = {}
+        self.matches = {}
         stack = []
         offset = 0
         for line in lines:
@@ -155,6 +156,7 @@ class RowNumbers:
             return -1, "number", False
         previous = self.previous.get(path)
         sections = [previous[0]] if previous else self.sections.get(path, ())
+        repeats = self.matches.get((path, part), ())
         wrong_item = False
         for section in sections:
             items = self._list(section) if item is not None else []
@@ -167,6 +169,10 @@ class RowNumbers:
                 if at < 0 or at not in (start, body) or at + len(part) != end:
                     wrong_item = True
                     continue
+                if at in repeats:
+                    return at, "", False
+            elif repeats:
+                return min(repeats), "", item is not None
             elif previous:
                 at = self.text.find(part, previous[1], section.after)
             else:
@@ -174,5 +180,6 @@ class RowNumbers:
             if at < 0 or previous and at < previous[1]:
                 continue
             self.previous[path] = section, at + len(part)
+            self.matches.setdefault((path, part), set()).add(at)
             return at, "", item is not None and not items
         return -1, "item" if wrong_item else "order" if previous else "number", False

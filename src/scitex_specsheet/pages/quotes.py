@@ -130,37 +130,25 @@ def _documents(case, src, key):
     items = items if isinstance(items, list) else [items] if items else []
     entries = [_entry(i) for i in items]
     if not entries or any(e is None or not NAME.fullmatch(e[0]) for e in entries):
-        _fail(
-            f"{key}: name the source PDF (or approved .md) in src, not a .txt copy: {items!r}"
-        )
+        _fail(f"{key}: name the source PDF (or approved .md) in src, not a .txt copy: {items!r}")
     texts = {}
     for item, (name, column, ignore, raw_order) in zip(items, entries):
         path = src / name
         if not path.is_file() or path.is_symlink():
             # Draft rendering can warn about a pending source; strict checks still fail.
-            _fail(
-                f"{path}: put a real source file in src/ or correct {key} in case.json"
-            )
+            _fail(f"{path}: put a real source file in src/ or correct {key} in case.json")
         if column and not name.endswith(".pdf"):
             _fail(f"{key}: a table column can only be read from a PDF: {name}")
         try:
-            raw = (
-                pdf_text(path, column, ignore, raw_order)
-                if name.endswith(".pdf")
-                else path.read_text(encoding="utf-8")
-            )
+            raw = pdf_text(path, column, ignore, raw_order) if name.endswith(".pdf") else path.read_text(encoding="utf-8")
         except UnicodeError as error:
-            raise UnicodeError(
-                f"{path}: the Markdown source is not valid UTF-8"
-            ) from error
+            raise UnicodeError(f"{path}: the Markdown source is not valid UTF-8") from error
         text = _clean(raw)
         # "from": the first words of the specification in a PDF that also holds bid rules or a contract.
         offset = 0
         if start := _clean(item.get("from", "")) if isinstance(item, dict) else "":
             if text.count(start) != 1:
-                _fail(
-                    f'{key}: "from" must stand exactly once in {name}, found {text.count(start)}: {start}'
-                )
+                _fail(f"{key}: \"from\" must stand exactly once in {name}, found {text.count(start)}: {start}")
             offset = text.index(start)
         texts[f"{name}#{column}" if column else name] = (
             text[offset:],
@@ -304,7 +292,9 @@ def check_column(case, src, field, key, label, *, check_numbers=False):
     rows = case["rows"]
     if field != "spec" and key not in case:
         if any(_clean(r.get(field, "")) for r in rows):
-            _fail(f"{key}: rows quote {label}; name our PDF that says it")
+            _fail(
+                f"{key}: rows quote {label}; name our PDF that says it"
+            )
         return [None] * len(rows)
     documents = _documents(case, src, key)
     texts = {name: text for name, (text, _) in documents.items()}
@@ -368,27 +358,26 @@ def _numbered_quote(row, part, name, text, numbers):
     at = None
     if name not in numbers or ref in UNNUMBERED:
         hint = item is not None
-    elif number_parts(ref):
-        at, error, hint = numbers[name].match(ref, part, item)
-        if error == "item":
-            return (
-                None,
-                f"row {row['ref']}: spec does not match list item {item} in {name}",
-            )
-        if error == "order":
-            return (
-                None,
-                f"row {row['ref']}: continued spec is out of order or outside its section in {name}",
-            )
-        if error:
-            return (
-                None,
-                f"row {row['ref']}: ref is not a number used with this spec in {name}",
-            )
-    elif not ref or ref not in text:
-        return None, f"row {row.get('ref')}: ref is not a number used in {name}"
     else:
-        hint = item is not None
+        at, error, hint = numbers[name].match(ref, part, item)
+        if error:
+            message = {
+                "item": f"spec does not match list item {item}",
+                "order": "continued spec is out of order or outside its section",
+                "number": (
+                    "ref is not a number used with this spec"
+                    if number_parts(ref)
+                    else "ref is not a number used"
+                ),
+            }[error]
+            message = f"row {row.get('ref')}: {message} in {name}"
+            if error == "item" or not ref or ref not in text:
+                return None, message
+            click.echo(
+                f"Hint: {message}; the ref and quote both appear in the source",
+                err=True,
+            )
+            at, hint = None, item is not None
     if hint:
         click.echo(
             f"Hint: row {row['ref']}: could not read a list for item {item} in {name}",
@@ -405,10 +394,7 @@ def check_verbatim(case, src):
     case, _ = prepare_lists(case, configured_columns(case, src))
     check_column(case, src, *COLUMNS[0], check_numbers=True)
     check_column(case, src, *COLUMNS[1])
-    quoted = [
-        {**r, "capability": MARKS.sub("", r.get("capability") or "")}
-        for r in case["rows"]
-    ]
+    quoted = [{**r, "capability": MARKS.sub("", r.get("capability") or "")} for r in case["rows"]]
     check_column({**case, "rows": quoted}, src, *CAPABILITY)
     check_pictures(case)
     return len(case["rows"])

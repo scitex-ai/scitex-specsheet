@@ -94,15 +94,68 @@ def test_verbatim_accepts_continued_rows_in_order(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "first,second",
-    [("Set the timer.", "Show the number."), ("Show the number.", "Print a receipt.")],
+    "original,ref,quotes,expected_hint",
+    [
+        (
+            "5 Display\nShow the number.",
+            "5",
+            ("Show the number.", "Show the number."),
+            "",
+        ),
+        ("| 3.1 | Show the number. |", "3.1", ("Show the number.",), "Hint"),
+        ("第3条 表示する。", "第3条", ("表示する。",), "Hint"),
+        (
+            "See 3.1 for display.\nShow the number.",
+            "3.1",
+            ("Show the number.",),
+            "Hint",
+        ),
+        ("Section 3.\n1 Show the number.", "3.1", ("Show the number.",), "Hint"),
+    ],
 )
-def test_verbatim_rejects_a_continued_row_outside_its_place(tmp_path, first, second):
+def test_verbatim_keeps_legacy_rows(
+    tmp_path, capsys, original, ref, quotes, expected_hint
+):
+    # Arrange
+    case = case_with_spec(
+        tmp_path, original, [{"ref": ref, "spec": words} for words in quotes]
+    )
+    # Act
+    count = check_verbatim(case, tmp_path)
+    hint = capsys.readouterr().err.partition(": ")[0]
+    # Assert
+    assert (count, hint) == (len(quotes), expected_hint)
+
+
+@pytest.mark.parametrize(
+    "quotes",
+    [
+        ("Set the timer.", "Show the number."),
+        ("Show the number.", "Print a receipt."),
+        ("Show the number.", "Light the lamp.", "Show the number.", "Set the timer."),
+    ],
+)
+def test_verbatim_hints_for_legacy_rows_outside_their_place(tmp_path, capsys, quotes):
     # Arrange
     case = case_with_spec(
         tmp_path,
-        "5 Display\nShow the number.\nSet the timer.\n6 Print a receipt.",
-        [{"ref": "5", "spec": words} for words in (first, second)],
+        "5 Display\nShow the number.\nSet the timer.\nLight the lamp.\n6 Print a receipt.",
+        [{"ref": "5", "spec": words} for words in quotes],
+    )
+    # Act
+    count = check_verbatim(case, tmp_path)
+    hints = capsys.readouterr().err
+    # Assert
+    assert (count, hints.count("continued spec is out of order")) == (len(quotes), 1)
+
+
+@pytest.mark.parametrize("second", ["Show the number.", "Print a receipt."])
+def test_verbatim_rejects_a_joined_number_outside_its_place(tmp_path, second):
+    # Arrange
+    case = case_with_spec(
+        tmp_path,
+        "5 Display\n(1) Screen\nShow the number.\nSet the timer.\n6 Print a receipt.",
+        [{"ref": "5(1)", "spec": words} for words in ("Set the timer.", second)],
     )
     # Act
     failure = pytest.raises(ValueError, match="continued spec is out of order")
@@ -128,7 +181,7 @@ def test_verbatim_rejects_the_wrong_list_item(tmp_path):
     # Arrange
     case = case_with_spec(
         tmp_path,
-        "4. Display\n(1) Screen\n• Show the number.\n• Set the timer.\n• Light the lamp.",
+        "4.(1) Screen\n• Show the number.\n• Set the timer.\n• Light the lamp.",
         [{"ref": "4.(1)", "item": 2, "spec": "Light the lamp."}],
     )
     # Act

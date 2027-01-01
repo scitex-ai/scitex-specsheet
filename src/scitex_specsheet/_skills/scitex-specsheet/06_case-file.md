@@ -136,9 +136,12 @@ Use `sheet validate` to fail on source text omitted from the page.
 Use the source's number in `ref`. If heading `5` contains `(1)`, write
 `"ref": "5(1)"`. Full-width and half-width digits and brackets match in the
 number. Circled digits keep their own meaning. Keep the quoted words as printed.
-For two rows under the same number, put the earlier quote first. For the third
-entry of a list under that number, add `"item": 3`. If lint cannot read the
-list, it gives a hint.
+For two rows under the same number, put the earlier quote first. The same
+quote can appear in more than one row. If lint cannot match the section but
+finds both the number and the quote in the source, it gives a hint and accepts
+the row. For the third entry of a list under that number, add `"item": 3`.
+Lint rejects the wrong item in a list it can read and gives a hint if it cannot
+read the list.
 
 If you change an existing row's `ref`, keep its ticks, memos and edits with
 `row_was.json` beside `case.json`. Find the old and new row names in the

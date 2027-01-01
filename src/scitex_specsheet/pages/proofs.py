@@ -10,10 +10,13 @@ from html import escape
 from itertools import zip_longest
 from pathlib import Path
 
+import click
+
 from ..storage import english_name
 from ._case import PICTURE, TASK, require, say
 from ._matching_lists import BULLET, points, statement_positions
 from ._media import check_picture
+from ._wording import completed_forms, loose_match
 
 PICTURES = {".png", ".jpg", ".jpeg", ".svg"}
 
@@ -262,19 +265,16 @@ def _same_wording(promise, tick):
     proposed, detail, note = _wording_parts(promise)
     done, actual_detail, actual_note = _wording_parts(tick)
     if (detail, note) != (actual_detail, actual_note):
-        return False
-    if proposed.endswith("ない"):
-        prefix, endings, limit = proposed[:-3], ("ていない", "でいない"), 6
-    else:
-        prefix, endings, limit = proposed[:-2], ("た", "だ"), 4
-    return (
-        done.startswith(prefix)
-        and len(done[len(prefix) :]) <= limit
-        and done.endswith(endings)
-    )
+        return False, False
+    forms = completed_forms(proposed)
+    if done in forms:
+        return True, False
+    # がない may be a godan ending or a noun followed by が and ない.
+    fallback = not forms or proposed.endswith("がない")
+    return fallback and loose_match(proposed, done), fallback
 
 
-def _check_wording(row, promises, work, ending, notes):
+def _check_wording(row, promises, work, ending, notes, review):
     checks = row.get("checks")
     for index, ((place, promise), item) in enumerate(zip(promises, work)):
         mark = TASK.fullmatch(item) if isinstance(item, str) else None
@@ -287,8 +287,13 @@ def _check_wording(row, promises, work, ending, notes):
             if _wording_parts(promise)[2] == _wording_parts(tick)[2]
             else _without_note(tick, notes)
         )
-        if not _same_wording(promise, bare):
+        same, uncertain = _same_wording(promise, bare)
+        if not same:
             yield f"proposal[{place}] {promise!r} does not match implementation[{index + 1}] {tick!r}"
+        elif uncertain:
+            review.append(
+                f"proposal[{place}] {promise!r} → implementation[{index + 1}] {tick!r}"
+            )
         if ending and isinstance(checks, list) and index < len(checks):
             check = checks[index]
             if check not in (bare + ending, tick + ending):
@@ -310,11 +315,12 @@ def _check_ticks(source):
             yield f"implementation line {number}: use - [x], - [ ], a picture or —"
 
 
-def check_proofs(case, src):
+def check_proofs(case, src, *, report=False):
     """Collect proof faults before build or lint is allowed to proceed."""
     setting = case.get("proof_check")
     enabled = isinstance(setting, dict)
     faults = []
+    review = []
     pending = None
     ticks_only = False
     wording, ending, notes = None, None, []
@@ -391,12 +397,14 @@ def check_proofs(case, src):
                 )
             )
             if wording == "ja":
+                row_review = []
                 faults.extend(
                     f"{ref}: {fault}"
                     for fault in _check_wording(
-                        row, promises, implementation, ending, notes
+                        row, promises, implementation, ending, notes, row_review
                     )
                 )
+                review.extend(f"{ref}: {pair}" for pair in row_review)
         if ticks_only is True:
             faults.extend(
                 f"{ref}: {fault}" for fault in _check_ticks(row.get("implementation"))
@@ -425,3 +433,5 @@ def check_proofs(case, src):
                     )
                 )
     require(not faults, "Proof checks failed:\n" + "\n".join(faults))
+    if report and review:
+        click.echo(f"Read these pairs yourself ({len(review)}):\n" + "\n".join(review))

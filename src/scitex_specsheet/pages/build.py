@@ -104,7 +104,7 @@ def check_agreements(owner, where, standalone=False):
         check_proof(entry, place)
 
 
-def validate(case, src, *, replace_stills=False, check_ending=""):
+def validate(case, src, *, replace_stills=False, check_ending="", report=False):
     fields(case, "client vendor project title date", "case")
     draft = case.get("draft", False)
     require(type(draft) is bool, "case.draft must be true or false")
@@ -124,7 +124,7 @@ def validate(case, src, *, replace_stills=False, check_ending=""):
         isinstance(case.get("rows"), list) and case["rows"],
         "case.rows must be a non-empty list of row objects",
     )
-    check_proofs(case, src)
+    check_proofs(case, src, report=report)
     check_ending = check_ending or (case.get("proof_check") or {}).get("check_ending")
     case, _ = prepare_lists(case, columns)
     notes = case.get("notes", [])
@@ -335,7 +335,7 @@ def run(folder, build=False):
     )
     case = read_object(src / "case.json")
     ending = checkitems.ending_for(folder)
-    rates = validate(case, src, check_ending=ending)
+    rates = validate(case, src, check_ending=ending, report=build)
     case = render_results(case, src)
     excerpts, references, cutouts = prepare_excerpts(
         case,

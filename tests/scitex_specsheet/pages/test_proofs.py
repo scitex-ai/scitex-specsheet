@@ -945,3 +945,27 @@ def test_proof_source_label_keeps_its_file_link():
 
     # Assert
     assert '<a href="src/log.pdf#page=2">Display log, page 2</a>' in html
+
+
+@pytest.mark.parametrize(
+    "promise,tick,same",
+    [
+        ("番号を出す", "番号を出した", True),
+        ("番号を出す", "番号を消した", False),
+        ("音を出す", "音を止めた", False),
+        ("印がある", "印があった", True),
+        ("印がある", "印がなかった", False),
+        ("戻る印がある", "戻る印がなかった", False),
+        ("赤を見ない", "赤を見ていない", True),
+        ("赤を見ない", "赤を消していない", False),
+    ],
+)
+def test_a_tick_of_another_verb_does_not_match(promise, tick, same):
+    # Arrange
+    from scitex_specsheet.pages.proofs import _same_wording
+
+    # Act
+    found, _ = _same_wording(promise, tick)
+
+    # Assert
+    assert found is same

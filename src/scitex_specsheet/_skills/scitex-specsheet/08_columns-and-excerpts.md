@@ -57,7 +57,8 @@ words as “not checked by program.” On a page with text, the box must contain
 the quoted words.
 
 Keep the build's source fingerprints in `src/excerpts.references.json` with the
-case. A change to a referenced PDF stops the build. To include cut-outs in a
+case. A change to a referenced PDF stops the build. After checking every quote
+against an intended replacement, delete that file and build again. To include cut-outs in a
 shareable page, set `"documents": {"manual.pdf": {"cutout": true}}` in the case.
 The words and printed page label (or PDF page number) appear on screen and in
 print. Cut-outs open on hover, focus or tap and close with Escape.

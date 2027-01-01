@@ -513,3 +513,16 @@ def test_printed_page_labels_include_the_page_word(lang, printed, expected):
 
     # Assert
     assert f'<span class="excerptPage">{expected}</span>' in html
+
+
+def test_excerpt_for_a_column_left_out_of_the_page_stops_the_build(source):
+    # Arrange
+    case, src = source
+    case["columns"] = [choice()]
+
+    # Act
+    case["rows"][0]["excerpts"][0]["column"] = "proposal"
+
+    # Assert
+    with pytest.raises(ValueError, match=r"Test A.*manual.pdf.*'proposal' is not in"):
+        prepare_excerpts(case, src)

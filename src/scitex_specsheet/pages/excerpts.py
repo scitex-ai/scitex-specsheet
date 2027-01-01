@@ -9,6 +9,7 @@ from .._pdf import load_pymupdf
 from ..storage import english_name
 from ._case import require
 from ._table import row_keys
+from .columns import configured_columns
 
 REFERENCES = "excerpts.references.json"
 
@@ -175,6 +176,14 @@ def prepare_excerpts(case, src):
     entries = list(excerpt_parts(case))
     if not entries:
         return {}, [], set()
+    columns = configured_columns(case, src)
+    if columns:
+        shown = {column["key"] for column in columns}
+        for _, ref, excerpt in entries:
+            require(
+                excerpt["column"] in shown,
+                f"{ref}, {excerpt['document']}: column {excerpt['column']!r} is not in columns",
+            )
     capture, verify = clew_functions()
     pdf = load_pymupdf()
     documents = case.get("documents", {})

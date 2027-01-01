@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.1]
+
+- Pad PDF cut-outs without changing reference boxes, and show excerpts from rotated pages upright.
+- Reuse PDF page text across excerpts to speed up large sheets.
+- Stop builds when saved PDF references are missing or malformed. New source documents can be added.
+
 ## [0.3.0]
 
 - Set column order, labels and A4 printing per page or project.

@@ -16,6 +16,7 @@ from ._table import row_keys
 from .columns import configured_columns
 
 REFERENCES = "excerpts.references.json"
+REFERENCE_SOURCES = "excerpts.sources.json"
 
 
 def clew_functions():
@@ -159,18 +160,85 @@ def verify_previous(src, contexts, verify):
     require(not path.is_symlink(), f"linked source: {REFERENCES}")
     if not path.exists():
         return {}
-    records = json.loads(path.read_text(encoding="utf-8"))
+    recovery = f"Delete {path} to accept a change, then build again."
+    try:
+        records = json.loads(path.read_text(encoding="utf-8"))
+    except (UnicodeError, ValueError) as error:
+        raise ValueError(
+            f"{path}: expected a list of PDF references. {recovery}"
+        ) from error
+    require(
+        isinstance(records, list) and all(is_reference(record) for record in records),
+        f"{path}: expected a list of PDF reference records. {recovery}",
+    )
+    require(records, f"{path}: missing previous PDF references. {recovery}")
+    check_previous_sources(
+        src, {r["artifact"]["path"] for r in records}, len(records), recovery
+    )
     active = [r for r in records if r["artifact"]["path"] in contexts]
+    try:
+        verified = verify(active, root=src)
+    except ValueError as error:
+        raise ValueError(f"{path}: {error} {recovery}") from error
     digests = {}
-    for record in verify(active, root=src):
+    for record in verified:
         artifact = record["artifact"]
         name = artifact["path"]
         require(
             record["status"] == "verified",
-            f"{contexts[name]}: source PDF changed or is missing since the previous build",
+            f"{contexts[name]}: source PDF changed or is missing since the previous build. {recovery}",
         )
         digests[name] = artifact["sha256"]
     return digests
+
+
+def is_reference(record):
+    if not isinstance(record, dict) or set(record) != {"artifact", "selector"}:
+        return False
+    artifact, selector = record["artifact"], record["selector"]
+    return (
+        isinstance(artifact, dict)
+        and set(artifact) == {"path", "sha256"}
+        and isinstance(artifact["path"], str)
+        and english_name(artifact["path"])
+        and artifact["path"].lower().endswith(".pdf")
+        and isinstance(artifact["sha256"], str)
+        and re.fullmatch(r"[0-9a-fA-F]{64}", artifact["sha256"]) is not None
+        and isinstance(selector, dict)
+        and set(selector) == {"kind", "page", "bbox", "unit", "origin"}
+    )
+
+
+def check_previous_sources(src, names, count, recovery):
+    path = src / REFERENCE_SOURCES
+    require(not path.is_symlink(), f"linked source: {REFERENCE_SOURCES}")
+    if path.is_file():
+        try:
+            previous = json.loads(path.read_text(encoding="utf-8"))
+        except (UnicodeError, ValueError) as error:
+            raise ValueError(
+                f"{path}: expected a list of PDF filenames. {recovery}"
+            ) from error
+        require(
+            isinstance(previous, list)
+            and all(isinstance(name, str) for name in previous),
+            f"{path}: expected a list of PDF filenames. {recovery}",
+        )
+        missing = set(previous) - names
+        require(
+            not missing,
+            f"{REFERENCES}: missing previous PDF references for {', '.join(sorted(missing))}. {recovery}",
+        )
+        return
+    # Older builds stored only the flat references. Their rendered page retains
+    # one page label per reference, even when a document has a display label.
+    index = src.parent / "index.html"
+    if index.is_file() and not index.is_symlink():
+        previous = index.read_text(encoding="utf-8").count('<span class="excerptPage">')
+        require(
+            count >= previous,
+            f"{REFERENCES}: missing previous PDF references. {recovery}",
+        )
 
 
 def read_part(
@@ -199,6 +267,10 @@ def prepare_excerpts(case, src):
     """Return rendered parts, Clew records and the sources selected for cut-outs."""
     entries = list(excerpt_parts(case))
     if not entries:
+        path = src / REFERENCES
+        if path.exists() or path.is_symlink():
+            _, verify = clew_functions()
+            verify_previous(src, {}, verify)
         return {}, [], set()
     columns = configured_columns(case, src)
     if columns:

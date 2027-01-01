@@ -177,16 +177,16 @@ def test_cutout_adds_margin_inside_page_without_changing_bbox(text_page, bounds)
 
 @pytest.mark.parametrize("rotation", [90, 180, 270])
 @pytest.mark.parametrize("cutout", [False, True])
-@pytest.mark.parametrize("use_bbox", [False, True], ids=["quote", "bbox"])
+@pytest.mark.parametrize(
+    "selector", [{}, {"bbox": [30, 40, 140, 80]}], ids=["quote", "bbox"]
+)
 def test_rotated_page_keeps_exact_selector_and_upright_words(
-    text_page, rotation, cutout, use_bbox
+    text_page, rotation, cutout, selector
 ):
     # Arrange
     pdf, page = text_page
     page.insert_text((40, 60), "Green light", fontsize=16)
-    part = {"page": 1, "quote": "Green light"}
-    if use_bbox:
-        part["bbox"] = [30, 40, 140, 80]
+    part = {"page": 1, "quote": "Green light", **selector}
     expected = read_part(page, pdf, part, "source", cutout)
     page.set_rotation(rotation)
 
@@ -499,7 +499,7 @@ def test_printed_excerpt_contains_no_cutout_element(printed_excerpt):
 
 
 @pytest.fixture
-def excerpt_export(job):
+def excerpt_job(job):
     src = job / "src"
     with load_pymupdf().open() as pdf:
         pdf.new_page().insert_text((40, 60), "Green light")
@@ -519,11 +519,119 @@ def excerpt_export(job):
         },
     ]
     path.write_text(json.dumps(case))
+    yield job, case
+
+
+@pytest.fixture
+def excerpt_export(excerpt_job):
+    job, _ = excerpt_job
     archive = job / "sheet.zip"
     build.run(job, build=True)
     build.export(job, archive)
     with zipfile.ZipFile(archive) as exported:
-        yield src, exported
+        yield job / "src", exported
+
+
+@pytest.mark.parametrize("records", ["[]", "{}", "null", "[{}]", "[", "[1]"])
+def test_build_refuses_missing_or_malformed_saved_references(excerpt_job, records):
+    # Arrange
+    job, _ = excerpt_job
+    build.run(job, build=True)
+
+    # Act
+    (job / "src/excerpts.references.json").write_text(records)
+
+    # Assert
+    with pytest.raises(
+        ValueError, match=r"(missing|expected).*Delete .*excerpts\.references\.json"
+    ):
+        build.run(job, build=True)
+
+
+@pytest.fixture
+def second_excerpt(excerpt_job):
+    job, case = excerpt_job
+    src = job / "src"
+    (src / "second.pdf").write_bytes((src / "manual.pdf").read_bytes())
+    added = {**case["rows"][0]["excerpts"][0], "document": "second.pdf"}
+    return job, case, added
+
+
+def test_build_accepts_a_new_document_with_existing_references(second_excerpt):
+    # Arrange
+    job, case, added = second_excerpt
+    src = job / "src"
+    build.run(job, build=True)
+
+    # Act
+    case["rows"][0]["excerpts"].append(added)
+    (src / "case.json").write_text(json.dumps(case))
+    build.run(job, build=True)
+    records = json.loads((src / "excerpts.references.json").read_text())
+
+    # Assert
+    assert [record["artifact"]["path"] for record in records] == [
+        "manual.pdf",
+        "second.pdf",
+    ]
+
+
+@pytest.fixture
+def two_references(second_excerpt):
+    job, case, added = second_excerpt
+    src = job / "src"
+    case["rows"][0]["excerpts"].append(added)
+    (src / "case.json").write_text(json.dumps(case))
+    build.run(job, build=True)
+    manifest = src / "excerpts.references.json"
+    first, _ = json.loads(manifest.read_text())
+    return job, manifest, first
+
+
+def test_build_refuses_a_reference_file_missing_one_previous_pdf(two_references):
+    # Arrange
+    job, manifest, first = two_references
+
+    # Act
+    manifest.write_text(json.dumps([first, first]))
+
+    # Assert
+    with pytest.raises(
+        ValueError, match=r"missing previous PDF references for second\.pdf.*Delete"
+    ):
+        build.run(job, build=True)
+
+
+def test_build_refuses_a_truncated_legacy_reference_file(two_references):
+    # Arrange
+    job, manifest, first = two_references
+    (job / "src/excerpts.sources.json").unlink()
+
+    # Act
+    manifest.write_text(json.dumps([first]))
+
+    # Assert
+    with pytest.raises(ValueError, match=r"missing previous PDF references.*Delete"):
+        build.run(job, build=True)
+
+
+def test_deleting_saved_references_accepts_the_reviewed_change(excerpt_job):
+    # Arrange
+    job, _ = excerpt_job
+    build.run(job, build=True)
+    src = job / "src"
+    manifest = src / "excerpts.references.json"
+    previous = manifest.read_text()
+    with load_pymupdf().open(src / "manual.pdf") as pdf:
+        pdf[0].insert_text((40, 120), "A reviewed change")
+        pdf.saveIncr()
+
+    # Act
+    manifest.unlink()
+    build.run(job, build=True)
+
+    # Assert
+    assert manifest.read_text() != previous
 
 
 @pytest.fixture

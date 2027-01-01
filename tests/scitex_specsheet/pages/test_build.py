@@ -200,7 +200,9 @@ def test_technical_proposal_zip_contains_only_proposal_content(job):
     )
     path = job / "src/case.json"
     case = json.loads(path.read_text(encoding="utf-8"))
+    case.update(lang="en", version="1.0")
     case["rows"][0].update(checks=[markers[0]], implementation="- [x] Shown on screen.")
+    case["rows"][1]["checks"] = [markers[0]]
     case["rows"][0]["clips"][0]["title"] = markers[3]
     case["notes"] = [markers[1]]
     path.write_text(json.dumps(case), encoding="utf-8")

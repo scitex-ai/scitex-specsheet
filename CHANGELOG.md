@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Restore unfinished film and row memos in their editors when the page reopens.
+
 - Start new sheets with six standard columns. Choose the four-column technical
   proposal form when creating a sheet or exporting a copy for print.
 

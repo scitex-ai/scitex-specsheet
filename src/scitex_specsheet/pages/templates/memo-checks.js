@@ -361,6 +361,11 @@
     radio.addEventListener("change", () => { applyParty(); confirms(); });
   read();
   start(here());
+  const unfinished = readDraft(filmDraft);
+  if (unfinished?.text && unfinished.point) {
+    entry.value = unfinished.text;
+    start(unfinished.point);
+  }
   render();
   applyParty();
   pull().then(render);

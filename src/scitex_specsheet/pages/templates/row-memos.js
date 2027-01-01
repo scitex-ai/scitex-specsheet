@@ -14,6 +14,7 @@
   }
   for (const row of document.querySelectorAll("article[data-row]:not(.again)")) {
     const key = row.dataset.row;
+    const rowDraft = draftKey(rowScope, ["row", key]);
     const owner = document.createElement("section");
     const form = document.createElement("form"), box = document.createElement("textarea");
     const save = document.createElement("button"), status = document.createElement("small");
@@ -35,7 +36,15 @@
     box.placeholder = rowMemoLabel;
     box.setAttribute("aria-label", rowMemoLabel);
     save.textContent = japanese ? "保存" : "Save";
+    const draft = readDraft(rowDraft);
+    if (draft?.text) {
+      box.value = draft.text;
+      add.hidden = true;
+      form.hidden = false;
+    }
+    box.oninput = () => writeDraft(rowDraft, box.value ? {text:box.value} : null);
     const close = () => {
+      writeDraft(rowDraft, null);
       box.value = "";
       form.hidden = true;
       add.hidden = false;
@@ -59,7 +68,7 @@
     };
     form.onsubmit = event => { event.preventDefault(); keep(true); };
     form.addEventListener("focusout", event => {
-      if (!form.contains(event.relatedTarget)) keep(false);
+      if (isEditorExit(event) && !form.contains(event.relatedTarget)) keep(false);
     });
     box.onkeydown = event => {
       if (event.isComposing || event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;

@@ -382,5 +382,5 @@
     hint.hidden = true;
     waiting = null;
     if (cell && party() === "vendor") editText(cell);
-    if (entry.value.trim() && document.activeElement !== entry) editor.save(false);
+    if (awaitingParty && entry.value.trim()) editor.save(false);
   });

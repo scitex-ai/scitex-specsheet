@@ -1,6 +1,11 @@
 "use strict";
 
-function setupMemoEditor({refresh, clear, record, askWho}) {
+function isEditorExit(event) {
+  // The browser can blur the editor while closing or leaving the page.
+  return event.relatedTarget && !event.relatedTarget.closest("a[href]");
+}
+
+function setupMemoEditor({refresh, clear, record, saveDraft, askWho}) {
   const panel = video.parentElement;
   const notebook = byId("notebook"), entry = byId("entry");
   const memoButton = byId("memo"), saveButton = byId("record");
@@ -65,6 +70,7 @@ function setupMemoEditor({refresh, clear, record, askWho}) {
   };
   byId("cancelEdit").onclick = clear;
   entry.oninput = () => {
+    saveDraft();
     for (const b of byId("historyList").querySelectorAll("section button:nth-child(2)"))
       b.disabled = !!entry.value;
   };
@@ -77,13 +83,11 @@ function setupMemoEditor({refresh, clear, record, askWho}) {
   }
   // A regular note may already have been saved when the box lost focus.
   saveButton.onclick = () => { save(false); if (!entry.value) saveButton.blur(); };
-  entry.onblur = () => {
-    if (!leavingByEscape && !fullscreenNote() && document.activeElement !== entry) save(false);
+  entry.onblur = event => {
+    if (!leavingByEscape && !fullscreenNote() && isEditorExit(event)) save(false);
   };
-  // Escape leaves text in the box without the focus; keep it when the page closes.
   window.addEventListener("pagehide", () => {
-    try { if (entry.value) save(false); }
-    finally { if (fullscreenNote()) unlockEscape(); }
+    if (fullscreenNote()) unlockEscape();
   });
   byId("saveSeparate").onclick = () => save(true);
   entry.onkeydown = e => {

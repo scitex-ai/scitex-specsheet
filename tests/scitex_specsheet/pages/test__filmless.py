@@ -109,6 +109,29 @@ def test_24_row_sheet_has_a_memo_editor_in_each_row(paper, browser_page, width):
     )
 
 
+def test_reopening_restores_a_row_draft_only_in_its_box(paper, browser_page):
+    # Arrange
+    folder, _ = paper
+    page = browser_page
+    address = (folder / "index.html").as_uri()
+    page.goto(address)
+    page.locator('.party label:has(input[value="client"])').click()
+    open_memo(page).fill("Still checking the lamp")
+    context = page.context
+
+    # Act
+    page.close()
+    reopened = context.new_page()
+    reopened.goto(address)
+    state = (
+        reopened.locator(".rowMemo textarea:visible").input_value(),
+        reopened.locator(".rowMemoHistory p").count(),
+    )
+
+    # Assert
+    assert state == ("Still checking the lamp", 0)
+
+
 def test_row_memo_prints_with_its_row(paper, browser_page):
     # Arrange
     folder, lang = paper

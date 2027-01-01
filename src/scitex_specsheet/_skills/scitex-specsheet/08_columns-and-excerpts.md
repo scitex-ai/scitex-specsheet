@@ -12,7 +12,9 @@ Checks and Video. Without a film, the page leaves out Video.
 
 Use `sheet create FOLDER ORIGINAL.pdf --form technical-proposal` to start with
 the first four columns. For an existing sheet run
-`page export FOLDER --zip proposal.zip --form technical-proposal`. Unpack the
+`page export FOLDER --zip proposal.zip --form technical-proposal`. This copy uses the original four columns
+and their supporting figures and links. It leaves out the film, excerpts from
+source PDFs, checks and saved review records. Unpack the
 copy, open its page and use Print for A4 landscape.
 
 - Technical basis: related technology, published modules and research experience.

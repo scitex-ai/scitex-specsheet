@@ -1,8 +1,25 @@
 "use strict";
 
-function isEditorExit(event) {
-  // The browser can blur the editor while closing or leaving the page.
-  return event.relatedTarget && !event.relatedTarget.closest("a[href]");
+function saveOnEditorExit(editor, save, controls = editor) {
+  let deferToClick = false;
+  function pointer(event) {
+    const target = event.target;
+    if (event.button !== 0 || editor.contains(target)) return;
+    const link = target.closest("a[href], button[formaction], input[formaction]");
+    deferToClick = controls.contains(target) || (!!link && !link.getAttribute("href")?.startsWith("#"));
+    if (deferToClick) {
+      setTimeout(() => { deferToClick = false; }, 0);
+      return;
+    }
+    save();
+  }
+  editor.addEventListener("focusin", () => document.addEventListener("pointerdown", pointer));
+  editor.addEventListener("focusout", event => {
+    if (editor.contains(event.relatedTarget)) return;
+    document.removeEventListener("pointerdown", pointer);
+    // Switching windows and closing the page leave the draft where it was.
+    if (!deferToClick && event.relatedTarget) save();
+  });
 }
 
 function setupMemoEditor({refresh, clear, record, saveDraft, askWho}) {
@@ -83,9 +100,9 @@ function setupMemoEditor({refresh, clear, record, saveDraft, askWho}) {
   }
   // A regular note may already have been saved when the box lost focus.
   saveButton.onclick = () => { save(false); if (!entry.value) saveButton.blur(); };
-  entry.onblur = event => {
-    if (!leavingByEscape && !fullscreenNote() && isEditorExit(event)) save(false);
-  };
+  saveOnEditorExit(entry, () => {
+    if (!leavingByEscape && !fullscreenNote()) save(false);
+  }, notebook);
   window.addEventListener("pagehide", () => {
     if (fullscreenNote()) unlockEscape();
   });

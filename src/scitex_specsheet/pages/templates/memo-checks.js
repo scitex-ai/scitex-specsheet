@@ -368,10 +368,20 @@
   }
   render();
   applyParty();
-  const sync = () => pull().then(render);
+  let polling = false;
+  async function sync() {
+    if (document.hidden || polling) return;
+    polling = true;
+    try {
+      if (await pull()) render();
+    } finally {
+      polling = false;
+    }
+  }
   if (remote) {
     sync();
     window.addEventListener("online", sync);
+    document.addEventListener("visibilitychange", sync);
     window.setInterval(sync, 5000);
   }
 })();

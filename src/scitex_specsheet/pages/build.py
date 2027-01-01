@@ -3,12 +3,12 @@
 import hashlib
 import json
 import re
-import zipfile
 
 import click
 
 from ..storage import english_name
 from . import checkitems
+from ._archive import export_proposal, write_archive
 from ._case import (
     AGREEMENT_KINDS,
     AGREEMENT_STATES,
@@ -33,7 +33,6 @@ from .columns import (
     TECHNICAL_PROPOSAL,
     capability_file,
     configured_columns,
-    technical_columns,
 )
 from .excerpts import prepare_excerpts
 from .proofs import check_proof_file_wording, check_proofs, export_names
@@ -452,11 +451,13 @@ def export(folder, archive, attachments=(), form=None):
         "Finish the draft answers and video, set draft to false in case.json, and rebuild before exporting.",
     )
     count = run(folder, warn_links=False)
+    if form == TECHNICAL_PROPOSAL:
+        require(not attachments, "Subtitles cannot be included in a technical proposal.")
+        export_proposal(case, src, archive)
+        return count
     ending = checkitems.ending_for(folder)
     rates = validate(case, src, check_ending=ending)
     linked = result_files(case, src, sharing=True, warn=True)
-    if form == TECHNICAL_PROPOSAL:
-        case = {**case, "columns": technical_columns(case, src)}
     rendered = render_results(case, src)
     excerpts, _, _ = prepare_excerpts(rendered, src)
     built = outputs(
@@ -499,23 +500,7 @@ def export(folder, archive, attachments=(), form=None):
     shown.extend(linked)
     if "credit_icon" in case:
         shown.append(case["credit_icon"])
-    names = [
-        *(name.removeprefix("src/") for name in built if name.startswith("src/")),
-        *media,
-        *dict.fromkeys([*shown, *proof_shown]),
-        *attachments,
-    ]
-    for name in sorted(proof_private.intersection(names)):
-        raise ValueError(
-            f"{name}: used elsewhere in the sheet; set documents share: true to export it"
-        )
-    for name in names:
-        require(english_name(name), f"{name}: use an English file name in the ZIP")
-    with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED) as package:
-        package.writestr(WALKTHROUGH, html)
-        for name in names:
-            if "src/" + name in built:  # without our comments
-                package.writestr("src/" + name, built["src/" + name])
-            else:
-                package.write(src / name, "src/" + name)
+    write_archive(
+        archive, src, built, [*media, *shown, *proof_shown, *attachments], proof_private
+    )
     return count

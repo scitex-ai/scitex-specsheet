@@ -5,10 +5,11 @@
   const chooseCompany = japanese ? "会社を選ぶまで、メモはこの欄に残ります。" : "Your text stays here until you choose a company.";
   const memoHistory = item => rowMemos.get(item.row)?.history || list;
   function reportRowSaves() {
-    const failed = new Set(deliveryFailed ? queued().map(([, note]) => note.item.row) : []);
     for (const [key, {status}] of rowMemos) {
-      status.hidden = !failed.has(key);
-      status.textContent = status.hidden ? "" : saveFailed;
+      const hidden = !deliveryWarnings.has(key);
+      if (status.hidden === hidden) continue;
+      status.hidden = hidden;
+      status.textContent = hidden ? "" : saveFailed;
     }
   }
   for (const row of document.querySelectorAll("article[data-row]:not(.again)")) {
@@ -66,9 +67,7 @@
       render();
     };
     form.onsubmit = event => { event.preventDefault(); keep(true); };
-    form.addEventListener("focusout", event => {
-      if (isEditorExit(event) && !form.contains(event.relatedTarget)) keep(false);
-    });
+    saveOnEditorExit(form, () => keep(false));
     box.onkeydown = event => {
       if (event.isComposing || event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
       event.preventDefault();

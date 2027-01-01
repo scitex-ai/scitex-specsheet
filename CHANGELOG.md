@@ -2,13 +2,16 @@
 
 ## [Unreleased]
 
-- Retry shared memo deliveries in order after a connection failure. Show an
-  orange warning until the queued memos have reached the server.
+- Retry shared records in order after a connection failure. Keep refused
+  records in the browser with a warning and continue sending the rest.
+  Polling pauses when the page is hidden and leaves unchanged lists in place.
 
-- Restore unfinished film and row memos in their editors when the page reopens.
+- Restore unfinished film and row memos when the page reopens. Clicking
+  elsewhere on the page or tabbing out saves the memo.
 
 - Start new sheets with six standard columns. Choose the four-column technical
   proposal form when creating a sheet or exporting a copy for print.
+  The four-column ZIP leaves out recordings and saved review data.
 
 - Check joined and continued row numbers in their own specification section.
   Label and verify a list item with the optional row field `item`.

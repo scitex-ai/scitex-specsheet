@@ -188,7 +188,7 @@ def page_file(name, lang):
     text = (TEMPLATE / name).read_text(encoding="utf-8")
     if name == "memo.js":
         # These fragments share one closure and one translation pass.
-        for part in ("memo-exchange.js", "memo-checks.js"):
+        for part in ("memo-delivery.js", "memo-exchange.js", "memo-checks.js"):
             text += (TEMPLATE / part).read_text(encoding="utf-8")
         for old, new in MEMO_FILENAMES:
             require(
@@ -497,7 +497,7 @@ def outputs(
             b"article a", b"article a[data-time]"
         )
     if filmless:
-        html = filmless_layout(html, files, TEMPLATE, lang)
+        html = filmless_layout(html, files, TEMPLATE)
     if client:  # a client's copy carries no comments
         files = {name: bare(name, data) for name, data in files.items()}
     # Over http a browser may keep an old script beside the new page: the address changes

@@ -192,6 +192,42 @@ def test_export_packs_the_page_with_its_video(job, tmp_path):
     assert {"index.html", "src/demo.mp4"} <= set(zipfile.ZipFile(archive).namelist())
 
 
+def test_technical_proposal_zip_contains_only_proposal_content(job):
+    # Arrange
+    markers = (
+        "HiddenCheckMarker", "HiddenMemoMarker", "HiddenRecordMarker", "HiddenClipMarker"
+    )
+    path = job / "src/case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["rows"][0].update(checks=[markers[0]], implementation="- [x] Shown on screen.")
+    case["rows"][0]["clips"][0]["title"] = markers[3]
+    case["notes"] = [markers[1]]
+    path.write_text(json.dumps(case), encoding="utf-8")
+    (job / "src/records.json").write_text(
+        json.dumps({
+            "format": "specsheet-notes/v2",
+            "notes": [{"text": markers[1]}],
+            "checks": [{"kind": "text", "row": "1.1", "text": markers[2], "date": "2030-01-01"}],
+        }),
+        encoding="utf-8",
+    )
+    build.run(job, True)
+    archive = job / "proposal.zip"
+
+    # Act
+    build.export(job, archive, form="technical-proposal")
+    with zipfile.ZipFile(archive) as package:
+        names = package.namelist()
+        packed = b"\n".join(name.encode() + b" " + package.read(name) for name in names)
+        page = package.read("index.html")
+
+    # Assert
+    assert (
+        [marker for marker in (*markers, "demo.mp4", "records.json", "src/memo.js", "src/marks.js") if marker.encode() in packed],
+        b"Shown on screen." in page,
+    ) == ([], True)
+
+
 def built(folder, **extra):
     """The text of every file of a page built with both optional columns."""
     path = folder / "src/case.json"

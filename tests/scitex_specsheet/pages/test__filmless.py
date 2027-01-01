@@ -431,3 +431,145 @@ def test_saved_review_stays_with_a_renumbered_row(paper, browser_page):
         "Display tested.",
         {"ja": "1 つ目", "en": "item 1"}[case["lang"]],
     )
+
+
+def click_empty_space(page):
+    page.locator("header h1").click()
+
+
+def tab_out(page):
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+
+
+def switch_window(page):
+    other = page.context.new_page()
+    other.bring_to_front()
+    page.bring_to_front()
+
+
+def reload_page(page):
+    page.reload()
+
+
+@pytest.mark.parametrize(
+    "leave, expected",
+    [
+        (click_empty_space, (1, "")),
+        (tab_out, (1, "")),
+        (switch_window, (0, MEMO)),
+        (reload_page, (0, MEMO)),
+    ],
+)
+def test_row_memo_exit_only_saves_inside_the_page(paper, browser_page, leave, expected):
+    # Arrange
+    folder, _ = paper
+    page = browser_page
+    page.goto((folder / "index.html").as_uri())
+    page.locator('.party label:has(input[value="client"])').click()
+    open_memo(page).fill(MEMO)
+
+    # Act
+    leave(page)
+    state = (
+        page.locator(".rowMemoHistory p").count(),
+        page.locator(".rowMemo textarea").first.input_value(),
+    )
+
+    # Assert
+    assert state == expected
+
+
+def test_rejected_delivery_stays_local_and_does_not_stop_the_queue(
+    paper, served_paper, browser_page
+):
+    # Arrange
+    folder, _ = paper
+    page = browser_page
+    page.goto(served_paper)
+    notes = folder / ".scitex/specsheet/notes.jsonl"
+    notes.mkdir(parents=True, exist_ok=True)
+    save(page, "A note that conflicts with a saved delivery.")
+    warning = page.locator(".rowMemo .saveFault").first
+    warning.wait_for(state="visible")
+    queued = page.evaluate("""() => JSON.parse(localStorage.getItem(
+        Object.keys(localStorage).find(key => key.startsWith('specsheet-note-outbox/'))))""")
+    save(page, MEMO)
+    notes.rename(notes.with_suffix(".blocked"))
+    conflict = {**queued, "item": {**queued["item"], "text": "Already received."}}
+    notes.write_text(json.dumps(conflict) + "\n", encoding="utf-8")
+
+    # Act
+    page.reload()
+    page.wait_for_function("""() => Object.keys(localStorage).some(key =>
+        key.startsWith('specsheet-note-outbox/') && JSON.parse(localStorage.getItem(key)).refused)""")
+    page.wait_for_function("""() => Object.keys(localStorage).filter(key =>
+        key.startsWith('specsheet-note-outbox/')).length === 1""")
+    stored = [json.loads(line)["item"]["text"] for line in notes.read_text().splitlines()]
+
+    # Assert
+    assert (stored, warning.is_visible()) == (["Already received.", MEMO], True)
+
+
+def test_shared_tick_and_memo_retry_together_in_order(
+    paper, served_paper, browser_page
+):
+    # Arrange
+    folder, _ = paper
+    path = folder / "src/case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["rows"][0]["checks"] = ["The screen shows the number."]
+    path.write_text(json.dumps(case), encoding="utf-8")
+    build.run(folder, True)
+    page = browser_page
+    page.goto(served_paper)
+    page.locator('.party label:has(input[value="client"])').click()
+    notes = folder / ".scitex/specsheet/notes.jsonl"
+    notes.mkdir(parents=True, exist_ok=True)
+    tick = page.locator("ul.checks input").first
+    tick.check()
+    save(page, MEMO)
+    page.locator(".rowMemo .saveFault").first.wait_for(state="visible")
+
+    # Act
+    notes.rename(notes.with_suffix(".blocked"))
+    page.reload()
+    page.locator(".rowMemo .saveFault").first.wait_for(state="hidden")
+    page.wait_for_function("""() => !Object.keys(localStorage).some(
+        key => key.startsWith('specsheet-note-outbox/'))""")
+    stored = [json.loads(line) for line in notes.read_text().splitlines()]
+    kinds = [record["item"].get("kind") for record in stored]
+    scopes = {record["scope"] for record in stored}
+
+    # Assert
+    assert (kinds, len(scopes)) == (["confirm", None], 1)
+
+
+def test_unchanged_poll_keeps_the_focused_memo_button(
+    paper, served_paper, browser_page
+):
+    # Arrange
+    folder, _ = paper
+    page = browser_page
+    page.goto(served_paper)
+    save(page, MEMO)
+    notes = folder / ".scitex/specsheet/notes.jsonl"
+    page.wait_for_function("""() => !Object.keys(localStorage).some(
+        key => key.startsWith('specsheet-note-outbox/'))""")
+    original = page.locator(".rowMemoHistory section button").first
+    original.focus()
+
+    # Act
+    with page.expect_response(
+        lambda r: "/api/notes?scope=" in r.url and r.request.method == "GET",
+        timeout=10_000,
+    ) as poll:
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+    poll.value.finished()
+    focused = original.evaluate("""async button => {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        return document.activeElement === button;
+    }""")
+
+    # Assert
+    assert (notes.is_file(), focused) == (True, True)

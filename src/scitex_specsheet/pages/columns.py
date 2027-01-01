@@ -43,6 +43,29 @@ def technical_columns(case, src):
     ]
 
 
+def technical_proposal(case, src):
+    """Project the case onto the four columns before rendering the client copy."""
+    header = ("client", "vendor", "project", "title", "date", "lang", "version")
+    fields = (
+        "ref", "group", "item", "source", "spec", "proposal_source", "proposal",
+        "implementation", "proof", "proof_files", "statements",
+    )
+    proposal = {key: case[key] for key in header if key in case}
+    proposal["columns"] = technical_columns(case, src)
+    proposal["documents"] = case.get("documents", {})
+    proposal["results"] = case.get("results", {})
+    proposal["rows"] = []
+    for row in case["rows"]:
+        visible = {key: row[key] for key in fields if key in row}
+        if isinstance(visible.get("proof"), dict):
+            visible["proof"] = {
+                key: value for key, value in visible["proof"].items()
+                if key in ("text", "files")
+            }
+        proposal["rows"].append(visible)
+    return proposal
+
+
 def default_heading(key, lang):
     if key == "implementation":
         return say(lang, "実装等", "Implementation")

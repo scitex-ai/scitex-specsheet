@@ -172,6 +172,8 @@ def notes(request, folder):
         return HttpResponse(status=400)
     try:
         library.add_note(page.parent, scope, item, delivery=delivery)
-    except (OSError, ValueError) as error:
+    except OSError:
+        return JsonResponse({"error": "The shared records are unavailable."}, status=503)
+    except ValueError as error:
         return JsonResponse({"error": str(error)}, status=409)
     return JsonResponse({"ok": True})

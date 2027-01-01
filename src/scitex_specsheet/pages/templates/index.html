@@ -25,6 +25,7 @@ main.sized .table:not(.collapsed)~aside{flex-basis:min(var(--video),calc(100% - 
 <header>
 <div class="sheetTitle"><h1 title="$date　$version">$client <span>×</span> $vendor</h1><div class="under"><small title="$project　/　$title">$project　 /　 $title</small> <span class="version">$version</span></div></div>
 <small class="date">$date</small>
+<small id="markSaveStatus" class="saveFault" role="status" hidden></small>
 <div class="party" role="radiogroup" aria-label="あなたは">
 <span>あなたは</span>
 <label title="$client"><input type="radio" name="party" value="client"><span>$client</span></label>

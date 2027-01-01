@@ -2,6 +2,7 @@
 
 ## [0.5.0]
 
+- Require proof for plain proposals and ticked rows, and reject unknown marks, invalid dashes and pending proof for completed work.
 - Match proof to proposal and implementation points, check supporting files,
   and show proof in an optional column.
 - Keep excerpt labels and button text out of version diffs.

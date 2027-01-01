@@ -190,7 +190,8 @@ Set `"wording": "ja"` in `proof_check` to compare Japanese ticks to
 promises in order. Set `"check_ending": "ことを確認した"` there to
 compare each check with its tick plus that ending. Use
 `"tick_notes": ["（試作）"]` to allow an extra note at the end of a tick.
-Without `wording`, the proof check compares only counts, not order or meaning.
+Without `wording`, the proof check does not compare the order or wording of promises and ticks.
+The program recognizes these marks and prefixes, and a person must read whether words such as `なし` or `まだです` prove anything.
 
 Set `check_items: {ending: "を確認した。"}` in `config.yaml` for `page lint`.
 Use either language. Set `case.version` and rebuild if the page has no

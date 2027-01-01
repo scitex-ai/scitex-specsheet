@@ -4,6 +4,7 @@ import hashlib
 import os
 import re
 import subprocess
+import unicodedata
 from functools import lru_cache
 from html import escape
 from itertools import zip_longest
@@ -11,7 +12,7 @@ from pathlib import Path
 
 from ..storage import english_name
 from ._case import PICTURE, TASK, require, say
-from ._matching_lists import implementation_points, points, statement_positions
+from ._matching_lists import BULLET, points, statement_positions
 from ._media import check_picture
 
 PICTURES = {".png", ".jpg", ".jpeg", ".svg"}
@@ -151,10 +152,47 @@ def _has_proof(item, text):
     return bool(text.strip() or (isinstance(item, dict) and item.get("files")))
 
 
-def _check_points(row, proposal, proof, pending):
-    implementation = implementation_points(row.get("implementation")) or []
-    if not proposal and "checks" not in row and proof is None:
-        return
+def _proposal_points(source):
+    items = points(source)
+    if items is not None:
+        return items
+    if not isinstance(source, str) or not source.strip():
+        return []
+    if any(
+        re.match(r"(?:[-*](?:[ \t]|$)|・)", line.strip())
+        for line in source.splitlines()
+    ):
+        return None
+    return [source.strip()]
+
+
+def _work_lines(source):
+    if isinstance(source, list):
+        for number, item in enumerate(source, 1):
+            if isinstance(item, str):
+                yield number, item.strip(), True
+    elif isinstance(source, str):
+        for number, line in enumerate(source.splitlines(), 1):
+            line = line.strip()
+            bullet = BULLET.fullmatch(line)
+            yield number, bullet[1] if bullet else line, bullet is not None
+
+
+def _is_tick(text):
+    return bool(re.match(r"\[[ xX]\]", text))
+
+
+def _waiting(text, pending):
+    return pending is not None and unicodedata.normalize("NFKC", text).startswith(
+        unicodedata.normalize("NFKC", pending.strip())
+    )
+
+
+def _wrong_dash(text):
+    return text in {"-", "–", "―", "ー", "－"}
+
+
+def _check_points(row, proposal, implementation, proof, pending, needs_proof):
     counts = {"proposal": len(proposal), "implementation": len(implementation)}
     if isinstance(proof, list) or proof is None:
         counts["proof"] = len(proof or [])
@@ -163,13 +201,21 @@ def _check_points(row, proposal, proof, pending):
         counts["checks"] = len(checks) if isinstance(checks, list) else 0
     if len(set(counts.values())) != 1:
         yield ", ".join(f"{name} {count}" for name, count in counts.items())
-    if not proposal and proof is None and row.get("statements"):
+    if proof is None and not needs_proof:
         return
     if not isinstance(proof, list):
         text = proof.get("text", "") if isinstance(proof, dict) else proof
         has_clips = isinstance(proof, dict) and bool(proof.get("clips"))
         if not (isinstance(text, str) and _has_proof(proof, text) or has_clips):
             yield "proof: provide a nonempty whole-row proof or one entry per point"
+        elif isinstance(text, str):
+            text = text.strip()
+            if _wrong_dash(text):
+                yield "proof: write — for a dash"
+            elif any(re.match(r"\[[xX]\]", work) for work in implementation) and (
+                _waiting(text, pending) or (pending is not None and text == "—")
+            ):
+                yield "proof: [x] needs proof"
         return
     for index, (item, work) in enumerate(zip_longest(proof, implementation), 1):
         if item is None:
@@ -177,15 +223,17 @@ def _check_points(row, proposal, proof, pending):
         text = item.get("text", "") if isinstance(item, dict) else item
         if not isinstance(text, str):
             continue
-        mark = TASK.fullmatch(work) if isinstance(work, str) else None
-        state = mark[1].lower() if mark else ""
+        state = work[1].lower() if isinstance(work, str) and _is_tick(work) else ""
         present = _has_proof(item, text)
         text = text.strip()
+        if _wrong_dash(text):
+            yield f"proof[{index}]: write — for a dash"
+            continue
         if pending is None:
             if not present:
                 yield f"proof[{index}]: use nonempty proof or —"
             continue
-        waiting = text.startswith(pending)
+        waiting = _waiting(text, pending)
         if state == "x" and (waiting or text == "—" or not present):
             yield f"proof[{index}]: [x] needs proof"
         elif state == " " and not waiting:
@@ -225,8 +273,7 @@ def _same_wording(promise, tick):
     )
 
 
-def _check_wording(row, promises, ending, notes):
-    work = implementation_points(row.get("implementation")) or []
+def _check_wording(row, promises, work, ending, notes):
     checks = row.get("checks")
     for index, ((place, promise), item) in enumerate(zip(promises, work)):
         mark = TASK.fullmatch(item) if isinstance(item, str) else None
@@ -316,19 +363,38 @@ def check_proofs(case, src):
         if isinstance(proof, dict) and "files" in proof and "sha256" in proof:
             faults.append(f"{ref}: proof: set sha256 only under documents")
         if enabled:
+            proposed = _proposal_points(row.get("proposal"))
+            if proposed is None:
+                faults.append(
+                    f"{ref}: proposal cannot be counted: use one list, and mark "
+                    "lines without a promise in statements"
+                )
             promises = [
                 (index, item)
-                for index, item in enumerate(points(row.get("proposal")) or [], 1)
+                for index, item in enumerate(proposed or [], 1)
                 if index not in statements
             ]
+            implementation = []
+            for line, work, point in _work_lines(row.get("implementation")):
+                if re.match(r"\[[^\[\]]?\]", work) and not _is_tick(work):
+                    faults.append(f"{ref}: implementation line {line}: unknown mark")
+                if point or _is_tick(work):
+                    implementation.append(work)
+            needs_proof = (
+                proposed is None or bool(promises) or any(map(_is_tick, implementation))
+            )
             faults.extend(
                 f"{ref}: {fault}"
-                for fault in _check_points(row, promises, proof, pending)
+                for fault in _check_points(
+                    row, promises, implementation, proof, pending, needs_proof
+                )
             )
             if wording == "ja":
                 faults.extend(
                     f"{ref}: {fault}"
-                    for fault in _check_wording(row, promises, ending, notes)
+                    for fault in _check_wording(
+                        row, promises, implementation, ending, notes
+                    )
                 )
         if ticks_only is True:
             faults.extend(

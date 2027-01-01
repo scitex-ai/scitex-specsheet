@@ -345,6 +345,7 @@ def test_without_pending_marker_each_proof_still_needs_content(tmp_path, proof):
 def test_whole_row_text_proof_is_not_counted(tmp_path, proof):
     # Arrange
     case = proof_case()
+    case["proof_check"] = {}
     case["rows"][0]["proof"] = proof
 
     # Act
@@ -750,3 +751,185 @@ def test_legacy_column_layout_shows_proof_list_in_the_proof_section(proof_job):
 
     # Assert
     assert PROOF[0] in proof_section
+
+
+@pytest.mark.parametrize("proposal", ["Show the number.", "", None])
+def test_marked_work_without_proof_is_rejected(tmp_path, proposal):
+    # Arrange
+    case = {
+        "proof_check": {},
+        "rows": [
+            {"ref": "1.1", "proposal": proposal, "implementation": "- [x] Shown."},
+        ],
+    }
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=r"1\.1: proof: provide"):
+        check_proofs(case, tmp_path)
+
+
+@pytest.mark.parametrize("proposal", ["Show the number.", "Show the\nnumber."])
+def test_plain_proposal_counts_as_one_point(tmp_path, proposal):
+    # Arrange
+    case = {
+        "proof_check": {},
+        "rows": [
+            {
+                "proposal": proposal,
+                "implementation": "- [x] Shown.",
+                "proof": "Display log",
+                "checks": ["Number visible."],
+            }
+        ],
+    }
+
+    # Act
+    result = check_proofs(case, tmp_path)
+
+    # Assert
+    assert result is None
+
+
+def test_heading_above_proposal_list_is_rejected(tmp_path):
+    # Arrange
+    case = {
+        "proof_check": {},
+        "rows": [
+            {
+                "ref": "1.1",
+                "proposal": "Display:\n- Show the number.",
+                "implementation": "- [x] Shown.",
+                "proof": "Display log",
+            }
+        ],
+    }
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=r"1\.1: proposal cannot be counted"):
+        check_proofs(case, tmp_path)
+
+
+@pytest.mark.parametrize("mark", ["[　]", "[v]", "[✓]", "[]"])
+def test_unknown_tick_mark_is_rejected(tmp_path, mark):
+    # Arrange
+    case = {
+        "proof_check": {},
+        "rows": [
+            {
+                "ref": "1.1",
+                "proposal": ["Show the number."],
+                "implementation": f"- {mark} Shown.",
+                "proof": ["Display log"],
+            }
+        ],
+    }
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=r"1\.1: implementation line 1: unknown mark"):
+        check_proofs(case, tmp_path)
+
+
+def test_multiletter_bracket_in_work_stays_text(tmp_path):
+    # Arrange
+    case = {
+        "proof_check": {},
+        "rows": [
+            {
+                "proposal": ["Show the number."],
+                "implementation": "- [note] Number visible.",
+                "proof": ["Display log"],
+            }
+        ],
+    }
+
+    # Act
+    result = check_proofs(case, tmp_path)
+
+    # Assert
+    assert result is None
+
+
+@pytest.mark.parametrize("proof", ["—", "まだ:未確認", {"text": "まだ：未確認"}])
+def test_completed_tick_needs_a_whole_row_proof(tmp_path, proof):
+    # Arrange
+    case = {
+        "proof_check": {"pending": "まだ："},
+        "rows": [
+            {
+                "ref": "1.1",
+                "proposal": ["Show the number."],
+                "implementation": "- [x] Shown.",
+                "proof": proof,
+            }
+        ],
+    }
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=r"1\.1: proof: \[x\] needs proof"):
+        check_proofs(case, tmp_path)
+
+
+@pytest.mark.parametrize("dash", ["-", "–", "―", "ー", "－"])
+def test_proof_rejects_other_dashes(tmp_path, dash):
+    # Arrange
+    case = {
+        "proof_check": {},
+        "rows": [
+            {
+                "ref": "1.1",
+                "proposal": ["Show the number."],
+                "implementation": "- [x] Shown.",
+                "proof": [dash],
+            }
+        ],
+    }
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=r"1\.1: proof\[1\]: write —"):
+        check_proofs(case, tmp_path)
+
+
+def test_nfkc_pending_word_accepts_pending_tick(tmp_path):
+    # Arrange
+    case = {
+        "proof_check": {"pending": "まだ："},
+        "rows": [
+            {
+                "ref": "1.1",
+                "proposal": ["Show the number."],
+                "implementation": "- [ ] Display.",
+                "proof": ["まだ:未確認"],
+            }
+        ],
+    }
+
+    # Act
+    result = check_proofs(case, tmp_path)
+
+    # Assert
+    assert result is None
+
+
+def test_nfkc_pending_word_refuses_completed_tick(tmp_path):
+    # Arrange
+    case = {
+        "proof_check": {"pending": "まだ："},
+        "rows": [
+            {
+                "ref": "1.1",
+                "proposal": ["Show the number."],
+                "implementation": "- [x] Display.",
+                "proof": ["まだ:未確認"],
+            }
+        ],
+    }
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError, match=r"1\.1: proof\[1\]: \[x\] needs proof"):
+        check_proofs(case, tmp_path)

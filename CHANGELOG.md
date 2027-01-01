@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Retry shared memo deliveries in order after a connection failure. Show an
+  orange warning until the queued memos have reached the server.
+
 - Restore unfinished film and row memos in their editors when the page reopens.
 
 - Start new sheets with six standard columns. Choose the four-column technical

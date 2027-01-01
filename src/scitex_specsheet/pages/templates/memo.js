@@ -123,19 +123,69 @@
       records.set(identity(item),item);
     }
   }
-  let shared = "";
+  let shared = "", deliveryFailed = false, sending = null, lastQueued = 0;
   const isRowNote = item => !!item.row && !item.kind;
+  const sendFailed = "共有先に保存できませんでした。";
+  const queuePrefix = "specsheet-note-outbox/" + JSON.stringify([new URL("api/notes", location.href).pathname, rowScope]) + "/";
+  const pending = new Map();
+
+  function queued() {
+    const all = new Map(pending);
+    try {
+      for (const key of Object.keys(localStorage).filter(key => key.startsWith(queuePrefix))) {
+        all.set(key, JSON.parse(localStorage.getItem(key)));
+      }
+    } catch { temporary = true; }
+    return [...all].sort(([left], [right]) => left.localeCompare(right));
+  }
+
+  function queue(scope, item) {
+    lastQueued = Math.max(Date.now(), lastQueued + 1);
+    const nonce = crypto.getRandomValues(new Uint32Array(3)).join("-");
+    const delivery = lastQueued + "-" + nonce;
+    const key = queuePrefix + delivery;
+    const payload = {scope,item,delivery};
+    try { localStorage.setItem(key,JSON.stringify(payload)); }
+    catch { pending.set(key,payload); temporary = true; }
+    sendQueued();
+  }
+
+  function sendQueued() {
+    if (!sending) sending = drain().finally(() => { sending = null; render(); });
+    return sending;
+  }
+
+  async function drain() {
+    for (let next; (next = queued()[0]);) {
+      const [key, payload] = next;
+      try {
+        const response = await fetch("api/notes", {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify(payload), signal:AbortSignal.timeout(8000),
+        });
+        if (!response.ok) throw 0;
+        if (!pending.delete(key)) localStorage.removeItem(key);
+      } catch {
+        deliveryFailed = true;
+        return;
+      }
+    }
+    deliveryFailed = false;
+  }
   function store(item) {
     const key = (isRowNote(item) ? rowPrefix : prefix)+item.date+"-"+Math.random();
     records.set(identity(item),item);
     try { localStorage.setItem(key,JSON.stringify(item)); } catch { temporary = true; }
-    if (remote) fetch("api/notes",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({scope:isRowNote(item) ? rowScope : scope,item})})
+    if (!remote) return;
+    if (!item.kind) return queue(isRowNote(item) ? rowScope : scope, item);
+    fetch("api/notes",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({scope,item})})
       .then(r => { shared = r.ok ? "共有先に保存しました。" : "共有先に保存できませんでした。"; render(); })
       .catch(() => { shared = "共有先に保存できませんでした。"; render(); });
   }
   async function pull() {
     if (!remote) return;
+    await sendQueued();
     try {
       for (const from of new Set([scope, rowScope])) {
         const r = await fetch("api/notes?scope="+encodeURIComponent(from),{cache:"no-store"});
@@ -233,6 +283,11 @@
     render();
   }
   function render() {
+    info.classList.toggle("saveFault", deliveryFailed);
+    info.textContent = deliveryFailed ? sendFailed :
+      temporary ? "一時保存のみです。画面を離れる前に履歴を保存してください。" :
+      remote ? (shared || "メモとチェックは共有先にも保存されます。") :
+      (document.body.dataset.storageNote ?? "メモとチェックは、このブラウザだけに記録します。相手と見せ合うときは、共有用に保存したファイルを渡してください。");
     if (list.querySelector("textarea")) return confirms();
     list.replaceChildren();
     const latest = new Map();
@@ -302,9 +357,6 @@
       }), meta, body);
       list.append(section);
     }
-    info.textContent = temporary ? "一時保存のみです。画面を離れる前に履歴を保存してください。" :
-      remote ? (shared || "メモとチェックは共有先にも保存されます。") :
-      (document.body.dataset.storageNote ?? "メモとチェックは、このブラウザだけに記録します。相手と見せ合うときは、共有用に保存したファイルを渡してください。");
     byId("exportNotes").disabled = byId("shareNotes").disabled = !records.size;
     confirms();
   }

@@ -219,8 +219,17 @@ def served_paper(paper):
             server.wait(timeout=10)
 
 
-def test_shared_memo_reports_a_failed_save_and_recovers(
-    paper, served_paper, browser_page
+def reopen_for_notes(page):
+    page.reload()
+
+
+def wait_for_notes_poll(page):
+    page.locator(".rowMemo .saveFault").first.wait_for(state="hidden", timeout=15_000)
+
+
+@pytest.mark.parametrize("recover", [reopen_for_notes, wait_for_notes_poll])
+def test_shared_memos_retry_in_order_after_a_failed_save(
+    paper, served_paper, browser_page, recover
 ):
     # Arrange
     folder, _ = paper
@@ -229,19 +238,25 @@ def test_shared_memo_reports_a_failed_save_and_recovers(
     notes = folder / ".scitex/specsheet/notes.jsonl"
     notes.mkdir(parents=True, exist_ok=True)
     warning = page.locator(".rowMemo .saveFault").first
+    first = "The lamp needs another check."
+    save(page, first)
+    warning.wait_for(state="visible")
+    save(page, MEMO)
+    page.locator(".rowMemoHistory p").get_by_text(MEMO).wait_for(state="visible")
+    color = warning.evaluate("node => getComputedStyle(node).color")
 
     # Act
-    save(page, "The first save cannot reach the notes log.")
-    warning.wait_for(state="visible")
     notes.rename(notes.with_suffix(".blocked"))
-    save(page, MEMO)
+    recover(page)
+    page.wait_for_function("""() => !Object.keys(localStorage).some(
+        key => key.startsWith('specsheet-note-outbox/'))""")
     warning.wait_for(state="hidden")
     stored = [
         json.loads(line)["item"]["text"] for line in notes.read_text().splitlines()
     ]
 
     # Assert
-    assert stored == [MEMO]
+    assert (stored, color) == ([first, MEMO], "rgb(147, 71, 0)")
 
 
 def write_case(folder, **updates):

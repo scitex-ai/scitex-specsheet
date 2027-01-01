@@ -368,5 +368,10 @@
   }
   render();
   applyParty();
-  pull().then(render);
+  const sync = () => pull().then(render);
+  if (remote) {
+    sync();
+    window.addEventListener("online", sync);
+    window.setInterval(sync, 5000);
+  }
 })();

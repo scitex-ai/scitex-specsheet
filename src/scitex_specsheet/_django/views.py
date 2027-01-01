@@ -161,12 +161,17 @@ def notes(request, folder):
     try:
         sent = json.loads(request.body)
         scope, item = sent["scope"], sent["item"]
+        delivery = sent.get("delivery")
+        if delivery is not None and (
+            not isinstance(delivery, str) or not 1 <= len(delivery) <= 128
+        ):
+            raise ValueError
         if not isinstance(scope, str) or not isinstance(item, dict):
             raise ValueError
     except (ValueError, KeyError, TypeError):
         return HttpResponse(status=400)
     try:
-        library.add_note(page.parent, scope, item)
+        library.add_note(page.parent, scope, item, delivery=delivery)
     except (OSError, ValueError) as error:
         return JsonResponse({"error": str(error)}, status=409)
     return JsonResponse({"ok": True})

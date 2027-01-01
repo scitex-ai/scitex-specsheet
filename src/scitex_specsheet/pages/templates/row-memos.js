@@ -1,16 +1,15 @@
   const rowMemos = new Map();
-  const pendingRowSaves = new Map();
   const japanese = document.documentElement.lang === "ja";
   const rowMemoLabel = japanese ? "行のメモ" : "Row memo";
   const saveFailed = japanese ? "メモを共有先に保存できませんでした。" : "The memo could not be saved to the server.";
   const chooseCompany = japanese ? "会社を選ぶまで、メモはこの欄に残ります。" : "Your text stays here until you choose a company.";
   const memoHistory = item => rowMemos.get(item.row)?.history || list;
-  function reportRowSave(item, ok, sent) {
-    if (pendingRowSaves.get(item.row) !== sent) return;
-    const status = rowMemos.get(item.row)?.status;
-    if (!status) return;
-    status.textContent = ok ? "" : saveFailed;
-    status.hidden = ok;
+  function reportRowSaves() {
+    const failed = new Set(deliveryFailed ? queued().map(([, note]) => note.item.row) : []);
+    for (const [key, {status}] of rowMemos) {
+      status.hidden = !failed.has(key);
+      status.textContent = status.hidden ? "" : saveFailed;
+    }
   }
   for (const row of document.querySelectorAll("article[data-row]:not(.again)")) {
     const key = row.dataset.row;

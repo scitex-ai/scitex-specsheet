@@ -98,18 +98,7 @@ def memo(script, fragment):
     # Keep the existing store, revision history and exchange formats for row notes.
     edits = (
         (b"  read();\n  start(here());", fragment + b"  read();\n  start(here());"),
-        (
-            b"  function store(item) {",
-            b"  let saveRequest = 0;\n  function store(item) {\n    const sent = ++saveRequest;\n    if (item.row && !item.kind) pendingRowSaves.set(item.row, sent);",
-        ),
-        (
-            b".then(r => { shared =",
-            b".then(r => { reportRowSave(item, r.ok, sent); shared =",
-        ),
-        (
-            b".catch(() => { shared =",
-            b".catch(() => { reportRowSave(item, false, sent); shared =",
-        ),
+        (b"  function render() {", b"  function render() {\n    reportRowSaves();"),
         (
             b'    if (list.querySelector("textarea")) return confirms();\n    list.replaceChildren();',
             b'    const histories = [list, ...Array.from(rowMemos.values(), row => row.history)];\n    if (histories.some(history => history.querySelector("textarea"))) return confirms();\n    for (const history of histories) history.replaceChildren();',

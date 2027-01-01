@@ -46,6 +46,30 @@ def test_legacy_film_memo_stays_one_thread_after_chapter_moves(browser_page, edi
     assert visible == [edited]
 
 
+
+def test_legacy_revision_keeps_its_explicit_edit_when_the_first_version_arrives(browser_page):
+    # Arrange
+    page = browser_page
+    page.add_script_tag(content=page_file("memo-threads.js", "en"))
+    first = {"id": 1, "rev": 1, "date": "2026-01-01T00:00:00Z", "text": "First"}
+    second = dict(first, rev=2, date="2026-01-01T00:01:00Z", text="Corrected")
+
+    # Act
+    visible = page.evaluate(
+        """([first, second]) => {
+          const [seen] = groupMemos([second]);
+          const deletion = {...second, rev:3, date:"2026-01-01T00:02:00Z", text:"",
+                            thread:seen.thread, predecessor:seen.oldKey};
+          return [...new Map(groupMemos([first, second, deletion]).map(n =>
+            [n.thread, n.text])).values()];
+        }""",
+        [first, second],
+    )
+
+    # Assert
+    assert visible == [""]
+
+
 def test_cross_party_legacy_edit_after_collision_keeps_both_originals(browser_page):
     # Arrange
     page = browser_page

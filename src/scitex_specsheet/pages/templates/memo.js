@@ -202,8 +202,8 @@
   }
   const label = n => stamp(n.time)+"　"+(isRowNote(n) ? refOf(n.row) : n.chapter)+(n.gone ? "（動画が変わりました）" : "");
   const memoWords = n => n.text || (n.uncertain ? "削除の記録" : "");
-  const version = n => "メモ "+numberLabel(n)+"　第"+n.rev+"版"+
-    (n.uncertain ? "（元のメモを特定できません）" : "");
+  const uncertain = "（元のメモを特定できません）";
+  const version = n => "メモ "+numberLabel(n)+"　第"+n.rev+"版"+(n.uncertain ? uncertain : "");
   function here() {
     const time = video.currentTime;
     const chapter = chapters[chapterIndex(time)];
@@ -418,9 +418,9 @@
     // The notes on the film travel in the same file.
     const latest = new Map();
     for (const n of timeline()) latest.set(memoKey(n), n);
-    const film = [...latest.values()].filter(n => n.text && chosen(n)).sort((a,b) => a.time-b.time).flatMap(n =>
+    const film = [...latest.values()].filter(n => (n.text || n.uncertain) && chosen(n)).sort((a,b) => a.time-b.time).flatMap(n =>
       ["▶ "+label(n)+(n.row ? " [row:"+encodeURIComponent(n.row)+"]" : "")+"（"+who(n.party)+" "+minute(n.date)+"）",
-       ...n.text.split("\n").map(l => "｜"+l)]);
+       ...(n.uncertain ? ["｜"+uncertain] : []), ...memoWords(n).split("\n").map(l => "｜"+l)]);
     if (film.length) blocks.unshift([mainSource ? FILM : ROW_MEMOS, ...film, mainSource ? FILM_END : ROW_MEMOS_END].join("\n"));
     return blocks.length ? "確認事項のお知らせ\n"+project+"\n"+pageVersion+"\n\n"+blocks.join("\n\n")+"\n" : "";
   }
@@ -430,7 +430,7 @@
     byId("fileChecks").disabled = !words;
     const latest = new Map();
     for (const n of timeline()) latest.set(memoKey(n), n);
-    const left = [...latest.values()].filter(n => n.text && !chosen(n)).length;
+    const left = [...latest.values()].filter(n => (n.text || n.uncertain) && !chosen(n)).length;
     checkInfo.textContent = left ? "動画のメモ "+left+" 件は、チェックを外してあるので、入れていません。" : "";
   }
   if (shareChecks) shareChecks.onclick = () => {

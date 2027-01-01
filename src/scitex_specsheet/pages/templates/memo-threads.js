@@ -24,13 +24,28 @@ function groupMemos(notes) {
     if (!roots.has(number)) roots.set(number, new Set());
     roots.get(number).add(legacyThread(note));
   }
+  const kept = new Map();
+  for (const note of ordered) {
+    if (note.thread || (roots.get(memoNumber(note))?.size ?? 0) > 1) continue;
+    const owners = linked.get(legacyThread(note));
+    if (!owners?.size) continue;
+    const number = memoNumber(note);
+    if (!kept.has(number)) kept.set(number, new Set());
+    for (const thread of owners) kept.get(number).add(thread);
+  }
+  const merged = new Map();
+  for (const owners of kept.values()) {
+    const [thread] = [...owners].sort();
+    for (const owner of owners) merged.set(owner, thread);
+  }
   const grouped = ordered.map(note => {
-    if (note.thread) return note;
+    if (note.thread) return {...note, thread:merged.get(note.thread) || note.thread};
     const number = memoNumber(note);
     const starts = roots.get(number);
     if ((starts?.size ?? 0) < 2) {
       const [root] = starts || [];
-      return {...note, thread:root || legacyThread(first.get(number)), oldKey:legacyThread(note)};
+      const [owner] = [...(kept.get(number) || [])].sort();
+      return {...note, thread:owner || root || legacyThread(first.get(number)), oldKey:legacyThread(note)};
     }
     const oldKey = legacyThread(note);
     const owners = linked.get(oldKey);

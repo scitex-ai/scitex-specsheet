@@ -9,6 +9,23 @@ from fractions import Fraction
 from ._case import require
 
 
+def check_picture(path, name):
+    """Check the format of a local viewer picture."""
+    with path.open("rb") as stream:
+        head = stream.read(2_000)
+        kind = name.rsplit(".", 1)[1]
+        if kind == "svg":
+            data = head + stream.read()
+    fine = (
+        head.startswith(b"\x89PNG\r\n\x1a\n")
+        if kind == "png"
+        else head.startswith(b"\xff\xd8")
+        if kind != "svg"
+        else b"<svg" in head and b"<script" not in data.lower()
+    )
+    require(fine, f"src/{name} is not a plain {kind} picture")
+
+
 def media_info(path):
     result = subprocess.run(
         [
@@ -30,13 +47,17 @@ def media_info(path):
     )
     streams = json.loads(result.stdout)["streams"]
     advice = "Use a playable MP4 with a video stream, duration, and frame rate."
-    require(streams and streams[0]["codec_type"] == "video", f"{path}: no video. {advice}")
+    require(
+        streams and streams[0]["codec_type"] == "video", f"{path}: no video. {advice}"
+    )
     try:
         seconds = float(streams[0].get("duration") or 0)
         rate = float(Fraction(streams[0].get("avg_frame_rate") or 0))
     except (ValueError, ZeroDivisionError) as error:
         raise ValueError(f"{path}: invalid video metadata. {advice}") from error
-    require(math.isfinite(seconds) and seconds > 0, f"{path}: invalid duration. {advice}")
+    require(
+        math.isfinite(seconds) and seconds > 0, f"{path}: invalid duration. {advice}"
+    )
     require(rate > 0, f"{path}: invalid frame rate. {advice}")
     return seconds, rate
 

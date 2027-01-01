@@ -16,12 +16,13 @@ Set `columns` to an ordered list of objects with `key`, `label` and boolean
 "columns": [
   {"key": "spec", "label": "Requirements", "print": true},
   {"key": "proposal", "label": "Plan", "print": true},
+  {"key": "proof", "label": "Proof", "print": true},
   {"key": "video", "label": "Demonstration", "print": false}
 ]
 ```
 
-The keys are `spec`, `proposal`, `capability`, `implementation`, `checks`
-and `video`. Include `spec` once and put `video` last if present. The browser
+The keys are `spec`, `proposal`, `capability`, `implementation`, `checks`,
+`proof` and `video`. Include `spec` once and put `video` last if present. The browser
 remembers folded columns. A4 landscape print lists each folded or excluded
 column by name. A capability cell can link to a local supporting file with
 `"capability_link": {"file": "evidence.pdf", "page": 2}`. The exported ZIP then
@@ -34,6 +35,15 @@ With configured columns, a row can use lists of single-line points for
 plain bullet lists in their existing text format. When the lengths match,
 the viewer lines up corresponding items across the three columns. Unequal
 lengths produce a warning with the three counts.
+
+The `proof` column takes the row's proof out of the implementation cell. When
+the point counts match, corresponding proof points line up with the proposal
+and implementation. On a narrow screen, choose the proof button above the
+table to scroll to that column. The [queue kiosk example](06_case-file.md#example-invented)
+builds, lints and exports a sheet with this column.
+With `proof_check` enabled, a count mismatch stops the build and lint.
+The message lists proposal, implementation, proof points and any row checks,
+excluding whole-row proof and the box from `every_row`.
 
 ## PDF excerpts
 

@@ -4,7 +4,7 @@ import re
 
 import click
 
-from ._case import require
+from ._case import PICTURE, require
 
 BULLET = re.compile(r"(?:[-*][ \t]+|・\s*)(\S.*)")
 FIELDS = ("proposal", "implementation", "checks")
@@ -23,11 +23,28 @@ def points(source):
     return None
 
 
+def implementation_points(source):
+    if isinstance(source, str):
+        source = "\n".join(
+            line
+            for line in source.splitlines()
+            if line.strip() and line.strip() != "—" and not PICTURE.fullmatch(line)
+        )
+    return points(source)
+
+
 def prepare_lists(case, columns, *, warn=False):
     """Return legacy-compatible text and the indices of rows to align."""
-    if not columns:
+    if (
+        not columns
+        and "proof_check" not in case
+        and not any(
+            isinstance(row, dict) and isinstance(row.get("proof"), list)
+            for row in case["rows"]
+        )
+    ):
         return case, {}
-    available = {column["key"] for column in columns}
+    available = {column["key"] for column in columns or ()}
     aligned, rows = {}, []
     for index, row in enumerate(case["rows"]):
         if not isinstance(row, dict):
@@ -52,6 +69,16 @@ def prepare_lists(case, columns, *, warn=False):
             )
         rows.append(normalized)
         proposal, implementation, checks = (points(row.get(field)) for field in FIELDS)
+        proof = row.get("proof")
+        work = implementation_points(row.get("implementation"))
+        if (
+            {"proposal", "implementation", "proof"} <= available
+            and proposal
+            and work
+            and isinstance(proof, list)
+            and len(proposal) == len(work) == len(proof)
+        ):
+            aligned[index] = proposal
         if any(items is None for items in (proposal, implementation, checks)):
             continue
         counts = (len(proposal), len(implementation), len(checks))

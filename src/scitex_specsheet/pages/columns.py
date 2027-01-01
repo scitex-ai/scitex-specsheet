@@ -7,7 +7,7 @@ from ..storage import PROJECT_DIR, english_name
 from . import project
 from ._case import require, say
 
-KEYS = ("spec", "proposal", "capability", "implementation", "checks", "video")
+KEYS = ("spec", "proposal", "capability", "implementation", "proof", "checks", "video")
 
 
 def config_path(folder):
@@ -202,3 +202,122 @@ def column_viewer(script, folds, *, agreements=False):
     return replace_anchor(
         script, b".agreement a", b".agreement a[data-time]", expected=int(agreements)
     )
+
+
+def proof_assets(files, matching):
+    """Adapt the existing viewer and print layout only for the proof column."""
+    files["src/viewer.js"] = replace_anchor(
+        files["src/viewer.js"],
+        b"drawings[kind]",
+        b'(kind === "proof" ? drawings.capability : drawings[kind])',
+    )
+    if not matching:
+        return
+    files["src/matching-lists.js"] = replace_anchor(
+        files["src/matching-lists.js"],
+        b"      const open = lists.filter",
+        b"""      if (row.hasAttribute("data-proof-list")) {
+        const cells = row.querySelectorAll(":scope > [data-column]");
+        const groups = [...cells].map(cell => [...cell.querySelectorAll(
+          ".proposalPoints>li,.own>.points>li,.proofAlignedWork>.points>li,.proofPoints>li,.checks>li"
+        )]);
+        for (const group of groups) {
+          for (const item of group) {
+            item.style.minHeight = "";
+            item.style.marginTop = "";
+          }
+        }
+        const items = groups.filter((group, index) => (
+          !cells[index].classList.contains("folded") &&
+          group.length === size + Number(cells[index].dataset.column === "checks")
+        ));
+        for (let i = 0; i < size; i++) {
+          const top = Math.max(...items.map(list => list[i].getBoundingClientRect().top));
+          for (const list of items) {
+            const gap = top - list[i].getBoundingClientRect().top;
+            const previous = list[i - 1];
+            if (previous) previous.style.minHeight = previous.getBoundingClientRect().height + gap + "px";
+            else list[i].style.marginTop = gap + "px";
+          }
+        }
+        continue;
+      }
+      const open = lists.filter""",
+    )
+    files["src/matching-lists.css"] = (
+        replace_anchor(
+            files["src/matching-lists.css"],
+            b".proposalPoints,.own>.points,ul.checks",
+            b".proposalPoints,.own>.points,ul.checks,.proofAlignedWork>.points,.proofPoints",
+            expected=2,
+        )
+        + b"\n.proofPoints{padding-left:1.25em;overflow-wrap:anywhere}\n"
+    )
+    files["src/column-print.js"] = replace_anchor(
+        files["src/column-print.js"],
+        b"  function printTable() {",
+        b"""  function alignProof(body, row, size) {
+    for (const work of row.querySelectorAll(".own,.proofAlignedWork")) {
+      const [first, ...following] = work.querySelectorAll(":scope > .points");
+      for (const next of following) {
+        while (first.nextSibling !== next) first.lastElementChild.append(first.nextSibling);
+        first.append(...next.children);
+        next.remove();
+      }
+    }
+    const cellLists = [...row.cells].map(cell => [cell, cell.querySelector(
+      ".proposalPoints,.own>.points,.proofAlignedWork>.points,.proofPoints,ul.checks"
+    )]);
+    const lists = cellLists.map(([cell, list]) => [
+      cell, list?.children.length === size + Number(list?.matches(".checks")) ? list : null
+    ]);
+    if (!lists.some(([, list]) => list)) return;
+    body.classList.add("proofPrint");
+    const pointRows = Array.from({length: size}, () => add(body, "tr"));
+    const tail = add(body, "tr");
+    for (const [cell, list] of lists) {
+      if (!list) {
+        cell.rowSpan = size + 2;
+        continue;
+      }
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      range.setEndBefore(list);
+      const before = range.cloneContents();
+      range.selectNodeContents(cell);
+      range.setStartAfter(list);
+      const after = range.cloneContents();
+      cell.replaceChildren(before);
+      for (const [index, pointRow] of pointRows.entries()) {
+        const node = list.cloneNode(false);
+        const point = list.children[index].cloneNode(true);
+        point.style.minHeight = "";
+        point.style.marginTop = "";
+        node.append(point);
+        add(pointRow, "td").append(node);
+      }
+      const last = add(tail, "td");
+      if (list.children.length > size) {
+        const node = list.cloneNode(false);
+        node.append(list.children[size].cloneNode(true));
+        last.append(node);
+      }
+      last.append(after);
+    }
+  }
+
+  function printTable() {""",
+    )
+    files["src/column-print.js"] = replace_anchor(
+        files["src/column-print.js"],
+        b'      } else if (block.matches(".agreementGroup, footer:not(:empty)")) {',
+        b'        if (block.hasAttribute("data-proof-list")) alignProof(body, row, Number(block.dataset.matchingList));\n'
+        b'      } else if (block.matches(".agreementGroup, footer:not(:empty)")) {',
+    )
+    files["src/column-print.css"] += b"""
+@media print{
+ .columnPrint .proofPrint tr:not(:first-child)>td{border-top:0}
+ .columnPrint .proofPrint tr:not(:last-child)>td:not([rowspan]){border-bottom:0}
+ .columnPrint .proofPrint td>:is(.proposalPoints,.points,.proofPoints,.checks){margin:0;padding-left:1.25em}
+}
+"""

@@ -172,6 +172,15 @@ def _entry_hints(entry, label, limits, forbidden_words):
     proof = entry.get("proof", "")
     if isinstance(proof, dict):
         proof = proof.get("text", "")
+    elif isinstance(proof, list):
+        lines = [
+            item.get("text", "") if isinstance(item, dict) else item for item in proof
+        ]
+        require(
+            all(isinstance(line, str) for line in lines),
+            f"{label}.proof must contain text",
+        )
+        proof = "\n".join(lines)
     require(isinstance(proof, str), f"{label}.proof must contain text")
     yield from (f"{label}: {hint}" for hint in _text_hints("\n".join([*text, proof])))
     checks = entry.get("checks", [])

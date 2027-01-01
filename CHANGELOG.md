@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.0]
+
+- Match proof to proposal and implementation points, check supporting files,
+  and show proof in an optional column.
+- Keep excerpt labels and button text out of version diffs.
+
 ## [0.4.0]
 
 - Stop a repository build when an excerpted PDF changed since the last build.

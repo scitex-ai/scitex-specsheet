@@ -5,9 +5,10 @@ import re
 from html import escape
 
 from ..source import BULLETS
-from ._case import AGREEMENT_KINDS, proof_parts, say
+from ._case import AGREEMENT_KINDS, PICTURE, TASK, proof_parts, say
 from ._excerpt_html import render_excerpts
 from .english import ITEM_WORDS
+from .proofs import render_sources
 from .quotes import quote_report
 
 
@@ -70,13 +71,6 @@ def render_checks(row, key, every=False, lang="en", words=None):
 
 
 POINT = re.compile(r"([ \t\u3000]*)(?:・\s*|[-*] +)(.*)")
-TASK = re.compile(r"\[([ xX])\][ \t]+(\S.*)")
-
-
-# A picture of ours in 実装: on a line of its own, from src/ only.
-PICTURE = re.compile(
-    r"[ \t\u3000]*!\[([^\]\n]+)\]\(src/([A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:png|jpe?g|svg))\)[ \t]*"
-)
 
 
 def pictures(text):
@@ -192,16 +186,20 @@ def render_marks(text, lang="en", *, task_lists=True):
             blocks.append(render_state(state[1]))
         elif picture := PICTURE.fullmatch(line):
             close()
-            blocks.append(
-                f'<figure class="pic"><button type="button" title="{say(lang, "大きく表示", "Enlarge")}"><img src="src/{picture[2]}" alt="{picture[1]}"></button>'
-                f"<figcaption>{picture[1]}</figcaption></figure>"
-            )
+            blocks.append(picture_html(picture[2], picture[1], lang))
         else:
             if points:
                 close()
             plain.append(line)
     close()
     return "".join(blocks)
+
+
+def picture_html(name, caption, lang):
+    return (
+        f'<figure class="pic"><button type="button" title="{say(lang, "大きく表示", "Enlarge")}"><img src="src/{name}" alt="{caption}"></button>'
+        f"<figcaption>{caption}</figcaption></figure>"
+    )
 
 
 UNANSWERED = "未対応：当社の書類に、答えの文がありません"
@@ -287,15 +285,37 @@ def render_links(clips, main):
     )
 
 
-def render_proof(entry, main, lang):
+def render_proof(entry, main, lang, files=""):
     text, clips = proof_parts(entry)
-    if not (text.strip() or clips):
+    if not (text.strip() or clips or files):
         return ""
     label = say(lang, "証拠", "Proof")
     return (
         f'<section class="proof"><h4>{label}</h4>'
-        f"{render_marks(text, lang=lang)}{render_links(clips, main)}</section>"
+        f"{render_marks(text, lang=lang)}{render_links(clips, main)}{files}</section>"
     )
+
+
+def row_proof(row, main, lang, shared, in_column):
+    proof = row.get("proof")
+    if isinstance(proof, list):
+        items = []
+        for item in proof:
+            data = item if isinstance(item, dict) else {"text": item}
+            text = escape(data.get("text", "")).replace("\n", "<br>")
+            items.append(f"<li>{text}{render_sources(data, lang, shared)}</li>")
+        contents = f'<ul class="proofPoints">{"".join(items)}</ul>' if items else ""
+    else:
+        files = render_sources(proof, lang, shared) if isinstance(proof, dict) else ""
+        contents = render_proof(row, main, lang, files)
+    pictures = "".join(
+        picture_html(file["file"], escape(file.get("caption", file["file"])), lang)
+        for file in row.get("proof_files", [])
+    )
+    contents += pictures
+    if contents and not in_column and (isinstance(proof, list) or not proof):
+        contents = f'<section class="proof"><h4>{say(lang, "証拠", "Proof")}</h4>{contents}</section>'
+    return contents
 
 
 def render_agreements(entries, main, lang, ref=""):
@@ -349,6 +369,7 @@ def render_row(
     columns=None,
     matching=None,
     excerpts=(),
+    shared=(),
 ):
     """One table row with at most one play button.
 
@@ -398,8 +419,17 @@ def render_row(
     if checks:
         source = escape(row["implementation"].replace("\r\n", "\n"))
         own = f'<div class="own" data-row="{escape(key)}" data-text="{source}">{own}</div>'
+    proof_column = any(column["key"] == "proof" for column in columns or ())
+    proof_aligned = bool(
+        matching
+        and proof_column
+        and isinstance(row.get("proof"), list)
+        and len(row["proof"]) == len(matching)
+    )
+    if proof_aligned and not checks:
+        own = f'<div class="proofAlignedWork">{own}</div>'
+    proof = row_proof(row, main, lang, shared, proof_column) if first else ""
     if first:
-        proof = render_proof(row, main, lang)
         proposal = r["proposal"] or (
             f"<b>{say(lang, UNANSWERED, UNANSWERED_EN)}</b>" if open_row else "—"
         )
@@ -408,10 +438,12 @@ def render_row(
             proposal = f'<ul class="proposalPoints">{items}</ul>'
         else:
             proposal = f"<p>{proposal}</p>"
-        implementation = own + status + link + proof
+        implementation = own + status + link + ("" if proof_column else proof)
         attributes = f'data-group="{r["group"]}" data-row="{escape(key)}"'
         if matching:
             attributes += f' data-matching-list="{len(matching)}"'
+        if proof_aligned:
+            attributes += " data-proof-list"
     else:
         proposal = same
         implementation = link + status
@@ -429,6 +461,10 @@ def render_row(
         implementation=implementation,
         checks=rest,
     )
+    if proof_column:
+        cells["proof"] = (
+            f'<div><div class="cellHead"></div><div class="cellBody">{proof}</div></div>'
+        )
     if columns is None:
         body = "\n".join(cell for cell in cells.values() if cell)
     else:

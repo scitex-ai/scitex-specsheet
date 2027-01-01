@@ -25,7 +25,7 @@ from ._table import (
     unanswered,
 )
 from .bare import bare
-from .columns import column_headers, column_viewer, configured_columns
+from .columns import column_headers, column_viewer, configured_columns, proof_assets
 from .english import ITEM_WORDS, translate
 
 WALKTHROUGH = "index.html"
@@ -197,6 +197,16 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
             if i in matching
         }
     keys = {column["key"] for column in columns or ()}
+    documents = case.get("documents")
+    shared = (
+        {
+            name
+            for name, options in documents.items()
+            if isinstance(options, dict) and options.get("share") is True
+        }
+        if isinstance(documents, dict)
+        else set()
+    )
     excerpt_labels = column_labels(case) | {column["key"]: column["label"] for column in columns or ()}
     extra = "checks" in keys if columns else has_checks(case)
     lang = "ja" if japanese(case) else "en"
@@ -218,7 +228,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
     work_fold = 3 if able else 2
     standalone = case.get("agreed", [])
     agreements = bool(standalone or any(row.get("agreed") for row in case["rows"]))
-    proof = any(row.get("proof") for row in case["rows"])
+    proof = any(row.get("proof") or row.get("proof_files") for row in case["rows"])
     toggle = say(lang, "協議で決まった事だけ", "Agreed items only")
     assets = [
         "viewer.css",
@@ -304,6 +314,7 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
                 columns,
                 matching.get(k),
                 excerpts.get(k, ()) if columns and f and excerpts else (),
+                shared=shared,
             )
             + (render_excerpts(excerpts.get(k), lang, excerpt_labels) if not columns and f and excerpts else "")
             + (
@@ -419,6 +430,12 @@ def outputs(case, rates, saved=(), was=None, client=False, src=None, check_endin
             files["src/viewer.js"],
             (TEMPLATE / "column-folds.js").read_bytes(),
             agreements=agreements,
+        )
+    if "proof" in keys:
+        proof_assets(files, matching)
+    if not columns and shared and 'class="proofSources"' in html:
+        files["src/viewer.js"] = files["src/viewer.js"].replace(
+            b"article a", b"article a[data-time]"
         )
     if client:  # a client's copy carries no comments
         files = {name: bare(name, data) for name, data in files.items()}

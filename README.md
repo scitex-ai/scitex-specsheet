@@ -30,6 +30,8 @@
 
 The tour shows how to check a row, jump to its recording, and share ticks and memos.
 
+![An example reading sheet with the specification, proposal, evidence, implementation, and confirmation columns](https://raw.githubusercontent.com/scitex-ai/scitex-specsheet/main/docs/howto_sheet.png)
+
 [Record the tour in English or Japanese](https://github.com/scitex-ai/scitex-specsheet/tree/main/scripts/howto_film).
 
 <details>

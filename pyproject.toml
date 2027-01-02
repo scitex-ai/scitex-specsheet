@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "scitex-specsheet"
-version = "0.6.2"
+version = "0.6.3"
 description = "Verify that a sheet quotes a specification completely and word for word."
 readme = "README.md"
 requires-python = ">=3.10"

@@ -65,10 +65,9 @@
     if (body) throw "実装の文が、途中で切れています。";
     const have = new Set(history().map(brief)), fresh = [];
     const existing = timeline();
-    const imported = new Set(existing.map(memoRecordKey));
     const legacyMatches = new Set();
-    const ids = new Map(existing.map(n => [n.thread, n.id]));
-    let known = 0, order = 0, id = Math.max(0,...ids.values());
+    const memos = [];
+    let known = 0, order = 0;
     for (const n of noted) {
       const lines = n.details?.uncertain ? n.lines.slice(1) : n.lines;
       const text = n.details ? lines.join("\n") : lines.join("\n").trim();
@@ -84,13 +83,11 @@
         if (match) { legacyMatches.add(match); known++; continue; }
         memo.thread = newMemoThread();
       }
-      memo.thread = locatedLegacyId(memo, note => ({...note, row:currentRow(note)}));
-      const record = memoRecordKey(memo);
-      if (imported.has(record)) { known++; continue; }
-      if (!ids.has(memo.thread)) ids.set(memo.thread, ++id);
-      imported.add(record);
-      fresh.push({...memo,id:ids.get(memo.thread)});
+      memos.push(memo);
     }
+    const addedMemos = importedMemos(memos, existing, currentRow);
+    known += memos.length - addedMemos.length;
+    fresh.push(...addedMemos);
     for (const {heading:name,entries} of groups) {
       const list = lists.find(l => bare(heading(l)) === bare(name));
       if (!list) throw "この資料にない番号です："+name;

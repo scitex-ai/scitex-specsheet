@@ -1262,6 +1262,54 @@ def test_two_readers_exchange_identical_legacy_memos_on_different_rows(
     assert seen == [([row_a, row_b], 2, 2)] * 2
 
 
+@pytest.mark.parametrize(
+    "share,receive",
+    [(memo_letter, paste_memo_letter), (share_memo_file, open_memo_file)],
+    ids=["letter", "json"],
+)
+@pytest.mark.parametrize("first_number,second_number", [(1, 7), (7, 1)])
+def test_two_upgraded_readers_exchange_a_renumbered_legacy_memo(
+    paper, browser_page, share, receive, first_number, second_number
+):
+    # Arrange
+    folder, _ = paper
+    path = (folder / "index.html").as_uri()
+    first = browser_page
+    first.goto(path)
+    row = first.locator("article[data-row]").first.get_attribute("data-row")
+    record = {
+        "row": row,
+        "file": "",
+        "chapter": "Display",
+        "time": 0,
+        "rev": 1,
+        "date": "2026-01-01T00:00:10.000Z",
+        "party": "client",
+        "text": "Check the display",
+    }
+    put_browser_memos(first, [dict(record, id=first_number)])
+    with first.context.browser.new_context() as context:
+        second = context.new_page()
+        second.goto(path)
+        put_browser_memos(second, [dict(record, id=second_number)])
+        share_a, share_b = share(first), share(second)
+
+        # Act
+        seen = []
+        for page, shared in ((first, share_b), (second, share_a)):
+            for _ in range(2):
+                page.locator("#storageInfo").evaluate("info => info.textContent = ''")
+                receive(page, shared)
+            page.reload()
+            notes = json.loads(share_memo_file(page).read_text(encoding="utf-8"))[
+                "notes"
+            ]
+            seen.append([note["id"] for note in notes])
+
+    # Assert
+    assert seen == [[first_number], [second_number]]
+
+
 @pytest.mark.parametrize("second_row", [0, 1], ids=["same-row", "different-rows"])
 def test_letter_adds_only_the_unknown_thread(paper, browser_page, second_row):
     # Arrange

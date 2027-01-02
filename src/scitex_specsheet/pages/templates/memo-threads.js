@@ -142,10 +142,33 @@ function groupMemos(notes, locate = note => note) {
   });
 }
 
+// 0.6.0 assigned a local number to imported records. A qualified legacy
+// thread still carries the original record's date, words, place and writer.
+function legacyOrigin(thread) {
+  if (!thread.startsWith(LEGACY_PLACE)) return null;
+  try {
+    const [id, place, party] = JSON.parse(thread.slice(LEGACY_PLACE.length));
+    if (!id.startsWith("legacy:")) return null;
+    const [number, date, text] = JSON.parse(id.slice("legacy:".length));
+    const [row, localNumber] = JSON.parse(number);
+    if (
+      row !== (place[0] === "row") ||
+      !Number.isInteger(localNumber) ||
+      typeof date !== "string" ||
+      typeof text !== "string"
+    )
+      return null;
+    return JSON.stringify([date, text, place, party]);
+  } catch {
+    return null;
+  }
+}
+
 function importedMemos(incoming, existing, currentRow) {
   const recordKey = note => JSON.stringify([note.rev, note.date, note.text, note.party || "",
     ...(note.row ? ["row", currentRow(note)] : ["film", note.file, note.chapter, note.time])]);
   const known = new Map();
+  const origins = new Map();
   const exact = new Set(existing.map(memoRecordKey));
   const ids = new Map();
   for (const note of existing) {
@@ -153,13 +176,16 @@ function importedMemos(incoming, existing, currentRow) {
     if (!known.has(record)) known.set(record, new Set());
     known.get(record).add(note.thread);
     ids.set(note.thread, note.id);
+    const origin = legacyOrigin(note.thread);
+    if (!origin) continue;
+    if (!origins.has(origin)) origins.set(origin, new Set());
+    origins.get(origin).add(note.thread);
   }
   const grouped = groupMemos(incoming, note => ({...note, row:currentRow(note)}));
   const matches = new Map();
-  // 0.6.0 kept the words and time on import, but assigned its own number.
   for (const note of grouped) {
-    if (!note.oldKey) continue;
-    const before = known.get(recordKey(note));
+    const before = ids.has(note.thread) ? [note.thread] :
+      origins.get(legacyOrigin(note.thread)) || (note.oldKey && known.get(recordKey(note)));
     if (!before) continue;
     if (!matches.has(note.thread)) matches.set(note.thread, new Set());
     for (const thread of before) matches.get(note.thread).add(thread);

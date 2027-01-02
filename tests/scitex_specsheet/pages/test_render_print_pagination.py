@@ -3,7 +3,7 @@
 import pymupdf
 import pytest
 from test_build import job
-from test_render_agreed import agreement, browser_page, draft, write_case
+from test_render_agreed import agreement, browser_page, draft, print_text, write_case
 
 from scitex_specsheet.pages import build
 
@@ -12,6 +12,67 @@ A4_LANDSCAPE = (842, 595)
 MM = 72 / 25.4
 END_NOTE = "End note: keep this reference."
 MEMO = "The queue number was recorded."
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [{}, {"columns": [{"key": "spec", "label": "Specification", "print": True}]}],
+)
+def test_prints_one_row_for_two_clips_when_video_is_excluded(
+    job, draft, browser_page, settings
+):
+    # Arrange
+    case = draft[1]
+    case.update(settings, lang="en")
+    row = case["rows"][0]
+    clips = row["clips"]
+    clips.append(dict(clips[0], id="second-part", start=2, title="Second part"))
+    write_case(draft)
+    build.run(job, True)
+    page = browser_page
+    page.goto((job / "index.html").as_uri())
+    # Act
+    paper = print_text(page, job / "two-clips.pdf")
+    result = (
+        page.locator("article.again").count(),
+        paper.count(row["spec"]),
+        "same as" in paper,
+    )
+    # Assert
+    assert result == (1, 1, False)
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {},
+        {
+            "columns": [
+                {"key": "spec", "label": "Specification", "print": True},
+                {"key": "implementation", "label": "Implementation", "print": True},
+            ]
+        },
+    ],
+)
+def test_tall_first_row_starts_on_the_title_page(job, draft, browser_page, settings):
+    # Arrange
+    case = draft[1]
+    case.update(settings, lang="en")
+    points = [f"Queue observation {number:03d}." for number in range(1, 94)]
+    case["rows"][0]["implementation"] = "\n".join(f"- {point}" for point in points)
+    write_case(draft)
+    build.run(job, True)
+    page = browser_page
+    page.goto((job / "index.html").as_uri())
+    path = job / "tall-first-row.pdf"
+    # Act
+    page.pdf(path=path, prefer_css_page_size=True, print_background=True)
+    with pymupdf.open(path) as document:
+        pages = [sheet.get_text().splitlines() for sheet in document]
+        printed_points = [line for lines in pages for line in lines if line in points]
+        result = (points[0] in pages[0], printed_points)
+    # Assert
+    assert result == (True, points)
 
 
 def text_location(document, words):

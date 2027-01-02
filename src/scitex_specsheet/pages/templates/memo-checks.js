@@ -75,41 +75,60 @@
     b.onclick = action;
     return b;
   }
-  // One text field in place: Enter or leaving it keeps the text, Esc drops it.
-  function write(place, value, keep) {
+  // Enter adds a line; leaving the field or Ctrl+Enter saves the point.
+  function write(place, draft, value, keep, focus = true) {
     const box = document.createElement("textarea");
+    box.className = "itemDraft";
     let open = true;
     const grow = () => { box.rows = Math.max(3, box.value.split("\n").length + 1); };
     const close = save => {
       if (!open) return;
       open = false;
       const text = box.value.replace(/\r\n/g, "\n").trim();
+      box.blur();
       box.remove();
       place.hidden = false;
-      if (save && text && text !== value) keep(text);
+      if (save && text) keep(text);
       else render();
+      writeDraft(draft, null);
     };
     box.value = value;
     grow();
-    box.oninput = grow;
+    box.oninput = () => {
+      grow();
+      writeDraft(draft, box.value ? {text:box.value} : null);
+    };
     box.placeholder = "○○を確認した（Enter で改行。欄の外を押すと保存します。相手にも見えます）";
     box.setAttribute("aria-label", box.placeholder);
     box.onkeydown = e => {
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); close(true); }
-      else if (e.key === "Escape") { e.preventDefault(); if (box.value === value) close(false); }
+      else if (e.key === "Escape") { e.preventDefault(); if (!box.value) close(false); }
     };
-    box.onblur = () => { if (document.activeElement !== box) close(true); };
+    saveOnEditorExit(box, () => close(true));
     place.hidden = true;
     place.after(box);
-    box.focus();
+    if (focus) box.focus();
   }
   const add = new Map(lists.map(list => {
-    const button = control("addItem", "確認事項やメモを追加", () => write(button, "", text => {
-      if (text !== LAST && !itemsOf(list).some(i => i.text === text)) change({row:list.dataset.row,op:"add",text});
+    const row = list.dataset.row;
+    const draft = draftKey(rowScope, ["item", row]);
+    const keep = text => {
+      if (text !== LAST && !itemsOf(list).some(i => i.text === text)) change({row,op:"add",text});
       else render();
-    }));
+    };
+    const button = control("addItem", "確認事項やメモを追加",
+      () => write(button, draft, readDraft(draft)?.text ?? "", keep));
     list.after(button);
+    const restored = readDraft(draft);
+    if (restored?.text) write(button, draft, restored.text, keep, false);
+    const recovery = draftRecovery(draft, saved => {
+      if (button.disabled || button.hidden || readDraft(draft)?.text) return false;
+      if (!writeDraft(draft, {text:saved.text})) return false;
+      write(button, draft, saved.text, keep);
+      return true;
+    });
+    if (recovery) button.after(recovery);
     return [list, button];
   }));
   // The whole cell as one Markdown text, like 実装: a line that

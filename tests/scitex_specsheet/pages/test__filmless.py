@@ -136,6 +136,74 @@ def test_reopening_restores_a_row_draft_only_in_its_box(paper, browser_page):
     assert state == ("Still checking the lamp", 0)
 
 
+def test_an_unfinished_added_point_survives_reload_and_close(paper, browser_page):
+    # Arrange
+    folder, _ = paper
+    case_file = folder / "src/case.json"
+    case = json.loads(case_file.read_text(encoding="utf-8"))
+    case["every_row"] = True
+    case["version"] = "Version v1.0 2030-01-01 09:00"
+    case_file.write_text(json.dumps(case), encoding="utf-8")
+    build.run(folder, True)
+    page = browser_page
+    address = (folder / "index.html").as_uri()
+    page.goto(address)
+    page.locator('.party label:has(input[value="client"])').click()
+    row = page.locator("article").nth(1)
+    add = row.locator(".addItem")
+    draft = row.locator(".itemDraft")
+    check = "Check the lamp"
+    add.click()
+    draft.fill(check)
+    draft.press("Enter")
+
+    # Act
+    page.reload()
+    recovered = draft.input_value()
+    wrong_row = page.locator("article").first.locator(".itemDraft").count()
+    context = page.context
+    page.close()
+    reopened = context.new_page()
+    reopened.goto(address)
+    restored = reopened.locator(".itemDraft")
+    after_close = restored.input_value()
+    listed_before_save = (
+        reopened.locator("ul.checks").get_by_text(check, exact=True).count()
+    )
+    reopened.screenshot(path=folder / "added-point-draft.png")
+    shared_before_save = check in memo_letter(reopened)
+    restored.press("Control+Enter")
+    reopened.reload()
+    after_save = restored.count()
+    saved = (
+        reopened.locator("article")
+        .nth(1)
+        .locator("ul.checks")
+        .get_by_text(check, exact=True)
+        .count()
+    )
+    reopened.screenshot(path=folder / "added-point.png")
+
+    # Assert
+    assert (
+        recovered,
+        wrong_row,
+        after_close,
+        listed_before_save,
+        shared_before_save,
+        after_save,
+        saved,
+    ) == (
+        check + "\n",
+        0,
+        check + "\n",
+        0,
+        False,
+        0,
+        1,
+    )
+
+
 def test_saving_in_one_tab_keeps_the_other_tabs_draft(paper, browser_page):
     # Arrange
     folder, _ = paper

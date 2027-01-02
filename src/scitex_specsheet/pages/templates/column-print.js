@@ -28,13 +28,16 @@
     const table = add(print, "table");
     const headers = add(add(table, "thead"), "tr");
     for (const heading of selected) add(headers, "th", heading.dataset.label).scope = "col";
+    const includesVideo = selected.some(heading => heading.dataset.column === "video");
     let body;
     for (const block of original.children) {
       if (block.matches("article")) {
+        if (!includesVideo && block.classList.contains("again")) continue;
         body = add(table, "tbody");
         const row = add(body, "tr");
+        let repeatedRef;
         for (const {dataset: {column}} of selected) {
-          const cell = add(row, "td");
+          let cell = add(row, "td");
           if (column === "video") {
             cell.append(block.querySelector(".videoPrint").content.cloneNode(true));
             continue;
@@ -44,8 +47,16 @@
           if (column === "implementation") {
             content.querySelectorAll("img.thumb, a[data-time]").forEach(el => el.remove());
           }
+          if (column === "spec" && content.querySelector(".specTable")) {
+            const wideRow = document.createElement("tr");
+            body.insertBefore(wideRow, row);
+            cell = add(wideRow, "td");
+            cell.colSpan = selected.length;
+            repeatedRef = block.querySelector(".specTablePrintRef").cloneNode(true);
+          }
           cell.append(content);
         }
+        if (repeatedRef) row.cells[0].prepend(repeatedRef);
       } else if (block.matches(".agreementGroup, footer:not(:empty)")) {
         body = add(table, "tbody");
         const cell = add(add(body, "tr"), "td");

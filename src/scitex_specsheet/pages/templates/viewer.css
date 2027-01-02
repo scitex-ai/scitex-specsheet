@@ -298,6 +298,7 @@ ul.checks li{position:relative}
  article,article[hidden]{display:grid!important;break-inside:avoid;page-break-inside:avoid;border-bottom:1.5px solid #555}
  /* The first row may split: kept whole, a long one would leave page 1 empty. */
  .head+article{break-inside:auto;page-break-inside:auto}
+ article.again,article.again[hidden]{display:none!important}
  article.active{background:none}
  /* Heads and bodies stand in one plain grid here: a subgrid does not split cleanly over two pages. */
  article>div{display:contents!important}

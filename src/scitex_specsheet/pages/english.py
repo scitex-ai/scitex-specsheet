@@ -450,6 +450,8 @@ FILES = {
     "viewer.css": VIEWER_CSS,
     "agreed.css": (),
     "column-print.css": (),
+    "spec-table.css": (),
+    "spec-table.js": (),
     "column-print.js": (),
     "excerpts.css": (),
     "paper.css": (),

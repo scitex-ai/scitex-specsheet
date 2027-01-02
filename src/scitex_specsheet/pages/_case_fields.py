@@ -17,7 +17,7 @@ ROW = frozenset(
     """
     accept agreed capability capability_link capability_source checks clips excerpts
     group implementation item proof proof_files proposal proposal_source read_exception ref
-    remaining result show_quote source spec statements status
+    remaining result show_quote source spec spec_table statements status
     """.split()
 )
 CLIP = frozenset(("id", "start", "thumb", "title", "video"))

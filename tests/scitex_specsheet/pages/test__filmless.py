@@ -142,6 +142,7 @@ def test_an_unfinished_added_point_survives_reload_and_close(paper, browser_page
     case_file = folder / "src/case.json"
     case = json.loads(case_file.read_text(encoding="utf-8"))
     case["every_row"] = True
+    case["version"] = "Version v1.0 2030-01-01 09:00"
     case_file.write_text(json.dumps(case), encoding="utf-8")
     build.run(folder, True)
     page = browser_page

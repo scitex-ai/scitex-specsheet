@@ -1212,14 +1212,30 @@ def open_memo_file(page, file):
 
 @pytest.fixture
 def paper_with_checks(paper):
-    folder, _ = paper
+    folder, lang = paper
     path = folder / "src/case.json"
     case = json.loads(path.read_text(encoding="utf-8"))
+    case["version"] = "Version v1.0 2030-01-01 09:00"
+    check = {
+        "en": "Confirmed the number was shown on the screen.",
+        "ja": "画面に番号が出たことを確認した",
+    }[lang]
     for row in case["rows"]:
-        row["checks"] = ["Check the display"]
+        row["checks"] = [check]
     path.write_text(json.dumps(case), encoding="utf-8")
     build.run(folder, True)
     yield paper
+
+
+def test_review_sheet_renders_letter_exchange_controls(paper_with_checks):
+    # Arrange
+    folder, _ = paper_with_checks
+
+    # Act
+    html = (folder / "index.html").read_text(encoding="utf-8")
+
+    # Assert
+    assert all(f'id="{control}"' in html for control in ("shareChecks", "pasteChecks"))
 
 
 @pytest.mark.parametrize(
@@ -1333,9 +1349,11 @@ def test_two_upgraded_readers_exchange_a_renumbered_legacy_memo(
 
 
 @pytest.mark.parametrize("second_row", [0, 1], ids=["same-row", "different-rows"])
-def test_letter_adds_only_the_unknown_thread(paper, browser_page, second_row):
+def test_letter_adds_only_the_unknown_thread(
+    paper_with_checks, browser_page, second_row
+):
     # Arrange
-    folder, _ = paper
+    folder, _ = paper_with_checks
     path = folder / "index.html"
     case = json.loads((folder / "src/case.json").read_text(encoding="utf-8"))
     rows = row_keys(case["rows"])
@@ -1375,9 +1393,11 @@ def test_letter_adds_only_the_unknown_thread(paper, browser_page, second_row):
 
 
 @pytest.mark.parametrize("copies", [1, 2], ids=["one-entry", "two-identical-entries"])
-def test_old_memo_letter_can_be_opened_twice_in_new_page(paper, browser_page, copies):
+def test_old_memo_letter_can_be_opened_twice_in_new_page(
+    paper_with_checks, browser_page, copies
+):
     # Arrange
-    folder, lang = paper
+    folder, lang = paper_with_checks
     page = browser_page
     page.goto((folder / "index.html").as_uri())
     row = page.locator("article[data-row]").first.get_attribute("data-row")

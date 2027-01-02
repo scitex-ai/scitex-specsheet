@@ -2,6 +2,9 @@
 
 ## [0.6.2]
 
+- Add a finished film and its chapter links with `page add-film`. Keep the
+  existing film filename and saved reading records.
+
 - Keep narrow column headings on one line and align evidence with work and
   checks. Fold controls stay keyboard accessible when the headings need room.
   Keep the Confirmation fold controls visible beside an open video.

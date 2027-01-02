@@ -122,6 +122,32 @@ def page_lint(folder, internal):
     click.echo(f"lint OK: {rows} rows")
 
 
+@page.command(
+    "add-film",
+    epilog="\b\nExample:\n  $ scitex-specsheet page add-film film/built reading-sheet --row 'Demo=1.2'",
+)
+@click.argument("built", type=FOLDER)
+@click.argument("sheet", type=FOLDER)
+@click.option(
+    "--row",
+    "row_links",
+    multiple=True,
+    metavar="TITLE=REF",
+    help="Assign a chapter to a sheet row. Repeat as needed.",
+)
+@_mutation_options
+def page_add_film(built, sheet, row_links, dry_run):
+    """Add a finished film and chapter links to SHEET."""
+    from ..pages.add_film import add_film
+
+    try:
+        placed, total = add_film(built, sheet, row_links=row_links, dry_run=dry_run)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        raise click.ClickException(str(error)) from error
+    verb = "would stand" if dry_run else "stand"
+    click.echo(f"{placed} of {total} chapters {verb} in rows")
+
+
 @page.command("export", epilog="\b\nExample:\n  $ scitex-specsheet page export reading-sheet --zip reading-sheet.zip")
 @click.argument("folder", type=FOLDER)
 @click.option("--zip", "archive", type=click.Path(path_type=Path), required=True)

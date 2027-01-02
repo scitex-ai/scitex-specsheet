@@ -122,6 +122,9 @@ The sample script runs `page lint` on the generated reading sheet. Use
 `page build FOLDER`. Proof can show test counts and dates from JUnit XML.
 Use `page play FOLDER` to exercise clip and chapter links offline. Read
 `scitex-specsheet dev skills get 07_video.md` for browser setup.
+Add a finished `film.mp4` and `chapters.json` with
+`scitex-specsheet page add-film film/built FOLDER --row 'Demo=1.2'`.
+Then rebuild and run `page lint` and `page play`.
 Use `sheet create FOLDER ORIGINAL.pdf` to create a
 verified first draft with unanswered rows from a readable original PDF.
 Add `--source-kind specification` or `--source-kind notice` to name the source.

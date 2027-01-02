@@ -29,6 +29,12 @@
 - Check joined and continued row numbers in their own specification section.
   Label and verify a list item with the optional row field `item`.
 
+## [0.6.1]
+
+- Keep both memos when two devices give them the same number. This also applies
+  to previously saved memos and memos shared as text. Rebuild existing sheets
+  to load the fix.
+
 ## [0.6.0]
 
 - Open the original PDF from a page mark and highlight the quoted lines.

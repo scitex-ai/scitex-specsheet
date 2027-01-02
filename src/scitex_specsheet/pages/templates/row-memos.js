@@ -76,7 +76,7 @@
       read();
       const id = Math.max(0, ...timeline().map(n => n.id)) + 1;
       const chapter = row.querySelector(".cellHead strong")?.textContent.trim() || row.dataset.group;
-      store({time:0, file:"", row:key, version:pageVersion, chapter, id, rev:1, text, date:new Date().toISOString(), party:party()});
+      store({time:0, file:"", row:key, version:pageVersion, chapter, id, thread:newMemoThread(), rev:1, text, date:new Date().toISOString(), party:party()});
       close();
       render();
     };

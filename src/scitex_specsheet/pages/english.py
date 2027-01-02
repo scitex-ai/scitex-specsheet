@@ -76,7 +76,7 @@ INDEX = [
     (">メモを保存</button>", ">Save note</button>"),
     (">別のメモとして記録</button>", ">Save as a new note</button>"),
     (">改訂を取消</button>", ">Cancel the change</button>"),
-    (">メモをメールで送る</button>", ">Send notes by mail</button>"),
+    (">メモをメールで送る</a>", ">Send notes by mail</a>"),
     (">履歴を保存 (.txt)</button>", ">Save history (.txt)</button>"),
     (">共有用に保存 (.json)</button>", ">Save to share (.json)</button>"),
     (">相手の記録を読み込む<input", ">Load the other side's records<input"),
@@ -214,6 +214,7 @@ MARKS_JS = [
 
 MEMO_JS = [
     ('"行 "+refOf(item.row)', '"Row "+refOf(item.row)'),
+    ("メモの記録を読めません。", "The memo record could not be read."),
     (
         'const sendFailed = "共有先に保存できませんでした。";',
         'const sendFailed = "Could not save to the shared place.";',
@@ -234,7 +235,12 @@ MEMO_JS = [
         '(n.gone ? "（動画が変わりました）" : "")',
         '(n.gone ? " (the video has changed)" : "")',
     ),
-    ('"メモ "+n.id+"　第"+n.rev+"版"', '"Note "+n.id+"　revision "+n.rev'),
+    (
+        '"メモ "+numberLabel(n)+"　第"+n.rev+"版"',
+        '"Note "+numberLabel(n)+"　revision "+n.rev',
+    ),
+    ('"削除の記録"', '"Deletion record"'),
+    ('"（元のメモを特定できません）"', '" (original memo uncertain)"'),
     ('"新規"', '"New"'),
     ('"この時刻から再生"', '"Play from this time"'),
     ('"　削除しました　"', '"　Deleted　"'),
@@ -458,6 +464,12 @@ FILES = {
     "excerpts.js": (),
     "matching-lists.css": (),
     "matching-lists.js": (),
+    "memo-threads.js": (
+        (
+            '"（同じ番号の" + note.occurrence + "件目）"',
+            '" (entry " + note.occurrence + ")"',
+        ),
+    ),
 }
 
 

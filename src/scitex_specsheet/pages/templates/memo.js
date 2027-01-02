@@ -19,10 +19,23 @@
   const filmParts = JSON.parse(byId("filmParts")?.textContent || "{}"); // file: title of its chapter
   const memoScope = film => JSON.stringify(extra ? [parties,project,film,extra] : [parties,project,film]);
   const scope = memoScope(mainSource), rowScope = memoScope("");
-  const prefix = "specsheet-notes/v3/" + scope + "/";
-  const rowPrefix = "specsheet-notes/v3/" + rowScope + "/";
+  const namespace = "specsheet-notes/v3/";
+  const prefix = namespace + scope + "/";
+  const rowPrefix = namespace + rowScope + "/";
   byId("notebook").dataset.prefix = prefix;
   const legacy = key => key.startsWith("specsheet-notes/v2/") && key.includes(scope.slice(1)+"/");
+  const kinds = ["confirm","item","text"];
+  const isRowState = item => typeof item?.row === "string" && kinds.includes(item.kind);
+  function sameRowSpace(key) {
+    if (!key.startsWith(namespace + "[")) return false;
+    const end = key.lastIndexOf("]/");
+    if (end < 0) return false;
+    try {
+      const parts = JSON.parse(key.slice(namespace.length, end + 1));
+      return Array.isArray(parts) && typeof parts[2] === "string" &&
+        JSON.stringify([parts[0], parts[1], "", ...parts.slice(3)]) === rowScope;
+    } catch { return false; }
+  }
   // Served over http by the meeting server, notes are also kept there so the
   // team sees them without copying (api/notes). Opened as a file, they stay local.
   const remote = location.protocol === "http:" || location.protocol === "https:";
@@ -81,9 +94,9 @@
       const old = [];
       for (const key of Object.keys(localStorage)) {
         const samePage = key.startsWith(prefix) || legacy(key);
-        if (!samePage && !key.startsWith(rowPrefix)) continue;
+        if (!samePage && !sameRowSpace(key)) continue;
         const item = JSON.parse(localStorage.getItem(key));
-        if (!samePage && (!item?.row || item.kind)) continue;
+        if (!samePage && !isRowState(item) && !(key.startsWith(rowPrefix) && isRowNote(item))) continue;
         if (!valid(item)) continue;
         if (item.kind === "confirm" && /^row-\d+$/.test(item.row)) old.push([key,item]);
         else records.set(identity(item),item);
@@ -116,14 +129,13 @@
       records.set(identity(item),item);
     }
   }
-  const isRowNote = item => !!item.row && !item.kind;
+  const isRowNote = item => !!item?.row && !item.kind;
   function store(item) {
     const key = (isRowNote(item) ? rowPrefix : prefix)+item.date+"-"+Math.random();
     records.set(identity(item),item);
     try { localStorage.setItem(key,JSON.stringify(item)); } catch { temporary = true; }
     if (remote) queue(isRowNote(item) ? rowScope : scope, item);
   }
-  const kinds = ["confirm","item","text"];
   const notes = () => [...records.values()].filter(n => !kinds.includes(n.kind));
   // Ticks and changed items, oldest first. Nothing is ever overwritten.
   const history = () => [...records.values()].filter(n => kinds.includes(n.kind)).sort((a,b) => a.date.localeCompare(b.date));

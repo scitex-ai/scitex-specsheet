@@ -5,6 +5,7 @@ import json
 import pytest
 import test_build
 from click.testing import CliRunner
+from test_render_agreed import browser_page
 
 from scitex_specsheet._cli import main
 from scitex_specsheet.pages import build
@@ -23,6 +24,81 @@ def finished(folder, chapters, video=b"finished film"):
 
 def run(built, sheet, *args):
     return CliRunner().invoke(main, ["page", "add-film", str(built), str(sheet), *args])
+
+
+def test_adding_a_film_preserves_row_activity(job, browser_page):
+    # Arrange
+    source = job / "src"
+    path = source / "case.json"
+    case = json.loads(path.read_bytes())
+    case.pop("video")
+    case["version"] = "Version v1.0 2030-01-01 09:00"
+    for row in case["rows"]:
+        row.pop("clips")
+        row["checks"] = ["Check the display", "Check the light"]
+    path.write_text(json.dumps(case), encoding="utf-8")
+    built = finished(
+        job,
+        [{"title": "Display", "start": 0, "ref": "1.1"}],
+        (source / "demo.mp4").read_bytes(),
+    )
+    build.run(job, True)
+    page = browser_page
+    page.goto((job / "index.html").as_uri())
+    page.locator('.party label:has(input[value="vendor"])').click()
+    first, second = [
+        page.locator(f'input[data-item="{name}"]').first
+        for name in case["rows"][0]["checks"]
+    ]
+    first.check()
+    second.check()
+    second.uncheck()
+    page.evaluate("""() => {
+        const prefix = document.querySelector("#notebook").dataset.prefix;
+        const cell = document.querySelector("article .own");
+        const base = {row:cell.dataset.row, party:"vendor", date:"2027-01-02T00:00:00.000Z"};
+        localStorage.setItem(prefix+"item", JSON.stringify(
+            {...base,kind:"item",op:"add",text:"Check the speaker"}));
+        localStorage.setItem(prefix+"text", JSON.stringify(
+            {...base,kind:"text",from:cell.dataset.text,text:"Now on the main screen."}));
+    }""")
+    page.locator(".rowMemo .addMemo").first.click()
+    page.locator(".rowMemo textarea").first.fill("Keep this row memo.")
+    page.locator(".rowMemo form button").first.click()
+
+    # Act
+    result = run(built, job)
+    build.run(job, True)
+    page.reload()
+    page.locator(".rowMemoHistory p").first.wait_for()
+    page.locator(".rowMemo .addMemo").first.click()
+    page.locator(".rowMemo textarea").first.fill("New memo with a film.")
+    page.locator(".rowMemo form button").first.click()
+    page.screenshot(path=job / "row-activity-with-film.png")
+    activity = (
+        result.exit_code,
+        first.is_checked(),
+        second.is_checked(),
+        page.locator("article")
+        .first.locator('input[data-item="Check the speaker"]')
+        .count(),
+        page.locator("article .own p").first.inner_text().strip(),
+        sorted(page.locator(".rowMemoHistory p").all_inner_texts()),
+        page.locator(".rowMemo .addMemo").count(),
+        page.locator("video").get_attribute("src"),
+    )
+
+    # Assert
+    assert activity == (
+        0,
+        True,
+        False,
+        1,
+        "Now on the main screen.",
+        ["Keep this row memo.", "New memo with a film."],
+        2,
+        "src/film.mp4",
+    )
 
 
 def test_existing_film_and_records_stay_addressable(job):

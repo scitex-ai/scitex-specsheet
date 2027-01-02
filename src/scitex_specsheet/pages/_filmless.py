@@ -14,9 +14,6 @@ def layout(html, files, template):
         html, re.compile(r"<body([^>]*)>"), lambda m: f"<body{m[1]} data-filmless>"
     )
     html = replace_anchor(
-        html, "</head>", '<link rel="stylesheet" href="src/row-memos.css">\n</head>'
-    )
-    html = replace_anchor(
         html,
         re.compile(r"(<div class=\"videoHead\"[^>]*>).*?</div>"),
         '<div class="videoHead"></div>',
@@ -28,10 +25,17 @@ def layout(html, files, template):
         ),
         lambda m: m[1],
     )
-    files["src/row-memos.css"] = (template / "row-memos.css").read_bytes()
     files["src/viewer.js"] = viewer(
         files["src/viewer.js"], "src/column-print.js" in files
     )
+    return html
+
+
+def row_memo_assets(html, files, template):
+    html = replace_anchor(
+        html, "</head>", '<link rel="stylesheet" href="src/row-memos.css">\n</head>'
+    )
+    files["src/row-memos.css"] = (template / "row-memos.css").read_bytes()
     files["src/memo.js"] = memo(
         files["src/memo.js"], (template / "row-memos.js").read_bytes()
     )

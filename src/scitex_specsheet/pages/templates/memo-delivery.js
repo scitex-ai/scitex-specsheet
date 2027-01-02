@@ -85,7 +85,8 @@
     await sendQueued();
     try {
       for (const from of new Set([scope, rowScope])) {
-        const r = await fetch("api/notes?scope="+encodeURIComponent(from), {
+        const query = "api/notes?scope=" + encodeURIComponent(from) + (from === scope ? "&rows=1" : "");
+        const r = await fetch(query, {
           cache: "no-store", signal: AbortSignal.timeout(requestTimeout),
         });
         if (!r.ok) throw 0;

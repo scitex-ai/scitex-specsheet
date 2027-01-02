@@ -11,6 +11,7 @@ from ._case import column_labels, japanese, read_object, require, say
 from ._credit import credit_image
 from ._excerpt_html import render_excerpts
 from ._filmless import layout as filmless_layout
+from ._filmless import row_memo_assets
 from ._matching_lists import prepare_lists
 from ._pdf_mark import has_pdf_marks
 from ._table import (
@@ -519,6 +520,7 @@ def outputs(
         )
     if filmless:
         html = filmless_layout(html, files, TEMPLATE)
+    html = row_memo_assets(html, files, TEMPLATE)
     if client:  # a client's copy carries no comments
         files = {name: bare(name, data) for name, data in files.items()}
     # Over http a browser may keep an old script beside the new page: the address changes

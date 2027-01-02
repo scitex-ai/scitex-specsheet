@@ -4,6 +4,8 @@
 
 - Add a finished film and its chapter links with `page add-film`. Keep the
   existing film filename and saved reading records.
+- Keep row checks and edits when a film is added or renamed. Write row memos
+  on sheets with or without a film.
 
 - Keep narrow column headings on one line and align evidence with work and
   checks. Fold controls stay keyboard accessible when the headings need room.

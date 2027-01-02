@@ -1,5 +1,6 @@
 """The screen, with invented files."""
 
+import json
 import os
 
 import pytest
@@ -159,6 +160,41 @@ def test_a_memo_is_given_back(library):
     response = client.get("/s/case-a/api/notes?scope=a")
     # Assert
     assert response.json() == [{"text": "confirm next time"}]
+
+
+def test_rows_can_load_prior_films_in_the_same_note_space(library):
+    # Arrange
+    client = Client()
+    address = "/s/case-a/api/notes"
+    scope = ["Library and Maker", "Queue kiosk", "new.mp4", "meeting"]
+    row_state = [
+        {"kind": kind, "row": "spec-one", "text": kind}
+        for kind in ("confirm", "item", "text")
+    ]
+    current = {"text": "Current film memo"}
+    records = [
+        (scope, current),
+        ([*scope[:2], "", scope[3]], row_state[0]),
+        ([*scope[:2], "old.mp4", scope[3]], row_state[1]),
+        ([*scope[:2], "older.mp4", scope[3]], row_state[2]),
+        ([*scope[:2], "old.mp4", scope[3]], {"text": "Old film memo"}),
+        ([*scope[:2], "", "other meeting"], row_state[0]),
+        (["Other parties", *scope[1:]], row_state[1]),
+        ([scope[0], "Other project", *scope[2:]], row_state[2]),
+    ]
+    for key, record in records:
+        client.post(
+            address,
+            {"scope": json.dumps(key), "item": record},
+            content_type="application/json",
+        )
+
+    # Act
+    exact = client.get(address, {"scope": json.dumps(scope)})
+    combined = client.get(address, {"scope": json.dumps(scope), "rows": "1"})
+
+    # Assert
+    assert (exact.json(), combined.json()) == ([current], [current, *row_state])
 
 
 def test_retry_after_lost_acknowledgement_does_not_duplicate_memo(library):

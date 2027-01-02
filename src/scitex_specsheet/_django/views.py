@@ -152,7 +152,11 @@ def notes(request, folder):
         raise Http404("not a sheet")
     if request.method == "GET":
         try:
-            records = library.notes(page.parent, request.GET.get("scope", ""))
+            records = library.notes(
+                page.parent,
+                request.GET.get("scope", ""),
+                across_films=request.GET.get("rows") == "1",
+            )
         except (OSError, ValueError) as error:
             return JsonResponse({"error": str(error)}, status=409)
         return JsonResponse(records, safe=False)

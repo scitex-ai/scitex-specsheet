@@ -1,6 +1,7 @@
 "use strict";
 
-const newMemoThread = () => crypto.getRandomValues(new Uint32Array(4)).join("-");
+const randomMemoId = () => crypto.getRandomValues(new Uint32Array(4)).join("-");
+const newMemoThread = () => "memo:" + randomMemoId();
 const memoNumber = note => JSON.stringify([!!note.row, note.id]);
 const memoKey = note => note.thread || memoNumber(note);
 function memoRecordKey(note) {
@@ -12,12 +13,6 @@ function memoRecordKey(note) {
   return JSON.stringify(["legacy", memoNumber(note), ...content, note.party || "",
     note.row || "", note.file || "", note.chapter || "", note.time ?? null]);
 }
-// Old letters only recorded the minute and the displayed number of seconds.
-function letterMemoKey(note, currentRow) {
-  const place = note.row ? ["row", currentRow(note)] : ["film", note.chapter, Math.floor(note.time)];
-  return JSON.stringify([place, note.party, note.date.slice(0,16), note.text.trim()]);
-}
-
 const legacyThread = note =>
   "legacy:" + JSON.stringify([memoNumber(note), note.date, note.text]);
 
@@ -142,67 +137,71 @@ function groupMemos(notes, locate = note => note) {
   });
 }
 
-// 0.6.0 assigned a local number to imported records. A qualified legacy
-// thread still carries the original record's date, words, place and writer.
-function legacyOrigin(thread) {
-  if (!thread.startsWith(LEGACY_PLACE)) return null;
+// Before 0.6.2 a local number or a generated 0.6.1 ID could change on
+// import. Letters also kept only minutes and whole seconds of film position.
+function oldMemoKey(note, currentRow) {
+  const at = note.row ? ["row", currentRow(note)] :
+    ["film", note.file, note.chapter, Math.floor(note.time)];
+  const words = note.text.split("\n").map(line => line.trimEnd()).join("\n").trim();
+  return words ? JSON.stringify([at, note.party || "", words, note.date.slice(0,16)]) : null;
+}
+
+function isOldMemo(note) {
+  const thread = note.thread;
+  return Boolean(note.oldKey || (typeof thread === "string" &&
+    (thread.startsWith(LEGACY_PLACE) || /^\d+(?:-\d+){3}$/.test(thread))));
+}
+
+function legacyOrigin(note, currentRow) {
+  if (typeof note.thread !== "string" || !note.thread.startsWith(LEGACY_PLACE)) return null;
   try {
-    const [id, place, party] = JSON.parse(thread.slice(LEGACY_PLACE.length));
+    const [id, place, party] = JSON.parse(note.thread.slice(LEGACY_PLACE.length));
     if (!id.startsWith("legacy:")) return null;
-    const [number, date, text] = JSON.parse(id.slice("legacy:".length));
-    const [row, localNumber] = JSON.parse(number);
-    if (
-      row !== (place[0] === "row") ||
-      !Number.isInteger(localNumber) ||
-      typeof date !== "string" ||
-      typeof text !== "string"
-    )
-      return null;
-    return JSON.stringify([date, text, place, party]);
-  } catch {
-    return null;
-  }
+    const [, date, text] = JSON.parse(id.slice("legacy:".length));
+    const at = place[0] === "row" ? {row:place[1]} :
+      {file:place[1], chapter:place[2], time:place[3]};
+    return oldMemoKey({...at, party, date, text}, currentRow);
+  } catch { return null; }
 }
 
 function importedMemos(incoming, existing, currentRow) {
-  const recordKey = note => JSON.stringify([note.rev, note.date, note.text, note.party || "",
-    ...(note.row ? ["row", currentRow(note)] : ["film", note.file, note.chapter, note.time])]);
   const known = new Map();
-  const origins = new Map();
+  const seen = new Set();
   const exact = new Set(existing.map(memoRecordKey));
   const ids = new Map();
+  const keys = note => [oldMemoKey(note, currentRow), legacyOrigin(note, currentRow)];
   for (const note of existing) {
-    const record = recordKey(note);
-    if (!known.has(record)) known.set(record, new Set());
-    known.get(record).add(note.thread);
     ids.set(note.thread, note.id);
-    const origin = legacyOrigin(note.thread);
-    if (!origin) continue;
-    if (!origins.has(origin)) origins.set(origin, new Set());
-    origins.get(origin).add(note.thread);
+    if (!isOldMemo(note)) continue;
+    seen.add(oldMemoKey(note, currentRow));
+    for (const key of keys(note)) {
+      if (!key) continue;
+      if (!known.has(key)) known.set(key, new Set());
+      known.get(key).add(note.thread);
+    }
   }
   const grouped = groupMemos(incoming, note => ({...note, row:currentRow(note)}));
   const matches = new Map();
   for (const note of grouped) {
-    const before = ids.has(note.thread) ? [note.thread] :
-      origins.get(legacyOrigin(note.thread)) || (note.oldKey && known.get(recordKey(note)));
-    if (!before) continue;
-    if (!matches.has(note.thread)) matches.set(note.thread, new Set());
-    for (const thread of before) matches.get(note.thread).add(thread);
-  }
-  const owners = new Map();
-  for (const sources of matches.values()) {
-    for (const source of sources) owners.set(source, (owners.get(source) || 0) + 1);
+    if (!isOldMemo(note) || ids.has(note.thread)) continue;
+    for (const key of keys(note)) {
+      const before = known.get(key);
+      if (!before) continue;
+      if (!matches.has(note.thread)) matches.set(note.thread, new Set());
+      for (const thread of before) matches.get(note.thread).add(thread);
+    }
   }
   let next = Math.max(0, ...ids.values()) + 1;
   const added = [];
   for (const note of grouped) {
     const matchesForThread = matches.get(note.thread);
     const [source] = matchesForThread || [];
-    const thread = matchesForThread?.size === 1 && owners.get(source) === 1 ? source : note.thread;
+    const thread = matchesForThread?.size === 1 ? source : note.thread;
     const candidate = {...note, thread};
     const recordId = memoRecordKey(candidate);
-    if (exact.has(recordId)) continue;
+    const key = isOldMemo(note) ? oldMemoKey(note, currentRow) : null;
+    if (exact.has(recordId) || (key && seen.has(key))) continue;
+    if (key) seen.add(key);
     if (!ids.has(thread)) ids.set(thread, next++);
     exact.add(recordId);
     added.push({...candidate, id:ids.get(thread)});

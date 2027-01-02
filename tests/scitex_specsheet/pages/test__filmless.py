@@ -1210,16 +1210,28 @@ def open_memo_file(page, file):
     )
 
 
+@pytest.fixture
+def paper_with_checks(paper):
+    folder, _ = paper
+    path = folder / "src/case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    for row in case["rows"]:
+        row["checks"] = ["Check the display"]
+    path.write_text(json.dumps(case), encoding="utf-8")
+    build.run(folder, True)
+    yield paper
+
+
 @pytest.mark.parametrize(
     "share,receive",
     [(memo_letter, paste_memo_letter), (share_memo_file, open_memo_file)],
     ids=["letter", "json"],
 )
 def test_two_readers_exchange_identical_legacy_memos_on_different_rows(
-    paper, browser_page, share, receive
+    paper_with_checks, browser_page, share, receive
 ):
     # Arrange
-    folder, _ = paper
+    folder, _ = paper_with_checks
     path = (folder / "index.html").as_uri()
     first = browser_page
     first.goto(path)
@@ -1267,12 +1279,13 @@ def test_two_readers_exchange_identical_legacy_memos_on_different_rows(
     [(memo_letter, paste_memo_letter), (share_memo_file, open_memo_file)],
     ids=["letter", "json"],
 )
-@pytest.mark.parametrize("first_number,second_number", [(1, 7), (7, 1)])
+@pytest.mark.parametrize("first_origin", ["local", "old-json", "old-paste", "old-061"])
+@pytest.mark.parametrize("second_origin", ["local", "old-json", "old-paste", "old-061"])
 def test_two_upgraded_readers_exchange_a_renumbered_legacy_memo(
-    paper, browser_page, share, receive, first_number, second_number
+    paper_with_checks, browser_page, share, receive, first_origin, second_origin
 ):
     # Arrange
-    folder, _ = paper
+    folder, _ = paper_with_checks
     path = (folder / "index.html").as_uri()
     first = browser_page
     first.goto(path)
@@ -1287,11 +1300,20 @@ def test_two_upgraded_readers_exchange_a_renumbered_legacy_memo(
         "party": "client",
         "text": "Check the display",
     }
-    put_browser_memos(first, [dict(record, id=first_number)])
+    copies = {
+        "local": dict(record, id=1),
+        "old-json": dict(record, id=7),
+        "old-paste": dict(record, id=8, date="2026-01-01T00:00:00.000Z"),
+        "old-061": dict(
+            record, id=9, date="2026-01-01T00:00:00.000Z", thread="1-2-3-4"
+        ),
+    }
+    a, b = copies[first_origin], copies[second_origin]
+    put_browser_memos(first, [a])
     with first.context.browser.new_context() as context:
         second = context.new_page()
         second.goto(path)
-        put_browser_memos(second, [dict(record, id=second_number)])
+        put_browser_memos(second, [b])
         share_a, share_b = share(first), share(second)
 
         # Act
@@ -1300,14 +1322,14 @@ def test_two_upgraded_readers_exchange_a_renumbered_legacy_memo(
             for _ in range(2):
                 page.locator("#storageInfo").evaluate("info => info.textContent = ''")
                 receive(page, shared)
-            page.reload()
-            notes = json.loads(share_memo_file(page).read_text(encoding="utf-8"))[
-                "notes"
-            ]
-            seen.append([note["id"] for note in notes])
+                page.reload()
+                notes = json.loads(share_memo_file(page).read_text(encoding="utf-8"))[
+                    "notes"
+                ]
+                seen.append([note["id"] for note in notes])
 
     # Assert
-    assert seen == [[first_number], [second_number]]
+    assert seen == [[a["id"]]] * 2 + [[b["id"]]] * 2
 
 
 @pytest.mark.parametrize("second_row", [0, 1], ids=["same-row", "different-rows"])

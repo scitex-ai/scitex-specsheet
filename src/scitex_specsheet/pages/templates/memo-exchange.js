@@ -78,10 +78,10 @@
         party:bare(n.who) === bare(client) ? "client" : "vendor",...n.details};
       if (!memo.thread) {
         // One old entry can account for only one existing record.
-        const key = letterMemoKey(memo, currentRow);
-        const match = existing.find(o => !legacyMatches.has(o) && letterMemoKey(o, n => n.row) === key);
+        const key = oldMemoKey(memo, currentRow);
+        const match = existing.find(o => !legacyMatches.has(o) && oldMemoKey(o, n => n.row) === key);
         if (match) { legacyMatches.add(match); known++; continue; }
-        memo.thread = newMemoThread();
+        memo.thread = randomMemoId();
       }
       memos.push(memo);
     }

@@ -6,10 +6,10 @@ import zipfile
 import pytest
 import test_build
 import test_render_agreed
-from scitex_specsheet.pages.result_links import link_html, result_files, words_only
 
 from scitex_specsheet.pages import build
 from scitex_specsheet.pages._table import render_marks, row_keys
+from scitex_specsheet.pages.result_links import link_html, result_files, words_only
 
 job = test_build.job
 browser_page = test_render_agreed.browser_page
@@ -40,6 +40,8 @@ def with_result(job, *, share=False):
         "file.PDF",
         r"folder\result",
         "src/../report.txt",
+        "src/../report.txt#place",
+        "src/report.txt#step<two>",
         "/report.txt",
     ],
 )
@@ -303,14 +305,25 @@ def build_editable_result(job):
     return build.run(job, True)
 
 
-def test_result_links_render_the_same_after_editing(job, browser_page):
+@pytest.mark.parametrize(
+    "local_link",
+    [
+        TARGET,
+        "[Sample result](src/report.txt#step_two_)",
+        "[Sample result](src/report.txt#step%3Ctwo%3E)",
+        "[Sample result](src/report.txt#step`two`)",
+        "[Sample result](src/report.txt#sample)",
+        "[Sample result](src/report.txt#step**two**)",
+    ],
+)
+def test_result_links_render_the_same_after_editing(job, browser_page, local_link):
     # Arrange
     build_editable_result(job)
     page = browser_page
     page.goto((job / "index.html").as_uri())
     page.locator('label:has(input[name="party"][value="vendor"])').click()
     own = page.locator("article[data-row] .own").first
-    expected = f"{TARGET}\n[Public result](https://example.org/report?lang=en&mode=plain)\n{BRACKETS}"
+    expected = f"{local_link}\n[Public result](https://example.org/report?lang=en&mode=plain)\n{BRACKETS}"
     # Act
     own.locator("p").last.dblclick()
     editor = own.locator("textarea")
@@ -319,3 +332,42 @@ def test_result_links_render_the_same_after_editing(job, browser_page):
     rendered = own.locator("p").evaluate("node => node.outerHTML")
     # Assert
     assert rendered == render_marks(expected)
+
+
+def test_result_link_fragment_survives_build_and_lint(job):
+    # Arrange
+    src = job / "src"
+    path = src / "case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    address = "src/reading.html#step-comparison"
+    case["rows"][0]["proof"] = [f"See [the comparison]({address})"]
+    path.write_text(json.dumps(case), encoding="utf-8")
+    (src / "reading.html").write_text(
+        '<h1 id="step-comparison">Comparison</h1>', encoding="utf-8"
+    )
+
+    # Act
+    built = build.run(job, True)
+    linted = build.lint(job, internal=True)
+    page = (job / "index.html").read_text(encoding="utf-8")
+
+    # Assert
+    assert (built, linted, f'href="{address}"' in page) == (2, 2, True)
+
+
+@pytest.mark.parametrize(
+    "fragment", ["step**two**", "step`two`", "step_two_", "step%3Ctwo%3E"]
+)
+def test_inline_marks_preserve_result_link_address(fragment):
+    # Arrange
+    address = f"src/reading.html#{fragment}"
+    text = f"**See [the **comparison**]({address})**"
+
+    # Act
+    rendered = render_marks(text)
+
+    # Assert
+    assert rendered == (
+        f'<p><b>See <a class="resultLink" href="{address}" target="_blank" rel="noopener">'
+        "the <b>comparison</b></a></b></p>"
+    )

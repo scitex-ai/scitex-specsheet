@@ -134,6 +134,27 @@ def test_read_ignores_original_words_and_short_proof_commit_ids(tmp_path):
 
 
 @pytest.mark.parametrize(
+    "proof, expected",
+    [
+        ("report.pdf", True),
+        ({"text": "[report.pdf](src/report.pdf)"}, True),
+        (["`src/report.pdf`", "The queue number was visible."], True),
+        ("The queue number was visible in [report.pdf](src/report.pdf).", False),
+        ("[The display showed A012](src/report.pdf)", False),
+    ],
+)
+def test_read_hints_when_proof_only_names_a_file(tmp_path, proof, expected):
+    # Arrange
+    write_case(tmp_path, [{"ref": "1.1", "proof": proof}])
+
+    # Act
+    result = CliRunner().invoke(main, ["page", "read", str(tmp_path)])
+
+    # Assert
+    assert ("Row 1.1: proof only names a file" in result.output) is expected
+
+
+@pytest.mark.parametrize(
     "heading", ["実装したこと", "対応したこと", "確かめたこと", "確認したこと"]
 )
 def test_read_recognizes_japanese_done_headings(tmp_path, heading):

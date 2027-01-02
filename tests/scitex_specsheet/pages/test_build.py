@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 import shutil
@@ -8,8 +9,10 @@ import pytest
 from click.testing import CliRunner
 
 from scitex_specsheet._cli import main
+from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages import build
 from scitex_specsheet.pages.bare import bare
+from scitex_specsheet.pages.columns import form_columns
 from scitex_specsheet.pages.render import TEMPLATE
 
 pytestmark = pytest.mark.skipif(
@@ -153,7 +156,11 @@ def test_missing_original_is_marked_on_the_draft(draft_with_missing_original):
     # Act
     page = (job / "index.html").read_text(encoding="utf-8")
     # Assert
-    assert (rows, "The specification column does not match the original." in page) == (2, True)
+    assert (
+        rows,
+        '<p id="quoted" class=short>Source: registered document. '
+        "The quoted text does not match the original.</p>" in page,
+    ) == (2, True)
 
 
 def test_missing_original_allows_internal_lint(draft_with_missing_original):
@@ -190,6 +197,190 @@ def test_export_packs_the_page_with_its_video(job, tmp_path):
     build.export(job, archive)
     # Assert
     assert {"index.html", "src/demo.mp4"} <= set(zipfile.ZipFile(archive).namelist())
+
+
+def test_technical_proposal_zip_contains_only_proposal_content(job):
+    # Arrange
+    markers = (
+        "HiddenCheckMarker", "HiddenMemoMarker", "HiddenRecordMarker", "HiddenClipMarker"
+    )
+    path = job / "src/case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case.update(lang="en", version="1.0")
+    case["rows"][0].update(checks=[markers[0]], implementation="- [x] Shown on screen.")
+    case["rows"][1]["checks"] = [markers[0]]
+    case["rows"][0]["clips"][0]["title"] = markers[3]
+    case["notes"] = [markers[1]]
+    path.write_text(json.dumps(case), encoding="utf-8")
+    (job / "src/records.json").write_text(
+        json.dumps({
+            "format": "specsheet-notes/v2",
+            "notes": [{"text": markers[1]}],
+            "checks": [{"kind": "text", "row": "1.1", "text": markers[2], "date": "2030-01-01"}],
+        }),
+        encoding="utf-8",
+    )
+    build.run(job, True)
+    archive = job / "proposal.zip"
+
+    # Act
+    build.export(job, archive, form="technical-proposal")
+    with zipfile.ZipFile(archive) as package:
+        names = package.namelist()
+        packed = b"\n".join(name.encode() + b" " + package.read(name) for name in names)
+        page = package.read("index.html")
+
+    # Assert
+    assert (
+        [marker for marker in (*markers, "demo.mp4", "records.json", "src/memo.js", "src/marks.js") if marker.encode() in packed],
+        b"Shown on screen." in page,
+    ) == ([], True)
+
+
+def test_technical_proposal_exports_a_link_from_an_implementation_list(job):
+    # Arrange
+    path = job / "src/case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["columns"] = form_columns("en")
+    case["documents"] = {"result.txt": {"share": True}}
+    case["rows"][0]["implementation"] = ["[x] Checked the [display](src/result.txt)."]
+    path.write_text(json.dumps(case), encoding="utf-8")
+    report = b"The display showed 10.\n"
+    (path.parent / "result.txt").write_bytes(report)
+    archive = job / "proposal.zip"
+    build.run(job, True)
+
+    # Act
+    build.export(job, archive, form="technical-proposal")
+    with zipfile.ZipFile(archive) as package:
+        page = package.read("index.html")
+        linked_report = package.read("src/result.txt")
+
+    # Assert
+    assert (b'href="src/result.txt"' in page, linked_report) == (True, report)
+
+
+@pytest.mark.parametrize(
+    "name", ["notes.jsonl", "row_was.json", "reading.zip", "demo.mp4"]
+)
+def test_technical_proposal_rejects_a_link_to_reading_material(job, name):
+    # Arrange
+    src = job / "src"
+    path = src / "case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["documents"] = {name: {"share": True}}
+    case["rows"][0]["implementation"] = f"- [x] Open the [record](src/{name})."
+    path.write_text(json.dumps(case), encoding="utf-8")
+    (src / "notes.jsonl").write_text('{"text":"Review marker"}\n', encoding="utf-8")
+    (src / "row_was.json").write_text("{}", encoding="utf-8")
+    with zipfile.ZipFile(src / "reading.zip", "w") as reading:
+        reading.writestr("notes.jsonl", '{"text":"Review marker"}\n')
+    archive = job / "proposal.zip"
+    build.run(job, True)
+
+    # Act
+    result = CliRunner().invoke(
+        main,
+        [
+            "page",
+            "export",
+            str(job),
+            "--zip",
+            str(archive),
+            "--form",
+            "technical-proposal",
+        ],
+    )
+
+    # Assert
+    assert (
+        result.exit_code,
+        f"{name}: remove the link to export a technical proposal" in result.output,
+        archive.exists(),
+    ) == (1, True, False), result.output
+
+
+
+@pytest.mark.parametrize(
+    "destination, source_field, row_text",
+    [
+        ("link", "spec_text", {}),
+        ("renamed", "spec_text", {}),
+        ("proof", "spec_text", {}),
+        (
+            "link",
+            "capability_text",
+            {
+                "capability": "The kiosk shall show the queue number.",
+                "capability_source": "Requirements",
+            },
+        ),
+    ],
+)
+def test_technical_proposal_omits_a_shared_source_pdf(
+    job, destination, source_field, row_text
+):
+    # Arrange
+    src = job / "src"
+    source = "requirements.pdf"
+    pdf = load_pymupdf()
+    with pdf.open() as document:
+        page = document.new_page()
+        page.insert_text((52, 52), "\n".join(SPEC.splitlines()[2:]))
+        document.save(src / source)
+    path = src / "case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case[source_field] = source
+    case["rows"][0].update(row_text)
+    alias = "display.pdf"
+    shutil.copyfile(src / source, src / alias)
+    digest = hashlib.sha256((src / source).read_bytes()).hexdigest()
+    case["documents"] = {
+        name: {"share": True, "sha256": digest} for name in (source, alias)
+    }
+    case["rows"][0].update(
+        {
+            "link": {"implementation": f"Shown in the [source](src/{source})."},
+            "renamed": {"implementation": f"Shown in the [source](src/{alias})."},
+            "proof": {
+                "proof": {
+                    "text": "Display tested.",
+                    "files": [{"file": source, "page": 1}],
+                }
+            },
+        }[destination]
+    )
+    path.write_text(json.dumps(case), encoding="utf-8")
+    build.run(job, True)
+    archive = job / "proposal.zip"
+    omitted = alias if destination == "renamed" else source
+
+    # Act
+    result = CliRunner().invoke(
+        main,
+        [
+            "page",
+            "export",
+            str(job),
+            "--zip",
+            str(archive),
+            "--form",
+            "technical-proposal",
+        ],
+    )
+    with zipfile.ZipFile(archive) as package:
+        included = {source, alias} & {
+            name.removeprefix("src/") for name in package.namelist()
+        }
+        dangling = f"href={chr(34)}src/{omitted}".encode() in package.read("index.html")
+
+    # Assert
+    assert (
+        result.exit_code,
+        f"left out source document {omitted}" in result.output,
+        included,
+        dangling,
+    ) == (0, True, set(), False), result.output
 
 
 def built(folder, **extra):
@@ -322,7 +513,7 @@ def test_completed_sheet_without_video_builds_and_exports(tmp_path, video):
     ]
     for item in rows:
         item.pop("clips")
-    (src / "spec.md").write_text("\n\n".join(item["spec"] for item in rows))
+    (src / "spec.md").write_text("\n\n".join(f"{item['ref']} {item['spec']}" for item in rows))
     case = {
         "spec_text": "spec.md",
         "client": "Example Library",
@@ -344,3 +535,108 @@ def test_completed_sheet_without_video_builds_and_exports(tmp_path, video):
 
     # Assert
     assert (result, assets) == ((24, 24, 24), [])
+
+
+def test_proof_list_images_render_with_implementation_images_and_export(job):
+    # Arrange
+    src = job / "src"
+    path = src / "case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["columns"] = form_columns("en")
+    case["rows"][0]["implementation"] += "\n![Work](src/work.svg)"
+    case["rows"][0]["proof"] = [
+        "See [reading](src/reading.md)\n![Reading](src/reading.svg)",
+        {"text": "![Display](src/display.svg)"},
+    ]
+    case["documents"] = {"reading.md": {"share": True}}
+    path.write_text(json.dumps(case), encoding="utf-8")
+    (src / "reading.md").write_text("The kiosk displayed a number.", encoding="utf-8")
+    picture = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">'
+        '<rect width="10" height="10"/></svg>'
+    )
+    for name in ("work", "reading", "display"):
+        (src / f"{name}.svg").write_text(picture, encoding="utf-8")
+    archive = job / "copy.zip"
+
+    # Act
+    built = build.run(job, True)
+    linted = build.lint(job, internal=True)
+    html = (job / "index.html").read_text(encoding="utf-8")
+    build.export(job, archive)
+    with zipfile.ZipFile(archive) as bundle:
+        included = {name for name in bundle.namelist() if name.endswith(".svg")}
+    proof = re.search(r'<ul class="proofPoints">(.*?)</ul>', html, re.DOTALL)
+
+    # Assert
+    assert (
+        built,
+        linted,
+        re.findall(r'<img src="(src/[^"]+\.svg)"', proof[1]),
+        '<img src="src/work.svg"' in html,
+        'href="src/reading.md"' in proof[1],
+        included & {"src/work.svg", "src/reading.svg", "src/display.svg"},
+    ) == (
+        2,
+        2,
+        ["src/reading.svg", "src/display.svg"],
+        True,
+        True,
+        {"src/work.svg", "src/reading.svg", "src/display.svg"},
+    )
+
+
+@pytest.mark.parametrize("command", [lambda job: build.run(job, True), build.lint])
+@pytest.mark.parametrize(
+    "field,value,message",
+    [
+        ("spec", "![Drawing](src/drawing.svg)", r"spec: .*picture"),
+        ("proposal", "![Drawing](src/drawing.svg)", r"proposal: .*picture"),
+        ("checks", ["![Drawing](src/drawing.svg)"], r"checks: .*picture"),
+        (
+            "capability",
+            "![Drawing](src/drawing.svg)",
+            r"capability: missing or linked picture",
+        ),
+        (
+            "implementation",
+            "![Drawing](src/drawing.svg)",
+            r"implementation: show the column",
+        ),
+        (
+            "proof",
+            ["![Drawing](src/drawing.svg)"],
+            r"proof\[1\]: missing or linked picture",
+        ),
+        (
+            "proof",
+            ["Inline ![Drawing](src/drawing.svg)"],
+            r"proof\[1\]: a picture stands on its own line",
+        ),
+    ],
+)
+def test_build_and_lint_name_rows_with_undrawn_images(
+    job, command, field, value, message
+):
+    # Arrange
+    path = job / "src/case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["version"] = "Version v1.0 2030-01-01 09:00"
+    case["every_row"] = True
+    for row in case["rows"]:
+        row["checks"] = []
+    row = case["rows"][0]
+    row.update({
+        "proposal": {"proposal_source": "Bid"},
+        "capability": {"capability_source": "Report"},
+    }.get(field, {}))
+    case.update({
+        "implementation": {"columns": [{"key": "spec", "label": "Specification", "print": True}]},
+    }.get(field, {}))
+    row[field] = value
+    path.write_text(json.dumps(case), encoding="utf-8")
+
+    # Act
+    with pytest.raises(ValueError, match=rf"1\.1.*{message}"):
+        # Assert
+        command(job)

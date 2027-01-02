@@ -322,37 +322,37 @@ def test_changed_viewer_anchor_stops_the_build():
             "en",
             False,
             False,
-            "ea66c67342973449f4b815cb5c2f6e8177db01dd99b487be4742e0c771c2e9eb",
+            "9ccaad71d93dfb1539eb76b1b41bff81b206723a3a54f8150be9f1ed597bd244",
         ),
         (
             "en",
             False,
             True,
-            "43077e96e4e60904d4d2928e3764267acd290a98dcbd923dc6c2e22732b8d5f1",
+            "7960c72d4c0547ba19ef7cc0cff59c69f912bed083ffc38c8a931352724ac9a6",
         ),
         (
             "en",
             True,
             False,
-            "fab4b552348e9278f9f67d351b1d3de36d88133aa37bafce2c26213df5c6ce4c",
+            "87ceab3d3c7ca04dff2757c55a452f9b82b77284290509ee3a79ee016afca53e",
         ),
         (
             "ja",
             False,
             False,
-            "9a2e227dc0ad20775478b301cab1628d9ae5fd3ad7ba7cbce1597db1631a2def",
+            "1a30c4b32eecdf4b3cd9833e50e8224bba373ad15a8313192b0630679c7c8cd0",
         ),
         (
             "ja",
             False,
             True,
-            "967be48e103354bc4d6839f0a16f30b575b26d0d66076a5e8695dc358b1f191f",
+            "ddd05f1855321f005e48d8bf4d457a51f735ca528f7c99d92ad86e889d2c32c0",
         ),
         (
             "ja",
             True,
             False,
-            "ec35e1b7c45f8eb295d5d18c282f1d0588937f2bd91ff98a869498d6ee086bcc",
+            "2165171aed52cd5a9115b8ee9de9eafa57b1553c99b0346d519b059c766e44d4",
         ),
     ],
 )
@@ -816,8 +816,8 @@ def test_japanese_column_defaults():
     assert names == ["Requirements", "技術裏付け等", "実装等"]
 
 
-@pytest.mark.parametrize("width", [1440, 1280, 390])
-def test_long_heading_is_readable_in_six_columns(tmp_path, browser_page, width):
+@pytest.mark.parametrize("width", [1_440, 1_280, 390])
+def test_japanese_heading_stays_within_its_column(tmp_path, browser_page, width):
     # Arrange
     case = sheet()
     case["lang"] = "ja"
@@ -846,7 +846,8 @@ def test_long_heading_is_readable_in_six_columns(tmp_path, browser_page, width):
       const range = document.createRange();
       range.selectNodeContents(name);
       const area = cell.getBoundingClientRect();
-      const controls = [...cell.querySelectorAll("[data-fold]:not([hidden])")]
+      const controls = [...cell.querySelectorAll("[data-fold]")]
+        .filter(button => getComputedStyle(button).opacity !== "0")
         .map(button => button.getBoundingClientRect());
       return !label.classList.contains("iconOnly") &&
         Array.from(range.getClientRects()).every(rect =>
@@ -888,3 +889,155 @@ def test_renamed_column_still_reads_saved_implementation(tmp_path, browser_page)
 
     # Assert
     assert result == (1, "The green lamp was tested.")
+
+
+@pytest.mark.parametrize("width", [1_280, 1_600, 1_920])
+@pytest.mark.parametrize("video_open", [False, True])
+@pytest.mark.parametrize(
+    "lang,title",
+    [
+        ("en", "Specification for the accessibility of the public information display"),
+        ("ja", "窓口の案内画面を使う人のための仕様書と表示項目の確認事項"),
+    ],
+)
+def test_a_narrow_heading_hides_arrows_then_truncates_on_one_line(
+    tmp_path, browser_page, width, video_open, lang, title
+):
+    # Arrange
+    case = sheet()
+    case["lang"] = lang
+    case["video"] = "demo.mp4" if video_open else ""
+    case["capability_open"] = True
+    case["columns"] = [
+        choice("spec", title),
+        choice("proposal", "Proposal"),
+        choice("implementation", "Work"),
+        choice("proof", "Evidence"),
+        choice("checks", "Checks"),
+    ] + ([choice("video", "Film")] if video_open else [])
+    for name, data in outputs(case, {}).items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+    browser_page.set_viewport_size({"width": width, "height": 850})
+    browser_page.goto((tmp_path / "index.html").as_uri())
+    heading = browser_page.locator(".columns [data-column=spec]")
+
+    # Act
+    browser_page.wait_for_function(
+        'document.querySelector(".columns [data-column=spec]").classList.contains("titleTight")'
+    )
+    measurements = heading.evaluate('''cell => {
+        const label = cell.querySelector(".label");
+        const name = label.lastElementChild;
+        const style = getComputedStyle(name);
+        const arrows = [...cell.querySelectorAll("[data-fold]")];
+        return [
+          label.title,
+          name.scrollWidth > name.clientWidth && style.textOverflow === "ellipsis",
+          name.clientHeight <= Math.ceil(parseFloat(style.lineHeight)),
+          arrows.map(button => getComputedStyle(button).opacity),
+          arrows.map(button => button.tabIndex),
+        ];
+    }''')
+    browser_page.screenshot(path=str(tmp_path / "narrow-heading.png"))
+
+    # Assert
+    assert measurements == [title, True, True, ["0", "0"], [0, 0]]
+
+
+@pytest.mark.parametrize("proof_folded", [True, False])
+def test_open_video_leaves_confirmation_heading_and_controls_visible(
+    tmp_path, browser_page, proof_folded
+):
+    # Arrange
+    case = sheet()
+    case["lang"] = "en"
+    case["video"] = "demo.mp4"
+    case["columns"] = [
+        choice("spec", "Specification"),
+        choice("proposal", "Proposal"),
+        {**choice("proof", "Evidence"), "folded": proof_folded},
+        choice("implementation", "Implementation"),
+        choice("checks", "Confirmation"),
+        choice("video", "Video"),
+    ]
+    for name, data in outputs(case, {}).items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+    browser_page.set_viewport_size({"width": 1_500, "height": 770})
+
+    # Act
+    browser_page.goto((tmp_path / "index.html").as_uri())
+    browser_page.evaluate("document.fonts.ready.then(() => true)")
+    visible = browser_page.locator(".columns [data-column=checks]").evaluate("""cell => {
+        const label = cell.querySelector(".label");
+        const name = label.lastElementChild;
+        const film = document.querySelector("aside").getBoundingClientRect();
+        const box = name.getBoundingClientRect();
+        const arrows = [...cell.querySelectorAll("[data-fold]")];
+        return [
+          label.title,
+          box.right <= film.left && box.width > 0,
+          name.scrollWidth <= name.clientWidth || getComputedStyle(name).textOverflow === "ellipsis",
+          ...arrows.map(button => {
+            const rect = button.getBoundingClientRect();
+            return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === button;
+          }),
+        ];
+    }""")
+    browser_page.screenshot(path=str(tmp_path / "confirmation-heading.png"))
+
+    # Assert
+    assert visible == ["Confirmation", True, True, True, True]
+
+
+@pytest.mark.parametrize(
+    "work,proof,line",
+    [
+        ("Shown.", "Seen.", "p"),
+        ("- [x] Shown.", "- [x] Seen.", ".points > li"),
+    ],
+)
+def test_first_line_of_evidence_aligns_with_work_and_ticks(
+    tmp_path, browser_page, work, proof, line
+):
+    # Arrange
+    case = sheet()
+    case["capability_open"] = True
+    case["columns"] = [
+        choice(key, key) for key in ("spec", "proposal", "implementation", "proof", "checks")
+    ]
+    case["rows"][0].update(implementation=work, proof=proof)
+    for name, data in outputs(case, {}).items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+    browser_page.goto((tmp_path / "index.html").as_uri())
+    row = browser_page.locator("article").first
+    selectors = [
+        "[data-column=spec] .cellBody",
+        "[data-column=proposal] .cellBody > p",
+        f"[data-column=implementation] .cellBody {line}",
+        f"[data-column=proof] .cellBody {line}",
+        ".checks li:first-child label span",
+    ]
+
+    # Act
+    spread = row.evaluate('''(row, selectors) => {
+        const tops = selectors.map(selector => {
+          const element = row.querySelector(selector);
+          const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+          let text;
+          while ((text = walker.nextNode()) && !text.textContent.trim()) {}
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          return range.getClientRects()[0].top;
+        });
+        return Math.max(...tops) - Math.min(...tops);
+    }''', selectors)
+    browser_page.screenshot(path=str(tmp_path / "aligned-proof.png"))
+
+    # Assert
+    assert spread <= 1

@@ -240,26 +240,31 @@ def test_escape_does_not_leave_the_memo_during_conversion(
     ) == (True, "Still composing")
 
 
-def test_leaving_the_page_after_escape_keeps_the_memo(job, draft, browser_page):
+def test_reopening_restores_the_film_draft_at_its_time(job, draft, browser_page):
     # Arrange
     page = browser_page
-    open_memo_page(job, draft, page, 1440)
+    movie = open_memo_page(job, draft, page, 1440)
+    movie.evaluate("movie => { movie.currentTime = 2; }")
+    page.wait_for_function("!document.querySelector('#movie').seeking")
     page.keyboard.press("Control+m")
-    entry = page.locator("#entry")
-    entry.fill("Still a draft")
+    page.locator("#entry").fill("Still a draft")
+    point = page.locator("#point").inner_text()
     before = memo_records(page)
-    entry.press("Escape")
+    page.keyboard.press("Escape")
+    address, context = page.url, page.context
 
     # Act
-    page.reload()
+    page.close()
+    reopened = context.new_page()
+    reopened.goto(address)
+    state = (
+        reopened.locator("#entry").input_value(),
+        reopened.locator("#point").inner_text(),
+        memo_records(reopened),
+    )
 
     # Assert
-    after = memo_records(page)
-    assert (
-        entry.input_value(),
-        len(after) - len(before),
-        "Still a draft" in str(after),
-    ) == ("", 1, True)
+    assert state == ("Still a draft", point, before)
 
 
 @pytest.mark.parametrize(

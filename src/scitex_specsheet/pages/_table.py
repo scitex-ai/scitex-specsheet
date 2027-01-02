@@ -11,7 +11,7 @@ from ._pdf_mark import mark_buttons
 from .english import ITEM_WORDS
 from .proofs import is_text_file, render_sources, text_file_link
 from .quotes import quote_report
-from .result_links import link_html
+from .result_links import bold_html, link_html
 
 
 def render_link(clip, main):
@@ -76,14 +76,6 @@ def render_checks(row, key, every=False, lang="en", words=None):
 POINT = re.compile(r"([ \t\u3000]*)(?:・\s*|[-*] +)(.*)")
 
 
-def pictures(text):
-    return [
-        m[2]
-        for m in map(PICTURE.fullmatch, text.replace("\r\n", "\n").split("\n"))
-        if m
-    ]
-
-
 # The state as a badge, and the day of a point when the mouse is over it.
 STATE = re.compile(r"\*\*状態：([^*\n]+)\*\*")
 DAY = re.compile(r"(.*\S)[ \u3000]*（(\d{4}-\d\d-\d\d)）[ \t]*")
@@ -110,10 +102,10 @@ def render_marks(text, lang="en", *, task_lists=True, result_names=None):
     lines = [
         line
         if PICTURE.fullmatch(line) or STATE.fullmatch(line)
-        else re.sub(
-            r"\*\*([^*\n]+)\*\*",
-            r"<b>\1</b>",
-            link_html(line, result_names) if task_lists else line,
+        else (
+            link_html(line, result_names, format_text=bold_html)
+            if task_lists
+            else bold_html(line)
         )
         for line in escape(text).replace("\r\n", "\n").split("\n")
     ]
@@ -311,8 +303,12 @@ def row_proof(row, main, lang, shared, in_column, documents, result_names=None):
         items = []
         for item in proof:
             data = item if isinstance(item, dict) else {"text": item}
-            text = link_html(escape(data.get("text", "")), result_names).replace(
-                "\n", "<br>"
+            lines = escape(data.get("text", "")).replace("\r\n", "\n").split("\n")
+            text = "<br>".join(
+                picture_html(picture[2], picture[1], lang)
+                if (picture := PICTURE.fullmatch(line))
+                else link_html(line, result_names)
+                for line in lines
             )
             items.append(
                 f"<li>{text}{render_sources(data, lang, shared, documents)}</li>"
@@ -434,8 +430,12 @@ def render_row(
     spec_excerpts = render_excerpts(excerpts, lang, column="spec") if columns else ""
     spec_marks = mark_buttons(excerpts, lang, "spec")
     spec_source = source_label(r["source"], excerpts, shared, "spec")
+    ref = f"<strong>{r['ref']}</strong>"
+    if "item" in row:
+        item = row["item"]
+        ref += f" <sup>{say(lang, f'{item} つ目', f'item {item}')}</sup>"
     spec = (
-        f'<div><div class="cellHead"><small>{spec_source}</small><strong>{r["ref"]}</strong>{spec_marks}</div>'
+        f'<div><div class="cellHead"><small>{spec_source}</small>{ref}{spec_marks}</div>'
         f'<div class="cellBody"><p>{r["spec"]}</p>{spec_excerpts}</div></div>'
     )
     # The explanation comes first and the play buttons after it.

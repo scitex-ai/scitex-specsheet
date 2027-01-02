@@ -45,8 +45,8 @@ def proof_files(row):
         yield "proof_files", row["proof_files"], True
 
 
-def check_proof_file_wording(case, src):
-    result_files(case, src, wording=True)
+def check_proof_file_wording(case, src, *, include_saved=True):
+    result_files(case, src, wording=True, include_saved=include_saved)
     names = {
         item["file"]
         for row in case["rows"]

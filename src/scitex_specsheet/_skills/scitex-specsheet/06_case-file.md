@@ -15,6 +15,12 @@ prints the path to `index.html`. Rebuild after edits or new stills.
 
 `scitex-specsheet sheet create FOLDER ORIGINAL.pdf` uses the PDF's headings
 or one row per readable page, then verifies the draft against the PDF.
+Use `--source-kind specification` for a specification or `--source-kind notice`
+for a public notice. In an existing case, set `"source_kind"` to the same value.
+Without it, the sheet calls the source a registered document.
+PDF pages with pictures or drawings but no readable text are listed for human
+review on the sheet and in the command output. Pages with both readable text
+and large pictures also need review. `sheet verify` still reports these pages.
 `"draft": true` permits empty answers and no video. Before export, fill in
 the answers, set `"draft": false`, rebuild and lint. If the sheet has a film,
 add the MP4 and at least one clip. For a sheet without a film, omit `video`
@@ -94,10 +100,12 @@ scitex-specsheet page export "$demo" --zip "$demo-sheet.zip"
 |---|---|
 | `lang` | `"ja"` for a Japanese page; English otherwise |
 | `spec_text`, `proposal_text`, `capability_text` | Source PDF or `.md` in `src/`. An entry may be `{"file", "column", "from", "ignore_lines", "raw"}` |
+| `source_kind` | `specification` or `notice`, when known |
 | `spec_pictures` | What picture pages say: `file`, `page`, and `words` or `none` |
 | `chapters` | First at 0, ascending; must include every clip start in the main video |
 | `version` | Printed on the page; required when rows have checks |
 | row `checks`, `every_row` | Tick boxes. All rows have `checks` or none; in Japanese pages items are in the past tense |
+| row `item` | List position within the row number, starting at 1 |
 | row `capability`, `capability_source` | An extra column |
 | `order` | `spec`, `video` or `stacked` |
 | `column_labels`, `tab`, `notes`, `default_rate` | Headings, tab name, footer, starting speed |
@@ -132,12 +140,29 @@ Build checks fields, clip times and pictures. Lint and export also check
 each `ref` in the specification and each `spec_pictures` word in a row.
 Use `sheet validate` to fail on source text omitted from the page.
 
+Use the source's number in `ref`. If heading `5` contains `(1)`, write
+`"ref": "5(1)"`. Full-width and half-width digits and brackets match in the
+number. Circled digits keep their own meaning. Keep the quoted words as printed.
+For two rows under the same number, put the earlier quote first. The same
+quote can appear in more than one row. If lint cannot match the section but
+finds both the number and the quote in the source, it gives a hint and accepts
+the row. For the third entry of a list under that number, add `"item": 3`.
+Lint rejects the wrong item in a list it can read and gives a hint if it cannot
+read the list.
+
+If you change an existing row's `ref`, keep its ticks, memos and edits with
+`row_was.json` beside `case.json`. Find the old and new row names in the
+`data-row` attributes of the two built pages. Use the old name as the JSON
+key and the new name as its value. A row name still used by another current
+row cannot be redirected.
+
 ## Readability hints
 
 Run `scitex-specsheet page read FOLDER` on a project root, built page or
 library entry. It reads the current case, or `src/case.json` for a standalone
 sheet. Hints flag long answers, repeated checks, plans under completed work, vague
-words, hashes and local paths. The point limit applies when `proof_check` is off.
+words, hashes and local paths. If a proof names only a file, say what the file
+shows. The point limit applies when `proof_check` is off.
 `--strict` exits 1 on hints. Defaults in `config.yaml`:
 ```yaml
 readability:

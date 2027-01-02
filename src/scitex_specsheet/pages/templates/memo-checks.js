@@ -361,7 +361,35 @@
     radio.addEventListener("change", () => { applyParty(); confirms(); });
   read();
   start(here());
+  const unfinished = readDraft(filmDraft);
+  if (unfinished?.text && unfinished.point) {
+    entry.value = unfinished.text;
+    start(unfinished.point);
+  }
+  const filmRecovery = draftRecovery(filmDraft, saved => {
+    if (entry.value || !saved.point) return false;
+    entry.value = saved.text;
+    start(saved.point);
+    entry.focus();
+    return true;
+  });
+  if (filmRecovery) entry.after(filmRecovery);
   render();
   applyParty();
-  pull().then(render);
+  let polling = false;
+  async function sync() {
+    if (document.hidden || polling) return;
+    polling = true;
+    try {
+      if (await pull()) render();
+    } finally {
+      polling = false;
+    }
+  }
+  if (remote) {
+    sync();
+    window.addEventListener("online", sync);
+    document.addEventListener("visibilitychange", sync);
+    window.setInterval(sync, 5000);
+  }
 })();

@@ -39,16 +39,16 @@ function focusFold(i, closed) {
   cell.querySelector(closed ? ".reopen" : "[data-fold]")?.focus();
 }
 
-// Keep the heading readable before offering a second fold control.
-const titleMeasure = document.createElement("canvas").getContext("2d");
-const headingFit = new ResizeObserver(entries => {
-  for (const {target: cell} of entries) {
+// Give the title the room of both arrows before truncating it.
+const headings = document.querySelectorAll(".columns>[data-column]");
+const headingFit = new ResizeObserver(entries => fitHeadings(entries.map(entry => entry.target)));
+function fitHeadings(cells) {
+  for (const cell of cells) {
+    if (!cell.clientWidth || cell.classList.contains("folded")) continue;
     const name = cell.querySelector(".label > span");
-    const right = cell.querySelector('[data-side="right"]');
-    if (!right || cell.classList.contains("folded")) continue;
-    titleMeasure.font = getComputedStyle(name).font;
-    const labelWidth = titleMeasure.measureText(name.textContent).width + 27;
-    right.hidden = cell.clientWidth < labelWidth + 76;
+    cell.classList.remove("titleTight");
+    cell.classList.toggle("titleTight", name.scrollWidth > name.clientWidth);
   }
-});
-for (const cell of document.querySelectorAll(".columns>[data-column]")) headingFit.observe(cell);
+}
+for (const cell of headings) headingFit.observe(cell, {box: "border-box"});
+document.fonts.ready.then(() => fitHeadings(headings));

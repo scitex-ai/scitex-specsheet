@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.6.2]
+
+- Draw pictures in proof lists and report pictures that cannot appear on a row.
+  Preserve links to a location in a local result file.
+- Keep identical legacy memos from different rows, film positions or writers
+  separate when exchanging records. Two equal memos from before 0.6.2 on the
+  same row, by the same writer in the same minute, may be shown as one when
+  exchanged because old shares can omit seconds and change memo numbers.
+- Add a finished film and its chapter links with `page add-film`. Keep the
+  existing film filename and saved reading records.
+- Keep row checks and edits when a film is added or renamed. Write row memos
+  on sheets with or without a film.
+
+- Keep narrow column headings on one line and align evidence with work and
+  checks. Fold controls stay keyboard accessible when the headings need room.
+  Keep the Confirmation fold controls visible beside an open video.
+
+- Create sheets from the readable text of PDFs with pictures. Name the pages
+  that need a human check. Distinguish specifications from public notices.
+
+- Check a scitex-kkj PDF cut-out record against its original PDFs, row text,
+  and delivered HTML. Report missing, changed, or misplaced highlights.
+
+- Retry shared records in order after a connection failure. Keep refused
+  records in the browser with a warning and continue sending the rest.
+  Polling pauses when the page is hidden and leaves unchanged lists in place.
+
+- Restore unfinished film and row memos when the page reopens. Clicking
+  elsewhere on the page or tabbing out saves the memo.
+
+- Start new sheets with six standard columns. Choose the four-column technical
+  proposal form when creating a sheet or exporting a copy for print.
+  The four-column ZIP leaves out recordings and saved review data.
+
+- Check joined and continued row numbers in their own specification section.
+  Label and verify a list item with the optional row field `item`.
+
+## [0.6.1]
+
+- Keep both memos when two devices give them the same number. This also applies
+  to previously saved memos and memos shared as text. Rebuild existing sheets
+  to load the fix.
+
 ## [0.6.0]
 
 - Open the original PDF from a page mark and highlight the quoted lines.

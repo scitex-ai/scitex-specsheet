@@ -13,7 +13,7 @@ from ._records import latest_text_edits, saved_records
 from ._wording import check_wording, read_proof_text
 
 LINK = re.compile(r"(?<!!)\[([^\[\]\n]+)\]\(([^()\s]+)\)")
-LOCAL = re.compile(r"src/([A-Za-z0-9_-][A-Za-z0-9_.-]*)")
+LOCAL = re.compile(r"""src/([A-Za-z0-9_-][A-Za-z0-9_.-]*)(?:#[^\s<>"'\\]*)?""")
 FILE_ENDINGS = (
     ".csv", ".htm", ".html", ".jpeg", ".jpg", ".json", ".md", ".mp4",
     ".pdf", ".png", ".srt", ".svg", ".txt", ".vtt", ".zip",
@@ -38,16 +38,36 @@ def _is_result_link(target, files):
     return https(target) or (name is not None and (files is None or name in files))
 
 
-def link_html(escaped, files=None):
-    """Add links to text that is already escaped."""
+def bold_html(escaped):
+    return re.sub(r"\*\*([^*\n]+)\*\*", r"<b>\1</b>", escaped)
+
+
+def link_html(escaped, files=None, *, format_text=None):
+    """Add links to escaped text, keeping their HTML out of inline formatting."""
+    anchors = []
+    marker = "\ue000"
+    while marker in escaped:
+        marker += "\ue000"
 
     def anchor(match):
         words, address = match.groups()
         if not _is_result_link(unescape(address), files):
             return match[0]
-        return f'<a class="resultLink" href="{address}" target="_blank" rel="noopener">{words}</a>'
+        label = format_text(words) if format_text else words
+        html = f'<a class="resultLink" href="{address}" target="_blank" rel="noopener">{label}</a>'
+        if format_text is None:
+            return html
+        anchors.append(html)
+        return f"{marker}{len(anchors) - 1}{marker}"
 
-    return LINK.sub(anchor, escaped)
+    linked = LINK.sub(anchor, escaped)
+    if format_text is None:
+        return linked
+    return re.sub(
+        rf"{marker}([0-9]+){marker}",
+        lambda match: anchors[int(match[1])],
+        format_text(linked),
+    )
 
 
 def words_only(text):
@@ -72,20 +92,6 @@ def wording_text(html, files):
         html,
         flags=re.DOTALL,
     )
-
-
-def _case_texts(case):
-    for where, text, _ in implementation_parts(case):
-        if isinstance(text, str):
-            yield where, text
-    for number, row in enumerate(case["rows"]):
-        proof = row.get("proof")
-        if isinstance(proof, list):
-            for index, item in enumerate(proof, 1):
-                yield (
-                    f"row {number}.proof[{index}]",
-                    item.get("text", "") if isinstance(item, dict) else item,
-                )
 
 
 class _Dependencies(HTMLParser):
@@ -197,12 +203,12 @@ def _result_file(target, src, documents, *, sharing, wording, checked):
     return name
 
 
-def result_files(case, src, *, sharing=False, wording=False, strict=True, warn=False):
+def result_files(case, src, *, sharing=False, wording=False, strict=True, warn=False, include_saved=True):
     """Return approved local files. Saved edits never make link checks fatal."""
-    texts = [(where, text, strict) for where, text in _case_texts(case)]
+    texts = [(where, text, strict) for where, text, _ in implementation_parts(case)]
     texts.extend(
         (f"records.json row {record['row']}", record["text"], False)
-        for record in latest_text_edits(saved_records(src))
+        for record in (latest_text_edits(saved_records(src)) if include_saved else ())
         if isinstance(record.get("text"), str)
     )
     names = set()

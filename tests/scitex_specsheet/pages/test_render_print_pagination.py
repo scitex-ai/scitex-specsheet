@@ -15,7 +15,8 @@ MEMO = "The queue number was recorded."
 
 
 @pytest.mark.parametrize(
-    "settings", [{}, {"columns": [{"key": "spec", "print": True}]}]
+    "settings",
+    [{}, {"columns": [{"key": "spec", "label": "Specification", "print": True}]}],
 )
 def test_prints_one_row_for_two_clips_when_video_is_excluded(
     job, draft, browser_page, settings
@@ -47,8 +48,8 @@ def test_prints_one_row_for_two_clips_when_video_is_excluded(
         {},
         {
             "columns": [
-                {"key": "spec", "print": True},
-                {"key": "implementation", "print": True},
+                {"key": "spec", "label": "Specification", "print": True},
+                {"key": "implementation", "label": "Implementation", "print": True},
             ]
         },
     ],
@@ -67,12 +68,9 @@ def test_tall_first_row_starts_on_the_title_page(job, draft, browser_page, setti
     # Act
     page.pdf(path=path, prefer_css_page_size=True, print_background=True)
     with pymupdf.open(path) as document:
-        printed_points = [
-            point
-            for point in points
-            if sum(len(sheet.search_for(point)) for sheet in document) == 1
-        ]
-        result = (bool(document[0].search_for(points[0])), printed_points)
+        pages = [sheet.get_text().splitlines() for sheet in document]
+        printed_points = [line for lines in pages for line in lines if line in points]
+        result = (points[0] in pages[0], printed_points)
     # Assert
     assert result == (True, points)
 

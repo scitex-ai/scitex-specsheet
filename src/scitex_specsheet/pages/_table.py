@@ -8,9 +8,12 @@ from ..source import BULLETS
 from ._case import AGREEMENT_KINDS, PICTURE, TASK, proof_parts, say
 from ._excerpt_html import render_excerpts, source_label
 from ._pdf_mark import mark_buttons
+from ._quote_summary import UNANSWERED, UNANSWERED_EN
+from ._quote_summary import quote_line as quote_line
+from ._quote_summary import unanswered as unanswered
+from ._spec_table import spec_html
 from .english import ITEM_WORDS
 from .proofs import is_text_file, render_sources, text_file_link
-from .quotes import quote_report
 from .result_links import bold_html, link_html
 
 
@@ -201,52 +204,6 @@ def picture_html(name, caption, lang):
     )
 
 
-UNANSWERED = "未対応：当社の書類に、答えの文がありません"
-UNANSWERED_EN = "Open: our documents do not answer this"
-
-
-def unanswered(row, case):
-    """A clause that asks something of us and that our papers do not answer."""
-    answered = row.get("proposal") or row.get("capability")
-    return (
-        "proposal_text" in case
-        and not answered
-        and row["implementation"].strip() != "—"
-    )
-
-
-def quote_line(case, src):
-    """A red line above the table: a missing part of the specification, or unanswered clauses.
-
-    Nothing stands there when all is well. The build reports the check instead.
-    """
-    lang = case.get("lang")
-    whole, words = (
-        quote_report(case, src)
-        if case.get("spec_text")
-        else (
-            False,
-            say(
-                lang,
-                "仕様書の原本を、登録していません。",
-                "The original specification is not registered.",
-            ),
-        )
-    )
-    parts = [] if whole else [words]
-    open_rows = sum(unanswered(row, case) for row in case["rows"])
-    if open_rows:
-        parts.append(
-            say(
-                lang,
-                f"当社の書類に答えのない項目：{open_rows} 件（「未対応」の行）。",
-                f"Items our documents do not answer: {open_rows} (rows marked Open).",
-            )
-        )
-    text = say(lang, "", " ").join(parts)
-    return f'<p id="quoted" class=short>{escape(text)}</p>' if text else ""
-
-
 def has_capability(case):
     """The column 履行能力説明 is there only when a row has its text."""
     return any(str(row.get("capability") or "").strip() for row in case["rows"])
@@ -401,10 +358,9 @@ def render_row(
     r = {k: escape(v) for k, v in row.items() if isinstance(v, str)}
     # A line break kept from the specification is shown as a line break: as
     # HTML whitespace it would read as an added space.
-    for quoted in ("spec", "proposal"):  # both columns quote documents verbatim
-        r[quoted] = (
-            r[quoted].translate(BULLETS).replace("\r\n", "\n").replace("\n", "<br>")
-        )
+    r["proposal"] = (
+        r["proposal"].translate(BULLETS).replace("\r\n", "\n").replace("\n", "<br>")
+    )
     # A list of clips gives one row per requirement with its play buttons
     # stacked one per line inside the cell.
     if isinstance(clip, list):
@@ -436,7 +392,7 @@ def render_row(
         ref += f" <sup>{say(lang, f'{item} つ目', f'item {item}')}</sup>"
     spec = (
         f'<div><div class="cellHead"><small>{spec_source}</small>{ref}{spec_marks}</div>'
-        f'<div class="cellBody"><p>{r["spec"]}</p>{spec_excerpts}</div></div>'
+        f'<div class="cellBody">{spec_html(row)}{spec_excerpts}</div></div>'
     )
     # The explanation comes first and the play buttons after it.
     # It can be edited on the page, so its source text goes along.

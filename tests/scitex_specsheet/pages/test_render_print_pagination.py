@@ -41,6 +41,42 @@ def test_prints_one_row_for_two_clips_when_video_is_excluded(
     assert result == (1, 1, False)
 
 
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {},
+        {
+            "columns": [
+                {"key": "spec", "print": True},
+                {"key": "implementation", "print": True},
+            ]
+        },
+    ],
+)
+def test_tall_first_row_starts_on_the_title_page(job, draft, browser_page, settings):
+    # Arrange
+    case = draft[1]
+    case.update(settings, lang="en")
+    points = [f"Queue observation {number:03d}." for number in range(1, 94)]
+    case["rows"][0]["implementation"] = "\n".join(f"- {point}" for point in points)
+    write_case(draft)
+    build.run(job, True)
+    page = browser_page
+    page.goto((job / "index.html").as_uri())
+    path = job / "tall-first-row.pdf"
+    # Act
+    page.pdf(path=path, prefer_css_page_size=True, print_background=True)
+    with pymupdf.open(path) as document:
+        printed_points = [
+            point
+            for point in points
+            if sum(len(sheet.search_for(point)) for sheet in document) == 1
+        ]
+        result = (bool(document[0].search_for(points[0])), printed_points)
+    # Assert
+    assert result == (True, points)
+
+
 def text_location(document, words):
     return next(
         (page.number, bounds) for page in document for bounds in page.search_for(words)

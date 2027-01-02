@@ -25,6 +25,7 @@
  .columnPrint table{width:100%;table-layout:fixed;border-collapse:collapse}
  .columnPrint thead{display:table-header-group;break-inside:avoid}
  .columnPrint tbody,.columnPrint tr{break-inside:avoid}
+ .columnPrint>table>tbody:first-of-type,.columnPrint>table>tbody:first-of-type>tr{break-inside:auto}
  .columnPrint th,.columnPrint td{vertical-align:top;padding:2pt 5pt;border:1px solid #888;overflow-wrap:anywhere}
  .columnPrint th{color:white;background:#142f49;text-align:left;print-color-adjust:exact}
  .columnPrint .cellHead,.columnPrint .cellBody{padding:0}

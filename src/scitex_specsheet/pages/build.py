@@ -20,6 +20,7 @@ from ._case import (
     read_object,
     require,
 )
+from ._spec_table import table_lines
 from ._case_fields import required_text as fields
 from ._case_fields import SOURCE_KINDS, row_item, unknown_fields
 from ._credit import check_credit_icon
@@ -184,6 +185,8 @@ def validate(case, src, *, replace_stills=False, check_ending="", report=False):
     for i, row in enumerate(case["rows"]):
         fields(row, "group ref source spec status", f"row {i}")
         row_item(row, f"row {i}")
+        if "spec_table" in row:
+            table_lines(row)
         if draft or row.get("statements"):
             require(
                 isinstance(row.get("implementation"), str),

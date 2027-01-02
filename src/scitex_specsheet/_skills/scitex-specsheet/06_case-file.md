@@ -30,6 +30,22 @@ memos stay in their rows. Memos about a playback time appear below the film.
 The checkbox beside each saved memo controls whether it is included when you
 export the memos.
 
+## Specification tables
+
+Keep the original words in `spec`. To display consecutive lines as a table,
+add `spec_table` to the same row. Count lines from 1 within `spec`.
+
+```json
+{
+  "spec": "Table 2.1 Queue counts\nMode Count\nOn 10",
+  "spec_table": {"start_line": 2, "rows": [["Mode", "Count"], ["On", "10"]]}
+}
+```
+
+Use the same number of cells in each row. The text across the cells must match
+the corresponding original line, including punctuation. The usual PDF quote
+check still uses `spec`.
+
 ## Example (invented)
 
 Run in Bash with SpecSheet, `ffmpeg` and `ffprobe` to build, lint and export a standalone sheet.

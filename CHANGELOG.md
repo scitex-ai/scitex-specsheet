@@ -2,6 +2,8 @@
 
 ## [0.6.2]
 
+- Keep identical legacy memos from different rows, film positions or writers
+  separate when exchanging records.
 - Add a finished film and its chapter links with `page add-film`. Keep the
   existing film filename and saved reading records.
 - Keep row checks and edits when a film is added or renamed. Write row memos

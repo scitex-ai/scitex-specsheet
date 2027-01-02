@@ -1188,6 +1188,80 @@ def paste_memo_letter(page, words):
     page.locator("#checkPaste").evaluate("dialog => dialog.close()")
 
 
+def memo_letter(page):
+    page.locator("#shareChecks").click()
+    words = page.locator("#mailText").input_value()
+    page.locator("#checkShare").evaluate("dialog => dialog.close()")
+    return words
+
+
+def share_memo_file(page):
+    with page.expect_download() as saved:
+        page.locator("#shareNotes").click()
+    return saved.value.path()
+
+
+def open_memo_file(page, file):
+    previous = page.locator("#storageInfo").text_content()
+    page.locator("#importNotes").set_input_files(file)
+    page.wait_for_function(
+        "previous => document.querySelector('#storageInfo').textContent !== previous",
+        arg=previous,
+    )
+
+
+@pytest.mark.parametrize(
+    "share,receive",
+    [(memo_letter, paste_memo_letter), (share_memo_file, open_memo_file)],
+    ids=["letter", "json"],
+)
+def test_two_readers_exchange_identical_legacy_memos_on_different_rows(
+    paper, browser_page, share, receive
+):
+    # Arrange
+    folder, _ = paper
+    path = (folder / "index.html").as_uri()
+    first = browser_page
+    first.goto(path)
+    row_a, row_b = first.locator("article[data-row]").evaluate_all(
+        "rows => rows.slice(0, 2).map(row => row.dataset.row)"
+    )
+    record = {
+        "id": 1,
+        "rev": 1,
+        "time": 0,
+        "file": "",
+        "chapter": "Display",
+        "date": "2026-01-01T00:00:10.000Z",
+        "party": "client",
+        "text": "Check the display",
+    }
+    put_browser_memos(first, [dict(record, row=row_a)])
+    other = first.context.browser.new_context()
+    second = other.new_page()
+    second.goto(path)
+    put_browser_memos(second, [dict(record, row=row_b)])
+    share_a, share_b = share(first), share(second)
+
+    # Act
+    seen = []
+    for page, shared in ((first, share_b), (second, share_a)):
+        receive(page, shared)
+        page.locator(".rowMemoHistory p").nth(1).wait_for()
+        receive(page, shared)
+        notes = json.loads(share_memo_file(page).read_text(encoding="utf-8"))["notes"]
+        page.reload()
+        rows = page.locator(".rowMemoHistory p").evaluate_all(
+            "notes => notes.map(note => note.closest('article').dataset.row)"
+        )
+        seen.append((rows, len(notes), len({note["thread"] for note in notes})))
+    first.screenshot(path=folder / "legacy-memos-after-exchange.png")
+    other.close()
+
+    # Assert
+    assert seen == [([row_a, row_b], 2, 2)] * 2
+
+
 @pytest.mark.parametrize("second_row", [0, 1], ids=["same-row", "different-rows"])
 def test_letter_adds_only_the_unknown_thread(paper, browser_page, second_row):
     # Arrange
@@ -1444,3 +1518,39 @@ def test_identical_legacy_memos_from_both_parties_stay_visible(browser_page):
 
     # Assert
     assert count == 2
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"party": "vendor"}, {"time": 17}, {"file": "print.mp4"}],
+    ids=["writer", "playhead", "recording"],
+)
+def test_identical_legacy_film_memos_keep_distinct_shared_ids(browser_page, change):
+    # Arrange
+    page = browser_page
+    page.add_script_tag(content=page_file("memo-threads.js", "en"))
+    first = {
+        "id": 1,
+        "rev": 1,
+        "date": "2026-01-01T00:00:00Z",
+        "file": "kiosk.mp4",
+        "chapter": "Display",
+        "time": 12,
+        "party": "client",
+        "text": "Check display",
+    }
+    second = {**first, **change}
+
+    # Act
+    counts = page.evaluate(
+        """([first, second]) => {
+          const existing = groupMemos([first]), shared = groupMemos([second]);
+          const added = importedMemos(shared, existing, note => note.row);
+          const repeat = importedMemos(shared, [...existing, ...added], note => note.row);
+          return [added.length, repeat.length];
+        }""",
+        [first, second],
+    )
+
+    # Assert
+    assert counts == [1, 0]

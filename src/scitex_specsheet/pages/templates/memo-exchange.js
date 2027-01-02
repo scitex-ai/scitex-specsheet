@@ -84,6 +84,7 @@
         if (match) { legacyMatches.add(match); known++; continue; }
         memo.thread = newMemoThread();
       }
+      memo.thread = locatedLegacyId(memo, note => ({...note, row:currentRow(note)}));
       const record = memoRecordKey(memo);
       if (imported.has(record)) { known++; continue; }
       if (!ids.has(memo.thread)) ids.set(memo.thread, ++id);

@@ -5,7 +5,10 @@ const memoNumber = note => JSON.stringify([!!note.row, note.id]);
 const memoKey = note => note.thread || memoNumber(note);
 function memoRecordKey(note) {
   const content = [note.rev, note.date, note.text];
-  if (note.thread) return JSON.stringify(["thread", note.thread, ...content]);
+  if (note.thread) {
+    const thread = shortLegacyId(note) ? qualifyLegacyId(note.thread, note) : note.thread;
+    return JSON.stringify(["thread", thread, ...content]);
+  }
   return JSON.stringify(["legacy", memoNumber(note), ...content, note.party || "",
     note.row || "", note.file || "", note.chapter || "", note.time ?? null]);
 }
@@ -19,12 +22,32 @@ const legacyThread = note =>
   "legacy:" + JSON.stringify([memoNumber(note), note.date, note.text]);
 
 const legacyPlace = note => note.row ? ["row", note.row] : ["film", note.file, note.chapter, note.time];
-const placedLegacyThread = note =>
-  "legacy-place:" + JSON.stringify([legacyThread(note), legacyPlace(note), note.party]);
+const LEGACY_PLACE = "legacy-place:";
+const shortLegacyId = note => typeof note.thread === "string" &&
+  note.thread.startsWith("legacy:");
+const qualifyLegacyId = (id, note) =>
+  LEGACY_PLACE + JSON.stringify([id, legacyPlace(note), note.party]);
+const placedLegacyThread = note => qualifyLegacyId(legacyThread(note), note);
+
+// The old number, words and time can be the same on two devices.
+// The first record also identifies its row or film position and writer.
+function locatedLegacyId(note, locate) {
+  const id = note.thread;
+  if (shortLegacyId(note)) return qualifyLegacyId(id, note.row ? locate(note) : note);
+  if (!note.row || typeof id !== "string" || !id.startsWith(LEGACY_PLACE)) return id;
+  try {
+    const [original, place, party] = JSON.parse(id.slice(LEGACY_PLACE.length));
+    if (place[0] === "row") {
+      const row = locate({...note, row:place[1]}).row;
+      if (row !== place[1]) return LEGACY_PLACE + JSON.stringify([original, ["row", row], party]);
+    }
+  } catch { /* Leave an unrecognized identifier intact. */ }
+  return id;
+}
 
 function groupMemos(notes, locate = note => note) {
-  const ordered = [...notes].sort((a, b) =>
-    a.date.localeCompare(b.date) || (a.text < b.text ? -1 : Number(a.text > b.text)));
+  const ordered = notes.map(note => note.thread ? {...note, thread:locatedLegacyId(note, locate)} : note)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.text < b.text ? -1 : Number(a.text > b.text)));
   const first = new Map();
   const roots = new Map();
   const linked = new Map();
@@ -38,6 +61,7 @@ function groupMemos(notes, locate = note => note) {
     if (!places.has(key)) places.set(key, new Set());
     places.get(key).add(placedLegacyThread(locate(note)));
   }
+  const anchored = note => placedLegacyThread(note.row ? locate(note) : note);
   const oldId = note => {
     const key = legacyThread(note);
     return (places.get(key)?.size ?? 0) > 1 ? placedLegacyThread(locate(note)) : key;
@@ -47,20 +71,22 @@ function groupMemos(notes, locate = note => note) {
     const number = memoNumber(note);
     if (!first.has(number)) first.set(number, note);
     const id = oldId(note);
-    for (const key of new Set([legacyThread(note), placedLegacyThread(note), id])) {
+    for (const key of new Set([legacyThread(note), placedLegacyThread(note), anchored(note), id])) {
       if (!aliases.has(key)) aliases.set(key, new Map());
-      aliases.get(key).set(id, location(note));
+      aliases.get(key).set(id, {at:location(note), party:note.party});
     }
     if (note.rev !== 1) continue;
-    if (!roots.has(number)) roots.set(number, new Set());
-    roots.get(number).add(id);
+    if (!roots.has(number)) roots.set(number, new Map());
+    if (!roots.get(number).has(id)) roots.get(number).set(id, anchored(note));
   }
   for (const note of ordered) {
-    if (!note.thread || !note.predecessor) continue;
+    if (!note.thread || typeof note.predecessor !== "string") continue;
     const candidates = [...(aliases.get(note.predecessor) || [])];
     // An edit made before the second root arrived can still carry a short
     // predecessor. Resolve it against the edit location if there is a tie.
-    const matches = candidates.length === 1 ? candidates : candidates.filter(([, at]) => at === location(note));
+    const short = note.predecessor.startsWith("legacy:");
+    const matches = candidates.length === 1 && !short ? candidates :
+      candidates.filter(([, source]) => source.at === location(note) && (!short || source.party === note.party));
     if (matches.length !== 1) continue;
     const [[id]] = matches;
     if (!linked.has(id)) linked.set(id, new Set());
@@ -85,15 +111,15 @@ function groupMemos(notes, locate = note => note) {
     const number = memoNumber(note);
     const starts = roots.get(number);
     if ((starts?.size ?? 0) < 2) {
-      const [root] = starts || [];
+      const [root] = starts?.values() || [];
       const [owner] = [...(kept.get(number) || [])].sort();
-      return {...note, thread:owner || root || legacyThread(first.get(number)), oldKey:placedLegacyThread(note)};
+      return {...note, thread:owner || root || anchored(first.get(number)), oldKey:placedLegacyThread(note)};
     }
     const id = oldId(note);
     const oldKey = placedLegacyThread(note);
     const owners = linked.get(id);
     if (owners?.size === 1) return {...note, thread:[...owners][0], oldKey};
-    return {...note, thread:id, oldKey, uncertain:note.rev !== 1};
+    return {...note, thread:starts.get(id) || anchored(note), oldKey, uncertain:note.rev !== 1};
   });
   const numbers = new Map();
   const choices = new Map();

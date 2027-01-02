@@ -56,6 +56,14 @@ AGREEMENT_KINDS = {
 AGREEMENT_STATES = {"decided", "proposed"}
 
 
+def pictures(text):
+    return [
+        m[2]
+        for m in map(PICTURE.fullmatch, text.replace("\r\n", "\n").split("\n"))
+        if m
+    ]
+
+
 def proof_parts(entry):
     proof = entry.get("proof", "")
     return (
@@ -78,7 +86,12 @@ def implementation_parts(case):
     )
     for entry, where in groups:
         yield where, entry.get("implementation", ""), entry.get("clips", [])
-        if "proof" in entry and not isinstance(entry["proof"], list):
+        proof = entry.get("proof")
+        if isinstance(proof, list):
+            for index, item in enumerate(proof, 1):
+                text = item.get("text", "") if isinstance(item, dict) else item
+                yield f"{entry.get('ref') or where}: proof[{index}]", text, []
+        elif "proof" in entry:
             text, clips = proof_parts(entry)
             yield where + ".proof", text, clips
 

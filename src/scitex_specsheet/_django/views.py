@@ -152,7 +152,11 @@ def notes(request, folder):
         raise Http404("not a sheet")
     if request.method == "GET":
         try:
-            records = library.notes(page.parent, request.GET.get("scope", ""))
+            records = library.notes(
+                page.parent,
+                request.GET.get("scope", ""),
+                across_films=request.GET.get("rows") == "1",
+            )
         except (OSError, ValueError) as error:
             return JsonResponse({"error": str(error)}, status=409)
         return JsonResponse(records, safe=False)
@@ -161,12 +165,19 @@ def notes(request, folder):
     try:
         sent = json.loads(request.body)
         scope, item = sent["scope"], sent["item"]
+        delivery = sent.get("delivery")
+        if delivery is not None and (
+            not isinstance(delivery, str) or not 1 <= len(delivery) <= 128
+        ):
+            raise ValueError
         if not isinstance(scope, str) or not isinstance(item, dict):
             raise ValueError
     except (ValueError, KeyError, TypeError):
         return HttpResponse(status=400)
     try:
-        library.add_note(page.parent, scope, item)
-    except (OSError, ValueError) as error:
+        library.add_note(page.parent, scope, item, delivery=delivery)
+    except OSError:
+        return JsonResponse({"error": "The shared records are unavailable."}, status=503)
+    except ValueError as error:
         return JsonResponse({"error": str(error)}, status=409)
     return JsonResponse({"ok": True})

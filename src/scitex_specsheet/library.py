@@ -135,7 +135,22 @@ def _read_notes(path):
         return [json.loads(line) for line in handle if line.strip()]
 
 
-def notes(sheet, scope):
+def _row_scope(scope):
+    """Identify the parties, project and note space independently of the film."""
+    try:
+        parts = json.loads(scope)
+    except (TypeError, ValueError):
+        return None
+    if (
+        not isinstance(parts, list)
+        or len(parts) not in (3, 4)
+        or not all(isinstance(value, str) for value in parts)
+    ):
+        return None
+    return parts[:2] + parts[3:]
+
+
+def notes(sheet, scope, *, across_films=False):
     """Read the old history and the local log, counting their common prefix once."""
     local, previous = _notes_paths(sheet)
     old = next((path for path in previous if path.is_file()), None)
@@ -146,11 +161,22 @@ def notes(sheet, scope):
         if older != newer:
             break
         shared += 1
-    return [r["item"] for r in prior + current[shared:] if r["scope"] == scope]
+    space = _row_scope(scope) if across_films else None
+    return [
+        r["item"]
+        for r in prior + current[shared:]
+        if r["scope"] == scope
+        or (
+            space is not None
+            and r["item"].get("kind") in ("confirm", "item", "text")
+            and isinstance(r["item"].get("row"), str)
+            and _row_scope(r["scope"]) == space
+        )
+    ]
 
 
-def add_note(sheet, scope, item):
-    """Append a memo or mark to the project log."""
+def add_note(sheet, scope, item, *, delivery=None):
+    """Append to the project log, accepting a retried delivery only once."""
     path, _ = _notes_paths(sheet)
     if path is None:
         raise ValueError("Open or build the original repository to save notes.")
@@ -161,9 +187,24 @@ def add_note(sheet, scope, item):
 
     with open(path, "a+b", opener=no_links) as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
+        entry = {"scope": scope, "item": item}
+        if delivery is not None:
+            entry["delivery"] = delivery
+            handle.seek(0)
+            for line in handle:
+                if not line.strip():
+                    continue
+                prior = json.loads(line)
+                if prior.get("delivery") != delivery or prior["scope"] != scope:
+                    continue
+                if prior != entry:
+                    raise ValueError(
+                        "The note delivery key was reused for different text."
+                    )
+                return
         if handle.seek(0, os.SEEK_END):
             handle.seek(-1, os.SEEK_END)
             if handle.read(1) != b"\n":
                 handle.write(b"\n")
-        record = json.dumps({"scope": scope, "item": item}, ensure_ascii=False)
+        record = json.dumps(entry, ensure_ascii=False)
         handle.write(record.encode("utf-8") + b"\n")

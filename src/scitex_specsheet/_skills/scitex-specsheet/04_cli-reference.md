@@ -16,6 +16,7 @@ tags: [scitex-specsheet-cli-reference]
 | `sheet show-table [--json]` | Shows saved results, printed versions, and check times for listed sheets |
 | `sheet status SHEET` | Says whether the last pass still holds |
 | `page build FOLDER` | Builds a repository sheet under `.scitex/specsheet/page/` or a standalone sheet in place, then prints the path to `index.html` |
+| `page add-film BUILT SHEET` | Copies a finished film and assigns chapters to rows |
 | `page lint FOLDER [--internal]` | Checks the page and its quotes. `--internal` allows internal wording and skips verbatim quote checks |
 | `page export FOLDER --zip FILE [--include NAME]` | Packs the page and any selected SRT or VTT files from `src/` |
 | `page find-quotes FOLDER [--write]` | Looks for missing PDF excerpts. Without `--write`, reports matches without editing the case. |

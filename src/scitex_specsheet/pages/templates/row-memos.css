@@ -17,9 +17,9 @@ body[data-filmless] > #notebook .noteActions { display:flex; flex-wrap:wrap }
   .rowMemo { position:sticky; left:44px; box-sizing:border-box; max-width:calc(100vw - 56px) }
 }
 .rowMemo p { white-space:pre-wrap }
-.rowMemo .saveFault, #markSaveStatus { color:#934700; background:#fff0d5 }
+.rowMemo .saveFault { color:#934700; background:#fff0d5 }
 @media print {
-  body[data-filmless] > #notebook, .rowMemo form, #markSaveStatus { display:none!important }
+  body[data-filmless] > #notebook, .rowMemo form { display:none!important }
   .rowMemo { background:white }
   .rowMemo button, .rowMemo label { display:none!important }
 }

@@ -151,7 +151,7 @@ def _read_pdf(path, readings):
             numbers.append(source.page_numbers(page))
             text = squeeze(page.get_text())
             second.update(text)
-            if not text and (page.get_images() or page.get_drawings()):
+            if source.visual_only(page, text):
                 unread.append({'kind': 'no text', 'file': path.name, 'page': n})
     for n in source.picture_pages(path):
         if {'kind': 'no text', 'file': path.name, 'page': n} not in unread:

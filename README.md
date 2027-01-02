@@ -26,43 +26,13 @@
 | Files can change after someone checks them. | Tie each saved pass to the files that were checked. |
 | It can be hard to match a demonstration to a clause. | Open the reading sheet beside its video and jump to the relevant chapter. |
 
-## How-to films
+## The reading sheet
 
-The tour shows how to check a row, jump to its recording, and share ticks and memos.
+Check a row, jump to its recording, and share ticks and memos.
+
+![An example reading sheet with the specification, proposal, evidence, implementation, and confirmation columns](https://raw.githubusercontent.com/scitex-ai/scitex-specsheet/main/docs/howto_sheet.png)
 
 [Record the tour in English or Japanese](https://github.com/scitex-ai/scitex-specsheet/tree/main/scripts/howto_film).
-
-<details>
-<summary>English voice credits</summary>
-
-Voice: synthesized with Kokoro-82M (Apache License 2.0).<br>
-Part of its training audio:<br>
-Koniwa "tnc" (Television Nishinippon Corporation, CC BY 3.0),<br>
-The SIWIS French Speech Synthesis Database (CC BY 4.0).
-
-<https://huggingface.co/hexgrad/Kokoro-82M><br>
-<https://github.com/koniwa/koniwa><br>
-<https://creativecommons.org/licenses/by/3.0/><br>
-<https://hdl.handle.net/10283/2353><br>
-<https://creativecommons.org/licenses/by/4.0/>
-
-</details>
-
-<details>
-<summary>日本語版の音声クレジット</summary>
-
-音声：Kokoro-82M（Apache License 2.0）による合成音声<br>
-学習に使われた音声の一部：<br>
-Koniwa「tnc」（テレビ西日本、CC BY 3.0）<br>
-The SIWIS French Speech Synthesis Database（CC BY 4.0）
-
-<https://huggingface.co/hexgrad/Kokoro-82M><br>
-<https://github.com/koniwa/koniwa><br>
-<https://creativecommons.org/licenses/by/3.0/><br>
-<https://hdl.handle.net/10283/2353><br>
-<https://creativecommons.org/licenses/by/4.0/>
-
-</details>
 
 ## Quick Start
 
@@ -118,8 +88,13 @@ The sample script runs `page lint` on the generated reading sheet. Use
 `page build FOLDER`. Proof can show test counts and dates from JUnit XML.
 Use `page play FOLDER` to exercise clip and chapter links offline. Read
 `scitex-specsheet dev skills get 07_video.md` for browser setup.
+Add a finished `film.mp4` and `chapters.json` with
+`scitex-specsheet page add-film film/built FOLDER --row 'Demo=1.2'`.
+Then rebuild and run `page lint` and `page play`.
 Use `sheet create FOLDER ORIGINAL.pdf` to create a
 verified first draft with unanswered rows from a readable original PDF.
+Add `--source-kind specification` or `--source-kind notice` to name the source.
+The draft and command output list PDF pages that still need a human check.
 Use `page read FOLDER` for readability hints, or `--strict` to fail on them. Set `check_items.ending` in the project
 configuration to have `page lint` pair proposal sentences with their check items
 and check the finished page's version. `page read` flags prototype notes beside

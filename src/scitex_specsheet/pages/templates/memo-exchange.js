@@ -11,9 +11,22 @@
     const m = gap > 0 && at >= 0 && /^（([^（）]*?)(\d{4})\/(\d\d)\/(\d\d)(\d\d):(\d\d)）$/.exec(bare(rest.slice(at)));
     return m ? {kind:signs[entry.slice(0,gap)],text:rest.slice(0,at).trim(),who:m[1],time:new Date(m[2],m[3]-1,m[4],m[5],m[6]).getTime()} : null;
   }
+  function readMemoDetails(line) {
+    try {
+      const [thread, rev, date, time, uncertain = false] = JSON.parse(decodeURIComponent(line));
+      if (typeof thread === "string" && thread && Number.isInteger(rev) && rev > 0 &&
+          typeof date === "string" && Number.isFinite(Date.parse(date)) && Number.isFinite(time) && time >= 0 && typeof uncertain === "boolean") {
+        return {thread, rev, date, time, uncertain};
+      }
+    } catch {}
+    throw "メモの記録を読めません。";
+  }
   function reading(words) {
     const title = "確認事項のお知らせ", rest = [], groups = [];
-    const lines = words.split(/\r?\n/).map(l => l.replace(/^[>＞\s]+/,"").trim());
+    const lines = words.split(/\r?\n/).map(line => {
+      const content = line.replace(/^[>＞\s]+/,"");
+      return content.startsWith("｜") ? content : content.trimEnd();
+    });
     const from = lines.indexOf(title);
     if (from < 0) throw "「"+title+"」で始まる文が見つかりません。届いた文を、はじめから貼り付けてください。";
     if (!bare(words).includes(bare(project.split("　 /　 ")[0]))) throw "別の案件の文です。この資料には加えられません。";
@@ -23,9 +36,11 @@
     for (const l of lines.slice(from+1)) {
       if (film) {
         const m = /^▶ ((?:\d+:)?\d+:\d\d)　(.*)（([^（）]*?) ?(\d{4})\/(\d\d)\/(\d\d) (\d\d):(\d\d)）$/.exec(l);
+        const details = /^\[memo:([^\]]+)\]$/.exec(l);
         if ([FILM_END, ROW_MEMOS_END, "Row memos / END"].includes(l)) film = null;
         else if (m) noted.push({time:m[1].split(":").reduce((a,b) => a*60+Number(b),0),chapter:m[2],who:m[3],
           date:new Date(m[4],m[5]-1,m[6],m[7],m[8]).toISOString(),lines:[]});
+        else if (details && noted.length) noted.at(-1).details = readMemoDetails(details[1]);
         else if (l.startsWith("｜") && noted.length) noted.at(-1).lines.push(l.slice(1));
         else if (l) rest.push(l);
         continue;
@@ -49,16 +64,30 @@
     }
     if (body) throw "実装の文が、途中で切れています。";
     const have = new Set(history().map(brief)), fresh = [];
-    let known = 0, order = 0, id = Math.max(0,...timeline().map(n => n.id));
+    const existing = timeline();
+    const legacyMatches = new Set();
+    const memos = [];
+    let known = 0, order = 0;
     for (const n of noted) {
-      const text = n.lines.join("\n").trim();
-      if (!text) continue;
-      if (timeline().some(o => o.date.slice(0,16) === n.date.slice(0,16) && bare(o.text) === bare(text))) { known++; continue; }
+      const lines = n.details?.uncertain ? n.lines.slice(1) : n.lines;
+      const text = n.details ? lines.join("\n") : lines.join("\n").trim();
+      if (!text && !n.details?.uncertain) continue;
       const row = / \[row:([^\]]+)\]$/.exec(n.chapter);
-      fresh.push({time:n.time,file:row ? "" : mainSource,row:row ? decodeURIComponent(row[1]) : undefined,
-        chapter:row ? n.chapter.slice(0, row.index) : n.chapter,rev:1,id:++id,text,date:n.date,
-        party:bare(n.who) === bare(client) ? "client" : "vendor"});
+      const memo = {time:n.time,file:row ? "" : mainSource,row:row ? decodeURIComponent(row[1]) : undefined,
+        chapter:row ? n.chapter.slice(0,row.index) : n.chapter,rev:1,text,date:n.date,
+        party:bare(n.who) === bare(client) ? "client" : "vendor",...n.details};
+      if (!memo.thread) {
+        // One old entry can account for only one existing record.
+        const key = oldMemoKey(memo, currentRow);
+        const match = existing.find(o => !legacyMatches.has(o) && oldMemoKey(o, n => n.row) === key);
+        if (match) { legacyMatches.add(match); known++; continue; }
+        memo.thread = randomMemoId();
+      }
+      memos.push(memo);
     }
+    const addedMemos = importedMemos(memos, existing, currentRow);
+    known += memos.length - addedMemos.length;
+    fresh.push(...addedMemos);
     for (const {heading:name,entries} of groups) {
       const list = lists.find(l => bare(heading(l)) === bare(name));
       if (!list) throw "この資料にない番号です："+name;
@@ -174,17 +203,13 @@
       if (data.format !== "specsheet-notes/v2" || !Array.isArray(data.notes)) throw 0;
       const sameFilm = data.video === mainSource;
       if (!sameFilm && !data.notes.some(n => n && isRowNote(n))) throw 0;
-      const have = new Set(timeline().map(n => n.date+"\n"+n.text));
-      // Imported notes are renumbered after ours; their own versions stay together.
-      const offset = Math.max(0,...timeline().map(n => n.id));
-      const ids = new Map();
-      for (const n of data.notes) {
-        if (!valid(n) || (!sameFilm && !isRowNote(n)) || have.has(n.date+"\n"+n.text)) continue;
-        const key = memoKey(n);
-        if (!ids.has(key)) ids.set(key, offset+ids.size+1);
+      const existing = timeline();
+      const incoming = data.notes.filter(n => valid(n) && (sameFilm || isRowNote(n)));
+      for (const n of importedMemos(incoming, existing, currentRow)) {
         const party = n.party === "client" ? "client" : "vendor";
-        store({time:n.time,file:n.file,row:n.row,version:n.version,chapter:String(n.chapter ?? ""),start:n.start,rev:n.rev,id:ids.get(key),
-               text:n.text,date:n.date,party});
+        store({time:n.time,file:n.file,row:n.row,version:n.version,chapter:String(n.chapter ?? ""),start:n.start,
+          rev:n.rev,id:n.id,thread:n.thread,predecessor:n.predecessor,uncertain:n.uncertain,
+          text:n.text,date:n.date,party});
         added++;
       }
       if (sameFilm) added += addTicks(data);
@@ -243,14 +268,22 @@
   }
   const resultFiles = new Set(JSON.parse(document.getElementById("resultLinkFiles")?.textContent || "[]")
     .map(name => "src/" + name));
-  function resultLinks(line) {
-    return line.replace(/(?<!!)\[([^\[\]\n]+)\]\(([^()\s]+)\)/g, (full, words, safe) => {
+  const bold = (text) => text.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+  function formattedResultLinks(line) {
+    const anchors = [];
+    let marker = "\uE000";
+    while (line.includes(marker)) marker += "\uE000";
+    const linked = line.replace(/(?<!!)\[([^\[\]\n]+)\]\(([^()\s]+)\)/g, (full, words, safe) => {
       const target = safe.replace(/&quot;|&#x27;|&lt;|&gt;|&amp;/g,
         entity => ({"&quot;":'"',"&#x27;":"'","&lt;":"<","&gt;":">","&amp;":"&"})[entity]);
       const https = /^https:\/\/([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)(?::([0-9]{1,5}))?(?:[/?#][^\s<>"'\\*]*)?$/.exec(target);
-      const valid = resultFiles.has(target) || (https && (!https[2] || (+https[2] > 0 && +https[2] <= 65535)));
-      return valid ? '<a class="resultLink" href="'+safe+'" target="_blank" rel="noopener">'+words+'</a>' : full;
+      const local = /^([^#]+)(?:#[^\s<>"'\\]*)?$/.exec(target);
+      const valid = (local && resultFiles.has(local[1])) || (https && (!https[2] || (+https[2] > 0 && +https[2] <= 65535)));
+      if (!valid) return full;
+      anchors.push('<a class="resultLink" href="'+safe+'" target="_blank" rel="noopener">'+bold(words)+'</a>');
+      return marker + (anchors.length - 1) + marker;
     });
+    return bold(linked).replace(new RegExp(marker + "([0-9]+)" + marker, "g"), (_, index) => anchors[index]);
   }
   // 実装 is Markdown. The same marks as render_marks() in
   // build.py; everything is escaped first, so HTML in a text stays text.
@@ -267,7 +300,7 @@
       const d = day(t), text = d ? d[1] : t, box = /^(?:[-*・] +)?\[([ xX]?)\] *(.*)$/.exec(text);
       return "<li"+(d ? ' title="'+d[2]+'"' : "")+(box ? ' style="list-style:none'+(under ? "" : ";margin-left:-1.2em")+'">'+(box[1].trim() ? "☑ " : "☐ ")+box[2] : ">"+text);
     };
-    const lines = safe.split("\n").map(l => picture(l) || state(l) ? l : resultLinks(l).replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>")), text = lines.join("\n");
+    const lines = safe.split("\n").map(l => picture(l) || state(l) ? l : formattedResultLinks(l)), text = lines.join("\n");
     const point = l => /^([ \t\u3000]*)(?:・\s*|[-*] +|(?=\[[ xX]?\] ))(.*)$/.exec(l);
     if (!lines.some(l => point(l) || l.startsWith("## ") || picture(l) || state(l))) return "<p>"+text+"</p>";
     const blocks = [];
@@ -382,5 +415,5 @@
     hint.hidden = true;
     waiting = null;
     if (cell && party() === "vendor") editText(cell);
-    if (entry.value.trim() && document.activeElement !== entry) editor.save(false);
+    if (awaitingParty && entry.value.trim()) editor.save(false);
   });

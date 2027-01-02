@@ -101,8 +101,7 @@ header input.markName.empty{border-color:#B8956A;box-shadow:0 0 0 2px #B8956A55}
     keep(r);
     if (!undoing) done.push(r);
     try { localStorage.setItem(prefix + r.op + "-" + r.id, JSON.stringify(r)); } catch {}
-    if (remote) fetch("api/notes", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({scope, item: r})}).catch(() => {});
+    if (remote) window.dispatchEvent(new CustomEvent("specsheet-record", {detail:{scope, item:r}}));
     paint();
   }
   async function pull() {

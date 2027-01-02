@@ -66,8 +66,12 @@ def browser_page():
         browser = manager.chromium.launch(
             executable_path=executable, args=["--no-sandbox", "--disable-dev-shm-usage"]
         )
-        yield browser.new_page()
-        browser.close()
+        context = browser.new_context()
+        try:
+            yield context.new_page()
+        finally:
+            context.close()
+            browser.close()
 
 
 def verify_sheet(folder, sheet):

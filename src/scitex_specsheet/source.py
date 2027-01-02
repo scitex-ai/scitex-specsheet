@@ -124,6 +124,23 @@ def picture_pages(path, width=150, height=80):
     return sorted({int(r[0]) for r in rows if int(r[3]) >= width and int(r[4]) >= height})
 
 
+def visual_only(page, text):
+    """Whether a page has visible content but no readable text."""
+    return not text and bool(page.get_images() or page.get_drawings())
+
+
+def pages_for_review(path):
+    """One-based pages whose pictures or drawings need a person to check."""
+    pages = set(picture_pages(path))
+    with load_pymupdf().open(path) as document:
+        pages.update(
+            n
+            for n, page in enumerate(document, 1)
+            if visual_only(page, SPACE.sub("", page.get_text()))
+        )
+    return sorted(pages)
+
+
 def _tables(page):
     """Line-ruled tables only. PyMuPDF 2.x by default also gates them through
     its layout model, which drops a one-row continuation table on the next page

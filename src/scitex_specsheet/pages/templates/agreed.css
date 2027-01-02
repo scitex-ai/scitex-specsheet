@@ -76,6 +76,9 @@ body:has(#agreedOnly:checked) .agreementGroup {
   .agreementBody {
     background: none;
   }
+  .agreement {
+    break-inside: avoid;
+  }
   .agreementMeta,
   .proof h4 {
     break-after: avoid;

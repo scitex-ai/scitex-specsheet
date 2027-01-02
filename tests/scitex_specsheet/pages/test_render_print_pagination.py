@@ -2,10 +2,16 @@
 
 import pymupdf
 import pytest
-from test_render_agreed import agreement, browser_page, draft, write_case
 from test_build import job
+from test_render_agreed import agreement, browser_page, draft, write_case
 
 from scitex_specsheet.pages import build
+
+ROW_COUNT = 28
+A4_LANDSCAPE = (842, 595)
+MM = 72 / 25.4
+END_NOTE = "End note: keep this reference."
+MEMO = "The queue number was recorded."
 
 
 def text_location(document, words):
@@ -27,10 +33,10 @@ def print_fixture(job, draft):
             clips=[],
             agreed=[],
         )
-        for number in range(1, 29)
+        for number in range(1, ROW_COUNT + 1)
     ]
     case["rows"][0]["clips"] = template["clips"]
-    case["notes"] = ["End note: keep this reference."]
+    case["notes"] = [END_NOTE]
     row = case["rows"][14]
     row["implementation"] += (
         "\n![Portrait caption](src/tall.png)\nText below the portrait."
@@ -68,15 +74,14 @@ def picture_problems(document, size, caption, after):
     page = document[number]
     caption_page, title = text_location(document, caption)
     after_page, below = text_location(document, after)
-    mm = 72 / 25.4
-    printable = page.rect + (9 * mm, 9 * mm, -9 * mm, -9 * mm)
+    printable = page.rect + (9 * MM, 9 * MM, -9 * MM, -9 * MM)
     overlap = [
         word[4]
         for word in page.get_text("words")
         if picture.intersects(pymupdf.Rect(word[:4]))
     ]
     problems = []
-    if not printable.contains(picture) or not 0 < picture.height <= 88.5 * mm:
+    if not printable.contains(picture) or not 0 < picture.height <= 88.5 * MM:
         problems.append(f"{caption}: outside A4 printable area or too tall: {picture}")
     if abs(picture.width / picture.height - size[0] / size[1]) > 0.01:
         problems.append(f"{caption}: changed proportions: {picture}")
@@ -84,10 +89,54 @@ def picture_problems(document, size, caption, after):
         problems.append(
             f"{caption}: caption is not below the picture on page {number + 1}"
         )
-    if after_page < number or (after_page == number and below.y0 < title.y1):
-        problems.append(f"{caption}: following text overlaps or is out of order")
+    if caption == "Agreement caption" and not page.search_for(
+        "Place the number beside the window."
+    ):
+        problems.append("The agreement text and picture are on different pages")
+    if after_page != number or below.y0 < title.y1:
+        problems.append(f"{caption}: following text must sit below it on the same page")
     if overlap:
         problems.append(f"{caption}: overlaps text {overlap}")
+    return problems
+
+
+def table_problems(document):
+    problems = []
+    row_pages = set()
+    for number in range(1, ROW_COUNT + 1):
+        words = [f"Number {number:02d} appears.", f"Read display {number:02d}."]
+        if number == 15:
+            words.append("Text below the portrait.")
+        occurrences = [
+            [page.number for page in document if page.search_for(text)]
+            for text in words
+        ]
+        if len(occurrences[0]) != 1 or any(
+            pages != occurrences[0] for pages in occurrences
+        ):
+            problems.append(f"Row {number}: pieces appear on pages {occurrences}")
+        row_pages.update(occurrences[0])
+    for page in document:
+        size = (round(page.rect.width), round(page.rect.height))
+        printable = page.rect + (9 * MM, 9 * MM, -9 * MM, -9 * MM)
+        outside = [
+            word[4]
+            for word in page.get_text("words")
+            if not printable.contains(pymupdf.Rect(word[:4]))
+        ]
+        label = f"Page {page.number + 1}"
+        if size != A4_LANDSCAPE:
+            problems.append(f"{label}: {size} is not A4 landscape")
+        if outside:
+            problems.append(f"{label}: outside print margins: {outside}")
+        if page.number not in row_pages and not (
+            page.search_for(END_NOTE) or page.search_for("Agreement caption")
+        ):
+            problems.append(f"{label}: no row, agreement or end note")
+        if not page.search_for("Implementation"):
+            problems.append(f"{label}: missing repeated implementation heading")
+    if sum(len(page.search_for("By SciTeX SpecSheet")) for page in document) != 1:
+        problems.append("Expected one sheet credit across all pages")
     return problems
 
 
@@ -105,10 +154,11 @@ def test_landscape_pictures_and_captions_stay_inside_pages_without_overlap(
     path = job / "landscape.pdf"
     page.pdf(path=path, prefer_css_page_size=True, print_background=True)
     with pymupdf.open(path) as document:
-        page_size = (round(document[0].rect.width), round(document[0].rect.height))
-        pages = len(document)
-        problems = picture_problems(
-            document, (240, 840), "Portrait caption", "Text below the portrait."
+        problems = table_problems(document)
+        problems.extend(
+            picture_problems(
+                document, (240, 840), "Portrait caption", "Text below the portrait."
+            )
         )
         problems.extend(
             picture_problems(
@@ -119,7 +169,19 @@ def test_landscape_pictures_and_captions_stay_inside_pages_without_overlap(
             )
         )
     # Assert
-    assert (page_size, pages, problems) == ((842, 595), 4, [])
+    assert problems == []
+
+
+def printed_memo_heading(page, path):
+    # Check the localized heading in print layout, where it is independent of
+    # whether the installed fonts can encode that language in the PDF.
+    page.emulate_media(media="print")
+    try:
+        page.pdf(path=path, prefer_css_page_size=True, print_background=True)
+        title = page.locator("#notebook .printOnly")
+        return title.text_content() if title.is_visible() else None
+    finally:
+        page.emulate_media(media="screen")
 
 
 @pytest.mark.parametrize(
@@ -138,32 +200,35 @@ def test_landscape_end_notes_follow_the_table_and_memos_print_only_when_present(
     filled_path = job / "with-memo.pdf"
     deleted_path = job / "after-deleting-memo.pdf"
     # Act
-    page.pdf(path=empty_path, prefer_css_page_size=True, print_background=True)
+    empty_heading = printed_memo_heading(page, empty_path)
     page.locator("label:has(input[name=party][value=vendor])").click()
-    page.locator("#entry").fill("The queue number was recorded.")
+    page.locator("#entry").fill(MEMO)
     page.locator("#record").click()
-    page.pdf(path=filled_path, prefer_css_page_size=True, print_background=True)
+    filled_heading = printed_memo_heading(page, filled_path)
     page.locator("#historyList").get_by_title(delete).click()
-    page.pdf(path=deleted_path, prefer_css_page_size=True, print_background=True)
+    deleted_heading = printed_memo_heading(page, deleted_path)
     with (
         pymupdf.open(empty_path) as empty,
         pymupdf.open(filled_path) as filled,
         pymupdf.open(deleted_path) as deleted,
     ):
         last_row, last_row_text = text_location(empty, "Read display 28.")
-        footer, footer_text = text_location(empty, "End note: keep this reference.")
-        memo, _ = text_location(filled, "The queue number was recorded.")
+        footer, footer_text = text_location(empty, END_NOTE)
+        memo, _ = text_location(filled, MEMO)
         result = (
-            len(empty),
-            len(filled),
-            len(deleted),
-            footer == last_row == len(empty) - 1 and footer_text.y0 > last_row_text.y1,
-            all(
-                heading not in sheet.get_text()
-                for doc in (empty, deleted)
-                for sheet in doc
+            len(filled) - len(empty),
+            len(deleted) - len(empty),
+            footer == len(empty) - 1
+            and (
+                footer > last_row
+                or footer == last_row
+                and footer_text.y0 > last_row_text.y1
             ),
-            memo == len(filled) - 1 and heading in filled[memo].get_text(),
+            all(
+                not sheet.search_for(MEMO) for doc in (empty, deleted) for sheet in doc
+            ),
+            memo == len(filled) - 1,
+            (empty_heading, filled_heading, deleted_heading),
         )
     # Assert
-    assert result == (4, 5, 4, True, True, True)
+    assert result == (1, 0, True, True, True, (None, heading, None))

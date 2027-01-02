@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Recover unsaved added points after reloading or reopening a sheet.
+- Warn when rebuilding removes a former row without a
+  matching alias.
+
 ## [0.6.2]
 
 - Draw pictures in proof lists and report pictures that cannot appear on a row.

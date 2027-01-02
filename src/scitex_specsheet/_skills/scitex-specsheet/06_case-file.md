@@ -30,6 +30,11 @@ memos stay in their rows. Memos about a playback time appear below the film.
 The checkbox beside each saved memo controls whether it is included when you
 export the memos.
 
+An unfinished point entered via the add button stays in its editor after a
+reload or close. It joins the list and shares only after you save it. If a
+build warns that a former row has no current name, use `src/row_was.json`
+to point that old row to its new name when they are the same requirement.
+
 ## Example (invented)
 
 Run in Bash with SpecSheet, `ffmpeg` and `ffprobe` to build, lint and export a standalone sheet.

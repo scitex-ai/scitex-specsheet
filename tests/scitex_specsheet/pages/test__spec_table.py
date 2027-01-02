@@ -14,9 +14,9 @@ def table_pdf(job, draft):
     case = draft[1]
     case["spec_text"] = "spec.pdf"
     row = case["rows"][0]
-    row[
-        "spec"
-    ] += "\nTable 2.1 Queue kiosk readings\nMode Count\nOn 10\nEnd of readings."
+    row["spec"] += (
+        "\nTable 2.1 Queue kiosk readings\nMode Count\nOn 10\nEnd of readings."
+    )
     row["spec_table"] = {"start_line": 3, "rows": [["Mode", "Count"], ["On", "10"]]}
     with pymupdf.open() as document:
         page = document.new_page()
@@ -82,20 +82,23 @@ def test_spec_table_rejects_header_outside_the_table(table_pdf, draft):
 
 
 @pytest.mark.parametrize(
-    "settings",
+    "settings, repeated_refs",
     [
-        {},
-        {
-            "columns": [
-                {"key": "spec", "label": "Specification", "print": True},
-                {"key": "implementation", "label": "Implementation", "print": True},
-            ]
-        },
+        ({}, 1),
+        (
+            {
+                "columns": [
+                    {"key": "spec", "label": "Specification", "print": True},
+                    {"key": "implementation", "label": "Implementation", "print": True},
+                ]
+            },
+            0,
+        ),
     ],
     ids=["standard", "configured"],
 )
 def test_two_tables_keep_six_columns_on_screen_and_a4(
-    job, draft, browser_page, settings
+    job, draft, browser_page, settings, repeated_refs
 ):
     # Arrange
     case = draft[1]
@@ -136,6 +139,7 @@ def test_two_tables_keep_six_columns_on_screen_and_a4(
     screen = browser_page.locator(".specTableScroll").evaluate_all(
         """nodes => nodes.map(node => [
           node.scrollWidth > node.clientWidth,
+          node.parentElement.hasAttribute("data-more"),
           getComputedStyle(node.querySelector("td")).whiteSpace,
           [...node.querySelectorAll("th")].map(cell => cell.textContent)
         ])"""
@@ -143,6 +147,9 @@ def test_two_tables_keep_six_columns_on_screen_and_a4(
     browser_page.screenshot(path=job / "tables-screen.png")
     scrolled = browser_page.locator(".specTableScroll").evaluate_all(
         "nodes => nodes.map(node => { node.scrollLeft = node.scrollWidth; return node.scrollLeft > 0; })"
+    )
+    browser_page.wait_for_function(
+        "!document.querySelector('.specTableFrame[data-more]')"
     )
     browser_page.screenshot(path=job / "tables-screen-scrolled.png")
     browser_page.pdf(path=paper, prefer_css_page_size=True, print_background=True)
@@ -162,10 +169,22 @@ def test_two_tables_keep_six_columns_on_screen_and_a4(
         ]
         table_end = document[0].search_for(second[-1])[0].y1
         implementation_start = document[0].search_for("Shown on the main screen.")[0].y0
+        lower_refs = [
+            word[4]
+            for word in document[0].get_text("words")
+            if word[4] == row["ref"] and table_end < word[1] < implementation_start
+        ]
     # Assert
-    assert (screen, scrolled, printed, table_end < implementation_start) == (
-        [[True, "nowrap", headers]] * 2,
+    assert (
+        screen,
+        scrolled,
+        printed,
+        table_end < implementation_start,
+        lower_refs,
+    ) == (
+        [[True, True, "nowrap", headers]] * 2,
         [True, True],
         [(value, 8, True) for value in first + second],
         True,
+        [row["ref"]] * repeated_refs,
     )

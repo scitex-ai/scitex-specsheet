@@ -451,6 +451,7 @@ FILES = {
     "agreed.css": (),
     "column-print.css": (),
     "spec-table.css": (),
+    "spec-table.js": (),
     "column-print.js": (),
     "excerpts.css": (),
     "paper.css": (),

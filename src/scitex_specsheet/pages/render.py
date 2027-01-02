@@ -344,9 +344,12 @@ def outputs(
             "</body>", '<script src="src/column-print.js"></script></body>', 1
         )
     if any("spec_table" in row for row in case["rows"]):
-        assets.append("spec-table.css")
+        assets.extend(("spec-table.css", "spec-table.js"))
         html = html.replace(
             "</head>", '<link rel="stylesheet" href="src/spec-table.css"></head>', 1
+        )
+        html = html.replace(
+            "</body>", '<script src="src/spec-table.js"></script></body>', 1
         )
     if excerpts:
         assets.extend(("excerpts.css", "excerpts.js"))

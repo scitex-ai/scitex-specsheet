@@ -91,8 +91,9 @@ def spec_html(row):
             f"<thead>{_table_rows(rows[:head], header=True)}</thead>" if head else ""
         )
         html.append(
+            '<div class="specTableFrame">'
             '<div class="specTableScroll" tabindex="0"><table class="specTable">'
-            f"{header}<tbody>{_table_rows(rows[head:])}</tbody></table></div>"
+            f"{header}<tbody>{_table_rows(rows[head:])}</tbody></table></div></div>"
         )
         cursor = end
     if cursor < len(lines):

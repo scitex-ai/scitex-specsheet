@@ -9,36 +9,29 @@ tags: [scitex-specsheet-case-file]
 
 `case.json` lives in the [repository sheet directory](05_project-layout.md).
 Build and check warn about unknown fields. Lint asks you to fix them.
-Field names starting with `_` are reserved for your own notes.
+Use fields starting with `_` for your own notes.
 `scitex-specsheet page build FOLDER` copies it to the built page's `src/` and
 prints the path to `index.html`. Rebuild after edits or new stills.
 
-`scitex-specsheet sheet create FOLDER ORIGINAL.pdf` uses the PDF's headings
-or one row per readable page, then verifies the draft against the PDF.
-Use `--source-kind specification` for a specification or `--source-kind notice`
-for a public notice. In an existing case, set `"source_kind"` to the same value.
-Without it, the sheet calls the source a registered document.
-PDF pages with pictures or drawings but no readable text are listed for human
-review on the sheet and in the command output. Pages with both readable text
-and large pictures also need review. `sheet verify` still reports these pages.
-`"draft": true` permits empty answers and no video. Before export, fill in
-the answers, set `"draft": false`, rebuild and lint. If the sheet has a film,
-add the MP4 and at least one clip. For a sheet without a film, omit `video`
-or use `"video": ""` and leave out clips and chapters. Use **+ Memo** in a row
-to open its editor, including in a draft. If you add a film later, the row
-memos stay in their rows. Memos about a playback time appear below the film.
-The checkbox beside each saved memo controls whether it is included when you
-export the memos.
+`scitex-specsheet sheet create FOLDER ORIGINAL.pdf` drafts rows from PDF headings
+or readable pages, then verifies them. Set `--source-kind specification` or
+`--source-kind notice` (the `source_kind` field in an existing case). Otherwise
+the sheet says “registered document.” Review pages with no readable text or
+large pictures. The sheet, command output and `sheet verify` flag them.
 
-An unfinished point entered via the add button stays in its editor after a
-reload or close. It joins the list and shares only after you save it. If a
-build warns that a former row has no current name, use `src/row_was.json`
-to point that old row to its new name when they are the same requirement.
+`"draft": true` allows empty answers and no film. Before export, fill in the
+answers, set `"draft": false`, rebuild and lint. Add an MP4 and a clip for a
+film, or omit `video` (or set it to `""`), clips and chapters for a filmless sheet.
+**+ Memo** opens the row editor even in a draft. Row memos stay when a film is
+added. Playback-time memos appear below the film. Tick saved memos to export them.
+
+Unfinished added points survive reload or close. Save them to list and share
+them. If a build warns of a missing former row, use `src/row_was.json` to map
+the old name to the new one for the same requirement.
 
 ## Specification tables
 
-Keep the original words in `spec`. To display consecutive lines as a table,
-add `spec_table` to the same row. Count lines from 1 within `spec`.
+Keep `spec` verbatim. Add `spec_table` to format consecutive lines counted from 1.
 
 ```json
 {
@@ -53,8 +46,8 @@ a list of objects. Their lines cannot overlap.
 
 Use the same number of cells in each row. The text across the cells must match
 the corresponding original line, including punctuation. The PDF quote check
-still uses `spec`. Scroll wide tables sideways on screen. On paper the
-specification text and its tables can use the full width of the sheet.
+still uses `spec`. Scroll wide tables sideways on screen. In print,
+the specification and its tables can use the full sheet width.
 
 ## Example (invented)
 
@@ -116,8 +109,8 @@ scitex-specsheet page export "$demo" --zip "$demo-sheet.zip"
 - Row: `group`, `ref`, `source`, `spec`, `status`, `implementation`.
   Fill both `proposal` and `proposal_source` or use `""` for both if unanswered.
 - If a sheet has a film, put the MP4 in `src/` and add at least one clip
-  before finishing the draft. Each clip
-  needs a unique `id`, a `title` and a `start` in seconds. Use `video` to override its MP4.
+  before finishing the draft. Each clip needs a unique `id`, a `title` and
+  a `start` in seconds. Use `video` to override its MP4.
 
 `status` is a working marker, hidden unless `show_status` is true.
 

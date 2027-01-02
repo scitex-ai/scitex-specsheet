@@ -120,6 +120,27 @@ def test_linked_html_must_be_self_contained(tmp_path):
         result_files(case, tmp_path)
 
 
+def test_notes_link_and_shared_file_are_carried_in_export(job):
+    # Arrange
+    src = with_result(job, share=True)
+    case_file = src / "case.json"
+    case = json.loads(case_file.read_text(encoding="utf-8"))
+    case["notes"] = [case["rows"][0]["implementation"]]
+    case["rows"][0]["implementation"] = "Read the display."
+    case_file.write_text(json.dumps(case), encoding="utf-8")
+    archive = job / "shared.zip"
+    # Act
+    build.run(job, True)
+    build.export(job, archive)
+    page = (job / "index.html").read_text(encoding="utf-8")
+    with zipfile.ZipFile(archive) as exported:
+        shared = exported.read("index.html").decode("utf-8")
+        report = exported.read("src/report.txt")
+    link = '<footer><p><a class="resultLink" href="src/report.txt"'
+    # Assert
+    assert (link in page, link in shared, report) == (True, True, b"Sample reading")
+
+
 def test_linked_html_is_checked_for_wording(tmp_path):
     # Arrange
     case = {"rows": [{"implementation": "[Sample result](src/report.html)"}]}

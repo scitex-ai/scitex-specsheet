@@ -109,7 +109,7 @@ scitex-specsheet page export "$demo" --zip "$demo-sheet.zip"
 | row `item` | List position within the row number, starting at 1 |
 | row `capability`, `capability_source` | An extra column |
 | `order` | `spec`, `video` or `stacked` |
-| `column_labels`, `tab`, `notes`, `default_rate` | Headings, tab name, footer, starting speed |
+| `column_labels`, `tab`, `notes`, `default_rate` | Headings, tab name, footer (supports links), starting speed |
 | `implementation_form` | `"state"` enforces one Japanese form for the implementation column |
 
 In `implementation`, use `## ` for headings, `- ` for bullets, `**…**` for bold

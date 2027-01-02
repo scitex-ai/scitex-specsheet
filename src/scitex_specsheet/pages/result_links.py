@@ -1,4 +1,4 @@
-"""Render and validate links in our work and proof cells."""
+"""Render and validate links in work, proof and notes."""
 
 import re
 from html import unescape
@@ -206,6 +206,10 @@ def _result_file(target, src, documents, *, sharing, wording, checked):
 def result_files(case, src, *, sharing=False, wording=False, strict=True, warn=False, include_saved=True):
     """Return approved local files. Saved edits never make link checks fatal."""
     texts = [(where, text, strict) for where, text, _ in implementation_parts(case)]
+    texts.extend(
+        (f"notes[{index}]", note, strict)
+        for index, note in enumerate(case.get("notes", []))
+    )
     texts.extend(
         (f"records.json row {record['row']}", record["text"], False)
         for record in (latest_text_edits(saved_records(src)) if include_saved else ())

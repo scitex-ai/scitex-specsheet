@@ -3,7 +3,7 @@
 import pymupdf
 import pytest
 from test_build import job
-from test_render_agreed import agreement, browser_page, draft, write_case
+from test_render_agreed import agreement, browser_page, draft, print_text, write_case
 
 from scitex_specsheet.pages import build
 
@@ -12,6 +12,33 @@ A4_LANDSCAPE = (842, 595)
 MM = 72 / 25.4
 END_NOTE = "End note: keep this reference."
 MEMO = "The queue number was recorded."
+
+
+@pytest.mark.parametrize(
+    "settings", [{}, {"columns": [{"key": "spec", "print": True}]}]
+)
+def test_prints_one_row_for_two_clips_when_video_is_excluded(
+    job, draft, browser_page, settings
+):
+    # Arrange
+    case = draft[1]
+    case.update(settings, lang="en")
+    row = case["rows"][0]
+    clips = row["clips"]
+    clips.append(dict(clips[0], id="second-part", start=2, title="Second part"))
+    write_case(draft)
+    build.run(job, True)
+    page = browser_page
+    page.goto((job / "index.html").as_uri())
+    # Act
+    paper = print_text(page, job / "two-clips.pdf")
+    result = (
+        page.locator("article.again").count(),
+        paper.count(row["spec"]),
+        "same as" in paper,
+    )
+    # Assert
+    assert result == (1, 1, False)
 
 
 def text_location(document, words):

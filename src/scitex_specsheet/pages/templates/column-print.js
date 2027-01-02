@@ -28,9 +28,11 @@
     const table = add(print, "table");
     const headers = add(add(table, "thead"), "tr");
     for (const heading of selected) add(headers, "th", heading.dataset.label).scope = "col";
+    const includesVideo = selected.some(heading => heading.dataset.column === "video");
     let body;
     for (const block of original.children) {
       if (block.matches("article")) {
+        if (!includesVideo && block.classList.contains("again")) continue;
         body = add(table, "tbody");
         const row = add(body, "tr");
         for (const {dataset: {column}} of selected) {

@@ -13,6 +13,7 @@ from ._excerpt_html import render_excerpts
 from ._filmless import layout as filmless_layout
 from ._filmless import row_memo_assets
 from ._matching_lists import prepare_lists
+from ._page_assets import TEMPLATE, buttons, page_file
 from ._pdf_mark import has_pdf_marks
 from ._table import (
     CHECKS_LABEL,
@@ -37,7 +38,8 @@ from .columns import (
     proof_assets,
     replace_anchor,
 )
-from .english import ITEM_WORDS, translate
+from .english import ITEM_WORDS
+from .result_links import link_html
 
 WALKTHROUGH = "index.html"
 # The former name: kept as a small page that opens the new one.
@@ -46,7 +48,6 @@ FORWARD = f"""<!DOCTYPE html><meta charset="utf-8"><title>読み合わせ資料<
 <meta http-equiv="refresh" content="1;url={WALKTHROUGH}"><script>location.replace("{WALKTHROUGH}"+location.hash)</script>
 <p><a href="{WALKTHROUGH}">読み合わせ資料を開く</a></p>
 """
-TEMPLATE = Path(__file__).resolve().parent / "templates"
 
 
 def row_was(src, rows, version=""):
@@ -146,65 +147,6 @@ def film_parts(page, case):
         "film_parts: {file: title of a chapter}",
     )
     return {**parts, **new}
-
-
-BUTTON_WORDS = (
-    (
-        "相手のファイルにあるチェックと変更を、この画面に加えます",
-        "Add the ticks and changes from the other side's file",
-    ),
-    (
-        "この画面で付けたチェックと変更を、1 つのファイルにします",
-        "Put your ticks and changes in one file",
-    ),
-    ("インポート", "Import"),
-    ("エクスポート", "Export"),
-)
-
-
-def buttons(lang, text):
-    if lang != "ja":
-        for ja, en in BUTTON_WORDS:
-            text = text.replace(ja, en)
-    return text
-
-
-# Download names stay in English even when the viewer displays Japanese.
-MEMO_FILENAMES = (
-    (
-        r'const base = mainSource.replace(/\.mp4$/i,"");',
-        'const filenameStem = text => text.replace(/[^A-Za-z0-9._-]+/g, "-")'
-        '.replace(/^[._-]+|[._-]+$/g, "") || "specsheet";\n  '
-        r'const base = filenameStem(mainSource.replace(/\.mp4$/i,""));',
-    ),
-    ('base+"-会議メモ-"+records.size+".txt"', 'base+"-notes-"+records.size+".txt"'),
-    ('base+"-会議メモ-共有用.json"', 'base+"-notes-shared.json"'),
-    (
-        r'''(document.title+"_確認事項_"+t).replace(/[\\/:*?"<>|\s]+/g,"-")+".md"''',
-        'filenameStem(document.title)+"-checks-"+t+".md"',
-    ),
-)
-
-
-def page_file(name, lang):
-    """Load the template, applying common download names before translating its text."""
-    text = (TEMPLATE / name).read_text(encoding="utf-8")
-    if name == "memo.js":
-        # These fragments share one closure and one translation pass.
-        draft = (TEMPLATE / "memo-drafts.js").read_text(encoding="utf-8")
-        text = replace_anchor(text, "  const rowPrefix", draft + "  const rowPrefix")
-        for part in ("memo-delivery.js", "memo-exchange.js", "memo-checks.js"):
-            text += (TEMPLATE / part).read_text(encoding="utf-8")
-        for old, new in MEMO_FILENAMES:
-            require(
-                text.count(old) == 1, f"{name}: download template not found: {old!r}"
-            )
-            text = text.replace(old, new)
-    if lang != "ja":
-        text = translate(name, text)
-    if name == "memo.js":
-        text = "\n".join((page_file("memo-editor.js", lang), page_file("memo-threads.js", lang), text))
-    return text
 
 
 def outputs(
@@ -377,7 +319,10 @@ def outputs(
             )
             for r, c, f, k in table_rows(case)
         ),
-        notes="".join(f"<p>{escape(n)}</p>" for n in case.get("notes", [])),
+        notes="".join(
+            f"<p>{link_html(escape(note), result_names)}</p>"
+            for note in case.get("notes", [])
+        ),
         notes_mail=escape(case.get("notes_mail", "")),
         notes_subject=escape(case.get("notes_subject", "")),
         credit_icon=credit_image(case),

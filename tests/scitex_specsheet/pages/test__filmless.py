@@ -390,7 +390,11 @@ def test_row_memo_can_be_edited_with_film_then_return_to_row(paper, browser_page
     page = browser_page
     page.set_viewport_size({"width": 1_440, "height": 1_050})
     page.goto((folder / "index.html").as_uri())
+    row = page.locator("article[data-row]").first
+    row_key = row.get_attribute("data-row")
+    row_history = row.locator(".rowMemoHistory")
     save(page, MEMO)
+    row_history.get_by_text(MEMO, exact=True).wait_for()
     subprocess.run(
         [
             "ffmpeg",
@@ -420,14 +424,13 @@ def test_row_memo_can_be_edited_with_film_then_return_to_row(paper, browser_page
 
     # Act
     page.reload()
-    row_note = page.locator("#historyList section").first
-    label = "行 1" if lang == "ja" else "Row 1"
-    row_note.get_by_text(MEMO).wait_for()
-    has_row_label = label in row_note.inner_text()
+    row_note = row_history.get_by_text(MEMO, exact=True)
+    row_note.wait_for()
+    film = page.locator("video").get_attribute("src")
     row_note.scroll_into_view_if_needed()
-    page.screenshot(path=folder / f"row-memo-under-film-{lang}.png")
-    row_note.get_by_text(MEMO).click()
-    edit = row_note.locator("textarea")
+    page.screenshot(path=folder / f"row-memo-with-film-{lang}.png")
+    row_note.click()
+    edit = row_history.locator("textarea")
     updated = "The display is still easy to read."
     edit.fill(updated)
     page.keyboard.press("Control+Enter")
@@ -438,13 +441,13 @@ def test_row_memo_can_be_edited_with_film_then_return_to_row(paper, browser_page
     write_case(folder, video="", rows=case["rows"])
     build.run(folder, True)
     page.reload()
-    history = page.locator(".rowMemoHistory p").first
+    history = row_history.get_by_text(updated, exact=True)
     history.wait_for()
 
     # Assert
-    assert (has_row_label, [n["text"] for n in exported], history.inner_text()) == (
-        True,
-        [MEMO, updated],
+    assert (film, [(n["row"], n["text"]) for n in exported], history.inner_text()) == (
+        "src/kiosk.mp4",
+        [(row_key, MEMO), (row_key, updated)],
         updated,
     )
 

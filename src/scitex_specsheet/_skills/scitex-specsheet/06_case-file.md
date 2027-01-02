@@ -26,8 +26,9 @@ the answers, set `"draft": false`, rebuild and lint. If the sheet has a film,
 add the MP4 and at least one clip. For a sheet without a film, omit `video`
 or use `"video": ""` and leave out clips and chapters. Use **+ Memo** in a row
 to open its editor, including in a draft. If you add a film later, the row
-memos appear below the film with their row numbers. The checkbox beside
-each saved memo controls whether it is included when you export the memos.
+memos stay in their rows. Memos about a playback time appear below the film.
+The checkbox beside each saved memo controls whether it is included when you
+export the memos.
 
 ## Example (invented)
 

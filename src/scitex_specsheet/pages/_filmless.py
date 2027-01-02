@@ -3,6 +3,7 @@
 import re
 
 from .columns import replace_anchor
+from .english import translate
 
 
 def layout(html, files, template):
@@ -36,9 +37,11 @@ def row_memo_assets(html, files, template):
         html, "</head>", '<link rel="stylesheet" href="src/row-memos.css">\n</head>'
     )
     files["src/row-memos.css"] = (template / "row-memos.css").read_bytes()
-    files["src/memo.js"] = memo(
-        files["src/memo.js"], (template / "row-memos.js").read_bytes()
-    )
+    name = "row-memos.js"
+    fragment = (template / name).read_text(encoding="utf-8")
+    if '<html lang="en">' in html:
+        fragment = translate(name, fragment)
+    files["src/memo.js"] = memo(files["src/memo.js"], fragment.encode())
     if "src/column-print.js" in files:
         files["src/column-print.js"] = replace_anchor(
             files["src/column-print.js"],

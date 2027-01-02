@@ -156,7 +156,11 @@ def test_missing_original_is_marked_on_the_draft(draft_with_missing_original):
     # Act
     page = (job / "index.html").read_text(encoding="utf-8")
     # Assert
-    assert (rows, "The specification column does not match the original." in page) == (2, True)
+    assert (
+        rows,
+        '<p id="quoted" class=short>Source: registered document. '
+        "The quoted text does not match the original.</p>" in page,
+    ) == (2, True)
 
 
 def test_missing_original_allows_internal_lint(draft_with_missing_original):

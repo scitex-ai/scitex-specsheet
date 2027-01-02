@@ -1,8 +1,7 @@
   const rowMemos = new Map();
-  const japanese = document.documentElement.lang === "ja";
-  const rowMemoLabel = japanese ? "行のメモ" : "Row memo";
-  const saveFailed = japanese ? "メモを共有先に保存できませんでした。" : "The memo could not be saved to the server.";
-  const chooseCompany = japanese ? "会社を選ぶまで、メモはこの欄に残ります。" : "Your text stays here until you choose a company.";
+  const rowMemoLabel = "行のメモ";
+  const saveFailed = "メモを共有先に保存できませんでした。";
+  const chooseCompany = "会社を選ぶまで、メモはこの欄に残ります。";
   const memoHistory = item => rowMemos.get(item.row)?.history || list;
   function reportRowSaves() {
     for (const [key, {status}] of rowMemos) {
@@ -30,7 +29,7 @@
     form.hidden = true;
     add.className = "addMemo";
     add.type = "button";
-    add.textContent = japanese ? "＋ メモ" : "+ Memo";
+    add.textContent = "＋ メモ";
     const show = () => {
       add.hidden = true;
       form.hidden = false;
@@ -43,7 +42,7 @@
     box.rows = 2;
     box.placeholder = rowMemoLabel;
     box.setAttribute("aria-label", rowMemoLabel);
-    save.textContent = japanese ? "保存" : "Save";
+    save.textContent = "保存";
     const draft = readDraft(rowDraft);
     if (draft?.text) {
       box.value = draft.text;

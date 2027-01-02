@@ -213,6 +213,7 @@ MARKS_JS = [
 ]
 
 MEMO_JS = [
+    ('"保存された下書きをコピー"', '"Copy a saved draft"'),
     ('"行 "+refOf(item.row)', '"Row "+refOf(item.row)'),
     ("メモの記録を読めません。", "The memo record could not be read."),
     (
@@ -464,6 +465,19 @@ FILES = {
     "excerpts.js": (),
     "matching-lists.css": (),
     "matching-lists.js": (),
+    "row-memos.js": (
+        ('"行のメモ"', '"Row memo"'),
+        (
+            '"メモを共有先に保存できませんでした。"',
+            '"The memo could not be saved to the server."',
+        ),
+        (
+            '"会社を選ぶまで、メモはこの欄に残ります。"',
+            '"Your text stays here until you choose a company."',
+        ),
+        ('"＋ メモ"', '"+ Memo"'),
+        ('"保存"', '"Save"'),
+    ),
     "memo-threads.js": (
         (
             '"（同じ番号の" + note.occurrence + "件目）"',

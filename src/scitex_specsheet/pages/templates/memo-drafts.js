@@ -47,8 +47,7 @@
   function draftRecovery(key, restore) {
     const picker = document.createElement("details");
     const heading = document.createElement("summary");
-    const japanese = document.documentElement.lang === "ja";
-    heading.textContent = japanese ? "保存された下書きをコピー" : "Copy a saved draft";
+    heading.textContent = "保存された下書きをコピー";
     picker.append(heading);
     try {
       for (const savedKey of Object.keys(localStorage)) {

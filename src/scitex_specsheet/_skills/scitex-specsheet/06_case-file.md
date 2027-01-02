@@ -38,13 +38,18 @@ add `spec_table` to the same row. Count lines from 1 within `spec`.
 ```json
 {
   "spec": "Table 2.1 Queue counts\nMode Count\nOn 10",
-  "spec_table": {"start_line": 2, "rows": [["Mode", "Count"], ["On", "10"]]}
+  "spec_table": {"start_line": 2, "head": 1, "rows": [["Mode", "Count"], ["On", "10"]]}
 }
 ```
 
+Set `head` to the number of header rows, or omit it for a table without
+headers. For several tables in one specification row, give `spec_table`
+a list of objects. Their lines cannot overlap.
+
 Use the same number of cells in each row. The text across the cells must match
-the corresponding original line, including punctuation. The usual PDF quote
-check still uses `spec`.
+the corresponding original line, including punctuation. The PDF quote check
+still uses `spec`. Scroll wide tables sideways on screen. On paper the
+specification text and its tables can use the full width of the sheet.
 
 ## Example (invented)
 

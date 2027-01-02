@@ -36,7 +36,7 @@
         body = add(table, "tbody");
         const row = add(body, "tr");
         for (const {dataset: {column}} of selected) {
-          const cell = add(row, "td");
+          let cell = add(row, "td");
           if (column === "video") {
             cell.append(block.querySelector(".videoPrint").content.cloneNode(true));
             continue;
@@ -45,6 +45,12 @@
           content.querySelectorAll(".excerptCutout, .excerptToggle, .paperOpen").forEach(el => el.remove());
           if (column === "implementation") {
             content.querySelectorAll("img.thumb, a[data-time]").forEach(el => el.remove());
+          }
+          if (column === "spec" && content.querySelector(".specTable")) {
+            const wideRow = document.createElement("tr");
+            body.insertBefore(wideRow, row);
+            cell = add(wideRow, "td");
+            cell.colSpan = selected.length;
           }
           cell.append(content);
         }

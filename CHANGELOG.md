@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Print each specification row once when the video column is excluded. Let a
+  tall first row start below the title and continue on the next page.
+- Draw links in sheet notes on screen and in print.
+- Lay out quoted specification lines as one or more tables with optional
+  headers. Keep numbers on one line and check the source words as before.
+
 ## [0.6.2]
 
 - Draw pictures in proof lists and report pictures that cannot appear on a row.

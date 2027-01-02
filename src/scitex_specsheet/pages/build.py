@@ -20,17 +20,23 @@ from ._case import (
     read_object,
     require,
 )
-from ._spec_table import table_lines
-from ._case_fields import required_text as fields
 from ._case_fields import SOURCE_KINDS, row_item, unknown_fields
+from ._case_fields import required_text as fields
 from ._credit import check_credit_icon
 from ._excerpt_html import shared_source_pdfs
 from ._matching_lists import prepare_lists, report_statements
 from ._media import (
-    STILL_OFFSET, check_pictures, check_row_pictures, grab_still, is_jpeg_uri,
-    media_info, media_manifest,
+    STILL_OFFSET,
+    check_pictures,
+    check_row_pictures,
+    grab_still,
+    is_jpeg_uri,
+    media_info,
+    media_manifest,
 )
 from ._records import saved_records
+from ._row_history import warn_missing_rows
+from ._spec_table import table_lines
 from ._table import LAST_CHECK, TOGETHER
 from ._wording import check_wording
 from .columns import (
@@ -41,8 +47,8 @@ from .columns import (
 from .excerpts import prepare_excerpts
 from .proofs import check_proof_file_wording, check_proofs, export_names
 from .quotes import check_verbatim, picture_entries, quote_report
-from .result_links import result_files, wording_text
 from .render import WALKTHROUGH, outputs, row_was
+from .result_links import result_files, wording_text
 from .results import render_results
 
 
@@ -321,12 +327,13 @@ def run(folder, build=False, *, strict_fields=False, warn_links=True):
         files[f"src/{REFERENCES}"] = (json.dumps(references, indent=2) + "\n").encode()
     if build and references:
         click.echo("PDF cut-outs: " + (", ".join(sorted(cutouts)) or "none"))
+    aliases = row_was(src, case["rows"], case.get("version", ""))
     files.update(
         outputs(
             case,
             rates,
             saved_records(src),
-            row_was(src, case["rows"], case.get("version", "")),
+            aliases,
             src=src,
             check_ending=ending,
             excerpts=excerpts,
@@ -336,6 +343,8 @@ def run(folder, build=False, *, strict_fields=False, warn_links=True):
     )
     for name in files:
         require(not (folder / name).is_symlink(), f"linked output: {name}")
+    if build:
+        warn_missing_rows(folder / WALKTHROUGH, case["rows"], aliases)
     for name, data in files.items():
         path = folder / name
         if build:

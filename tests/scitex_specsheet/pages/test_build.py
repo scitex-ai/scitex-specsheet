@@ -11,6 +11,7 @@ from click.testing import CliRunner
 from scitex_specsheet._cli import main
 from scitex_specsheet._pdf import load_pymupdf
 from scitex_specsheet.pages import build
+from scitex_specsheet.pages._table import row_keys
 from scitex_specsheet.pages.bare import bare
 from scitex_specsheet.pages.columns import form_columns
 from scitex_specsheet.pages.render import TEMPLATE
@@ -81,6 +82,45 @@ def job(tmp_path):
     }
     (src / "case.json").write_text(json.dumps(case), encoding="utf-8")
     return tmp_path
+
+
+@pytest.mark.parametrize(
+    "ref,versions,expected",
+    [
+        ("1.1", (), False),
+        ("1.1a", (), True),
+        ("1.1a", ("v1 & draft",), False),
+        ("1.1a", ("v2",), True),
+    ],
+)
+def test_build_warns_about_former_rows_without_a_current_name(
+    job, capsys, ref, versions, expected
+):
+    # Arrange
+    path = job / "src/case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["version"] = "v1 & draft"
+    path.write_text(json.dumps(case), encoding="utf-8")
+    old = row_keys(case["rows"])[0]
+    build.run(job, True)
+    capsys.readouterr()
+    case["version"] = "v2"
+    case["rows"][0]["ref"] = ref
+    current = row_keys(case["rows"])[0]
+    (job / "src/row_was.json").write_text(
+        json.dumps({old: dict.fromkeys(versions, current)}), encoding="utf-8"
+    )
+    path.write_text(json.dumps(case), encoding="utf-8")
+
+    # Act
+    build.run(job, True)
+    warnings = capsys.readouterr().err
+
+    # Assert
+    assert (
+        f"former rows without a current name: {old}. Their ticks will not show"
+        in warnings
+    ) is expected
 
 
 def test_build_writes_a_page_with_both_parties_named(job):

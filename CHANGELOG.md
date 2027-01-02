@@ -7,6 +7,9 @@
 - Draw links in sheet notes on screen and in print.
 - Lay out quoted specification lines as one or more tables with optional
   headers. Keep numbers on one line and check the source words as before.
+- Recover unsaved added points after reloading or reopening a sheet.
+- Warn when rebuilding removes a former row without a
+  matching alias.
 
 ## [0.6.2]
 

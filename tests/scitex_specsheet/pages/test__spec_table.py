@@ -82,23 +82,20 @@ def test_spec_table_rejects_header_outside_the_table(table_pdf, draft):
 
 
 @pytest.mark.parametrize(
-    "settings, repeated_refs",
+    "settings",
     [
-        ({}, 1),
-        (
-            {
-                "columns": [
-                    {"key": "spec", "label": "Specification", "print": True},
-                    {"key": "implementation", "label": "Implementation", "print": True},
-                ]
-            },
-            0,
-        ),
+        {},
+        {
+            "columns": [
+                {"key": "spec", "label": "Specification", "print": True},
+                {"key": "implementation", "label": "Implementation", "print": True},
+            ]
+        },
     ],
     ids=["standard", "configured"],
 )
 def test_two_tables_keep_six_columns_on_screen_and_a4(
-    job, draft, browser_page, settings, repeated_refs
+    job, draft, browser_page, settings
 ):
     # Arrange
     case = draft[1]
@@ -169,10 +166,13 @@ def test_two_tables_keep_six_columns_on_screen_and_a4(
         ]
         table_end = document[0].search_for(second[-1])[0].y1
         implementation_start = document[0].search_for("Shown on the main screen.")[0].y0
+        next_row = document[0].search_for(case["rows"][1]["ref"])[0].y0
         lower_refs = [
             word[4]
             for word in document[0].get_text("words")
-            if word[4] == row["ref"] and table_end < word[1] < implementation_start
+            if word[4] == row["ref"]
+            and word[0] < document[0].rect.width / 3
+            and table_end < word[1] < next_row
         ]
     # Assert
     assert (
@@ -186,5 +186,5 @@ def test_two_tables_keep_six_columns_on_screen_and_a4(
         [True, True],
         [(value, 8, True) for value in first + second],
         True,
-        [row["ref"]] * repeated_refs,
+        [row["ref"]],
     )

@@ -35,6 +35,7 @@
         if (!includesVideo && block.classList.contains("again")) continue;
         body = add(table, "tbody");
         const row = add(body, "tr");
+        let repeatedRef;
         for (const {dataset: {column}} of selected) {
           let cell = add(row, "td");
           if (column === "video") {
@@ -51,9 +52,11 @@
             body.insertBefore(wideRow, row);
             cell = add(wideRow, "td");
             cell.colSpan = selected.length;
+            repeatedRef = block.querySelector(".specTablePrintRef").cloneNode(true);
           }
           cell.append(content);
         }
+        if (repeatedRef) row.cells[0].prepend(repeatedRef);
       } else if (block.matches(".agreementGroup, footer:not(:empty)")) {
         body = add(table, "tbody");
         const cell = add(add(body, "tr"), "td");

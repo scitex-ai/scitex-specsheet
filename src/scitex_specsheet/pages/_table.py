@@ -474,7 +474,7 @@ def render_row(
         )
     if columns and columns[-1]["key"] == "video":
         body += f'\n<template class="videoPrint">{link}</template>'
-    if columns is None and "spec_table" in row:
+    if "spec_table" in row:
         body += f'\n<strong class="specTablePrintRef">{r["ref"]}</strong>'
     return f"<article {attributes}>\n{body}\n</article>"
 
